@@ -10,7 +10,7 @@ import { levelInfo, totalXp, type LevelInfo } from '../engine/progression';
 import { revisionQueues, type RevisionQueues } from '../engine/revision';
 import { ConflictError, LocalStorageAdapter, type StorageAdapter } from './storage';
 import { migrate } from './schema';
-import { absorbLegacy, acknowledged, migrateLegacy, rebase, staleNotice, type Pending } from './sync';
+import { absorbLegacy, acknowledged, keepProductivity, migrateLegacy, rebase, staleNotice, type Pending } from './sync';
 
 export interface Toast {
   id: number;
@@ -131,11 +131,13 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
     } catch {
       return;
     }
-    const { state: next, kept, dropped } = rebase(remote, pendingRef.current);
+    // Saved by a copy of the app that predates Productivity? Its save lacks the plans; keep ours.
+    const kept0 = keepProductivity(remote, stateRef.current.productivity);
+    const { state: next, kept, dropped } = rebase(kept0.state, pendingRef.current);
     pendingRef.current = kept;
     stateRef.current = next;
     setState(next);
-    if (kept.length) persist(next);
+    if (kept.length || kept0.restored) persist(next);
     toast({
       tone: 'info',
       title: dropped ? `Synced with another device — ${dropped} change${dropped > 1 ? 's' : ''} made here no longer applied` : 'Updated from another device',
@@ -250,11 +252,12 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
 
   const retrySave = useCallback(() => persist(stateRef.current), [persist]);
 
-  const startSample = useCallback(() => replace(buildSampleState(new Date()), 'Sample data loaded'), [replace]);
+  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity }, 'Sample data loaded'), [replace]);
   const startFresh = useCallback(() => {
     const settings = stateRef.current.settings;
     // A fresh start also restarts the penalty clock: nothing before today is judged.
-    replace({ ...createEmptyState(new Date()), onboarded: true, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
+    // Day, week and month plans aren't part of the study journey: they stay.
+    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
   }, [replace]);
 
   const derived = useMemo<Derived>(

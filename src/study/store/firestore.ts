@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { migrate } from './schema';
+import { cleanProductivity, migrate } from './schema';
 import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
 
 /**
@@ -105,6 +105,33 @@ export class FirestoreAdapter implements StorageAdapter {
     }
   }
 
+  /**
+   * The latest Productivity plans, kept in this browser. A copy of the app from before they
+   * existed saves without them; if that happens while no newer copy is open, the next load here
+   * puts them back (see `load`).
+   */
+  private get plansKey() {
+    return `ascend.plans.${this.uid}`;
+  }
+
+  private keepPlans(state: AppState) {
+    if (!state.productivity) return;
+    try {
+      window.localStorage.setItem(this.plansKey, JSON.stringify(state.productivity));
+    } catch {
+      /* storage full or blocked: the server copy is still there */
+    }
+  }
+
+  private savedPlans(): AppState['productivity'] {
+    try {
+      const raw = window.localStorage.getItem(this.plansKey);
+      return raw ? cleanProductivity(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   private dropLocal() {
     try {
       window.localStorage.removeItem(this.boxPrefix + this.id);
@@ -204,6 +231,16 @@ export class FirestoreAdapter implements StorageAdapter {
       this.notice = 'Restored changes that were still saving when the app was last closed.';
     }
 
+    // An older copy of the app saved without the plans: put back the ones this browser last saved.
+    if (state && !state.productivity) {
+      const plans = this.savedPlans();
+      if (plans) {
+        state = { ...state, productivity: plans };
+        changed = true;
+        this.notice = 'Restored your Productivity plans, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
     if (changed && state) void this.save(state).catch(() => {});
     return changed ? state : raw;
   }
@@ -225,6 +262,7 @@ export class FirestoreAdapter implements StorageAdapter {
     // The store saves again only after rebasing on whatever arrived, so this picture is current.
     this.held = false;
     this.keepLocal(state);
+    this.keepPlans(state);
     window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => void this.write(), this.delayMs);
     return new Promise((resolve, reject) => this.waiters.push({ resolve, reject }));

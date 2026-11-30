@@ -3,12 +3,12 @@ import { CalendarDays, Trash2 } from 'lucide-react';
 import type { GoalPeriod } from '../../domain/types';
 import { useStore } from '../../store/AppStore';
 import { useUI } from '../../store/ui';
-import { addGoal, moveGoal, removeGoal } from '../../engine/actions';
-import { evaluateGoals } from '../../engine/plan';
+import { addGoal, addGoals, moveGoal, removeGoal } from '../../engine/actions';
+import { evaluateGoals, periodStart } from '../../engine/plan';
 import { addDays, addMonths, formatDay, monthYear, startOfWeek } from '../../lib/date';
 import { cn } from '../../lib/cn';
 import { Button, Field, Modal } from '../ui';
-import { GoalWhen, GoalStatusBadge } from '../planner';
+import { GoalWhen, GoalStatusBadge, StepChecklist, WHOLE } from '../planner';
 
 interface Option {
   key: string;
@@ -40,6 +40,9 @@ export function PlanSheet({ itemId, subItemId, goalId }: { itemId: string; subIt
 
   const [choice, setChoice] = useState<string>('today');
   const [date, setDate] = useState(addDays(today, 2));
+  // Planning (not moving) an item with open steps: tick several at once, starting from the one clicked.
+  const [picked, setPicked] = useState<string[]>([subItemId ?? WHOLE]);
+  const multi = !moving && (item?.subItems ?? []).some((s) => !s.done);
 
   const existing = useMemo(
     () => evaluateGoals(state, today).filter((v) => v.goal.itemId === itemId && v.goal.subItemId === subItemId && v.goal.id !== goalId),
@@ -56,10 +59,19 @@ export function PlanSheet({ itemId, subItemId, goalId }: { itemId: string; subIt
 
   const target = choice === 'date' ? { period: 'day' as GoalPeriod, day: date } : options.find((o) => o.key === choice)!;
 
+  const start = periodStart(target.period, target.day);
+  const chosen = multi ? picked.filter((id) => !state.goals.some((g) => g.itemId === itemId && (g.subItemId ?? WHOLE) === id && g.period === target.period && g.start === start)) : [];
+  const titleOf = (id: string) => (id === WHOLE ? item.title : (item.subItems?.find((s) => s.id === id)?.title ?? ''));
+
   const save = () => {
     const ok = act(
-      (s, ctx) => (moving ? moveGoal(s, moving.id, target.period, target.day, ctx) : addGoal(s, { itemId, subItemId, period: target.period, day: target.day }, ctx)),
-      { success: moving ? 'Goal moved' : `Planned: ${sub?.title ?? item.title}` },
+      (s, ctx) =>
+        moving
+          ? moveGoal(s, moving.id, target.period, target.day, ctx)
+          : multi
+            ? addGoals(s, { itemId, subItemIds: chosen.map((id) => id || undefined), period: target.period, day: target.day }, ctx)
+            : addGoal(s, { itemId, subItemId, period: target.period, day: target.day }, ctx),
+      { success: moving ? 'Goal moved' : multi && chosen.length > 1 ? `Planned ${chosen.length} items` : `Planned: ${multi ? titleOf(chosen[0]) : (sub?.title ?? item.title)}` },
     );
     if (ok) close();
   };
@@ -74,17 +86,24 @@ export function PlanSheet({ itemId, subItemId, goalId }: { itemId: string; subIt
           <Button variant="ghost" onClick={close}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={save} disabled={choice === 'date' && (!date || date < today)}>
-            {moving ? 'Move' : 'Add to plan'}
+          <Button variant="primary" onClick={save} disabled={(choice === 'date' && (!date || date < today)) || (multi && chosen.length === 0)}>
+            {moving ? 'Move' : multi && chosen.length > 1 ? `Add ${chosen.length} to plan` : 'Add to plan'}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-5">
-        <div className="rounded-lg border border-line bg-surface-2/50 px-3 py-2.5">
-          <p className="text-sm font-medium">{sub?.title ?? item.title}</p>
-          {sub && <p className="text-xs text-ink-muted">Sub-item of {item.title}</p>}
-        </div>
+        {multi ? (
+          <div className="rounded-lg border border-line bg-surface-2/50 px-3 py-2.5">
+            <p className="mb-2 text-sm font-medium">{item.title}</p>
+            <StepChecklist item={item} period={target.period} day={target.day} picked={picked} onChange={setPicked} />
+          </div>
+        ) : (
+          <div className="rounded-lg border border-line bg-surface-2/50 px-3 py-2.5">
+            <p className="text-sm font-medium">{sub?.title ?? item.title}</p>
+            {sub && <p className="text-xs text-ink-muted">Sub-item of {item.title}</p>}
+          </div>
+        )}
 
         <fieldset>
           <legend className="mb-2 text-xs font-medium text-ink-soft">When will you do it?</legend>
@@ -116,7 +135,7 @@ export function PlanSheet({ itemId, subItemId, goalId }: { itemId: string; subIt
 
         <p className="flex items-start gap-2 text-[11px] text-ink-muted">
           <CalendarDays size={13} className="mt-px shrink-0" aria-hidden="true" />
-          {sub
+          {(multi ? !picked.includes(WHOLE) : sub)
             ? 'Completes when you tick the sub-item.'
             : 'Completes when you log real work on this item in that window — a solve, attempt, revision, rubric step, ticked sub-item or linked session.'}
         </p>

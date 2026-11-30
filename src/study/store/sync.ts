@@ -104,6 +104,16 @@ export function migrateLegacy(raw: unknown): AppState {
   };
 }
 
+/**
+ * A copy of the app from before Productivity existed loads the data without the plans (it doesn't
+ * know them) and saves that back. A save without plans, while plans are known here, is such a
+ * save: the plans known here are kept. `restored` says the plans must be saved again.
+ */
+export function keepProductivity(remote: AppState, mine: AppState['productivity']): { state: AppState; restored: boolean } {
+  if (remote.productivity || !mine) return { state: remote, restored: false };
+  return { state: { ...remote, productivity: mine }, restored: true };
+}
+
 /** What a save acknowledged up to `seq` no longer needs to replay. */
 export const acknowledged = (pending: Pending[], seq: number): Pending[] => pending.filter((p) => p.seq > seq);
 

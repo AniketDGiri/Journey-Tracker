@@ -27,6 +27,8 @@ import { Workout } from './views/Workout';
 import { Nutrition } from './views/Nutrition';
 import { Personal } from './views/Personal';
 import { LifeSystem } from './views/LifeSystem';
+import { Productivity } from './views/Productivity';
+import { ProdWatcher } from './components/productivity';
 import { LifeStrip, LifeWatcher } from './components/life';
 import { SheetMirrorWatcher } from './components/SheetMirror';
 import { cn } from './lib/cn';
@@ -158,6 +160,8 @@ function Routes() {
   // Training and nutrition are independent of study onboarding too.
   if (route === 'workout') return <WithLife><Workout /></WithLife>;
   if (route === 'nutrition') return <WithLife><Nutrition /></WithLife>;
+  // Planning the day, week and month doesn't depend on study onboarding either.
+  if (route === 'productivity') return <Productivity />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {
     case 'dsa':
@@ -256,6 +260,7 @@ function Root({ theme, setTheme }: { theme: string; setTheme: (t: string) => voi
       <Sheets />
       <Toasts />
       <LifeWatcher />
+      <ProdWatcher />
       <SheetMirrorWatcher />
     </>
   );

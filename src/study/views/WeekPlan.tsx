@@ -4,13 +4,13 @@ import type { DayKey, Domain, GoalPeriod } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { dailyQuests, monthlyChallenges, requiredOf, weeklyChallenges, type Quest } from '../engine/quests';
-import { evaluateGoals, goalsForDay, goalsOfPeriod, goalsWithin, sortGoals, type GoalView } from '../engine/plan';
-import { addGoal, removeGoal } from '../engine/actions';
+import { evaluateGoals, goalsForDay, goalsOfPeriod, goalsWithin, periodStart, sortGoals, type GoalView } from '../engine/plan';
+import { addGoals, removeGoal } from '../engine/actions';
 import { isLearned } from '../engine/revision';
 import { addDays, addMonths, daysBetween, endOfMonth, formatDay, isDayKey, monthYear, parseDayKey, shortWeekday, startOfMonth, startOfWeek, weekday } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Modal, Panel, Segmented } from '../components/ui';
-import { GoalRow } from '../components/planner';
+import { GoalRow, StepChecklist, WHOLE } from '../components/planner';
 import { ItemPicker } from '../components/ItemPicker';
 import { DomainTag } from '../components/bits';
 import { SystemTag, SystemWindow } from '../components/system';
@@ -639,20 +639,24 @@ function AddGoalModal({ period, day, onClose }: { period: GoalPeriod; day: DayKe
   const { state, act, today } = useStore();
   const [domain, setDomain] = useState<'all' | Domain>('all');
   const [itemId, setItemId] = useState<string | undefined>();
-  const [subId, setSubId] = useState<string>('');
+  const [picked, setPicked] = useState<string[]>([WHOLE]);
   const item = itemId ? state.items.find((i) => i.id === itemId) : undefined;
   const steps = (item?.subItems ?? []).filter((s) => !s.done);
   const label = period === 'day' ? formatDay(day, today) : period === 'week' ? `week of ${formatDay(startOfWeek(day))}` : monthYear(day);
+  const start = periodStart(period, day);
+  const chosen = item ? (steps.length ? picked : [WHOLE]).filter((id) => !state.goals.some((g) => g.itemId === item.id && (g.subItemId ?? WHOLE) === id && g.period === period && g.start === start)) : [];
 
   const add = () => {
     if (!item) return;
-    const ok = act((s, ctx) => addGoal(s, { itemId: item.id, subItemId: subId || undefined, period, day }, ctx), {
-      success: `Planned for ${label}: ${steps.find((x) => x.id === subId)?.title ?? item.title}`,
+    const one = chosen.length === 1 ? (chosen[0] === WHOLE ? item.title : steps.find((x) => x.id === chosen[0])?.title) : undefined;
+    const ok = act((s, ctx) => addGoals(s, { itemId: item.id, subItemIds: chosen.map((id) => id || undefined), period, day }, ctx), {
+      success: `Planned for ${label}: ${one ?? `${chosen.length} items`}`,
     });
+    // Stay open so a whole day or week can be planned in one go. An item with more open steps stays
+    // picked, so the rest of its steps can be added too.
     if (ok) {
-      // Stay open so a whole day or week can be planned in one go.
-      setItemId(undefined);
-      setSubId('');
+      if (!steps.length) setItemId(undefined);
+      setPicked([]);
     }
   };
 
@@ -666,8 +670,8 @@ function AddGoalModal({ period, day, onClose }: { period: GoalPeriod; day: DayKe
           <Button variant="ghost" onClick={onClose}>
             Done
           </Button>
-          <Button variant="primary" onClick={add} disabled={!item}>
-            Add to plan
+          <Button variant="primary" onClick={add} disabled={!item || chosen.length === 0}>
+            {chosen.length > 1 ? `Add ${chosen.length} to plan` : 'Add to plan'}
           </Button>
         </>
       }
@@ -693,25 +697,13 @@ function AddGoalModal({ period, day, onClose }: { period: GoalPeriod; day: DayKe
           value={itemId}
           onChange={(id) => {
             setItemId(id);
-            setSubId('');
+            setPicked([WHOLE]);
           }}
           label="What will you work on?"
         />
-        {item && steps.length > 0 && (
-          <fieldset>
-            <legend className="mb-2 text-xs font-medium text-ink-soft">Whole item or one step?</legend>
-            <div className="flex flex-col gap-1">
-              {[{ id: '', title: 'The whole item' }, ...steps].map((s) => (
-                <label key={s.id || 'whole'} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-surface-2">
-                  <input type="radio" name="plan-step" className="accent-violet" checked={subId === s.id} onChange={() => setSubId(s.id)} />
-                  <span className="truncate">{s.title}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
+        {item && steps.length > 0 && <StepChecklist item={item} period={period} day={day} picked={picked} onChange={setPicked} />}
         <p className="text-[11px] text-ink-muted">
-          {subId ? 'Completes when you tick the step.' : 'Completes when you log real work on it — a solve, attempt, revision, rubric step, ticked step or linked session.'}
+          {item && steps.length > 0 && !picked.includes(WHOLE) ?'Completes when you tick the step.' : 'Completes when you log real work on it — a solve, attempt, revision, rubric step, ticked step or linked session.'}
         </p>
       </div>
     </Modal>

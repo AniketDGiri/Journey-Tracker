@@ -3,8 +3,8 @@ import type { Domain } from '../domain/types';
 
 /** UI-only state: routing and which global sheet is open. Never persisted. */
 
-export type Route = 'dashboard' | 'plan' | 'dsa' | 'hld' | 'lld' | 'revision' | 'sessions' | 'quests' | 'analytics' | 'settings' | 'personal' | 'time' | 'workout' | 'nutrition' | 'life';
-const ROUTES: Route[] = ['dashboard', 'plan', 'dsa', 'hld', 'lld', 'revision', 'sessions', 'quests', 'analytics', 'settings', 'personal', 'time', 'workout', 'nutrition', 'life'];
+export type Route = 'dashboard' | 'plan' | 'dsa' | 'hld' | 'lld' | 'revision' | 'sessions' | 'quests' | 'analytics' | 'settings' | 'personal' | 'time' | 'workout' | 'nutrition' | 'life' | 'productivity';
+const ROUTES: Route[] = ['dashboard', 'plan', 'dsa', 'hld', 'lld', 'revision', 'sessions', 'quests', 'analytics', 'settings', 'personal', 'time', 'workout', 'nutrition', 'life', 'productivity'];
 
 export type Sheet =
   /** `mode: 'new'` opens straight on a blank item form, pre-set to `topicId`. `date` pre-sets the day it was done. */
@@ -35,7 +35,11 @@ function parse(): Route {
 
 export function UIProvider({ children }: { children: ReactNode }) {
   const [route, setRoute] = useState<Route>(parse);
-  const [sheet, setSheet] = useState<Sheet | null>(null);
+  // A plan sheet opened from another sheet (an item card) goes back to that sheet when it closes,
+  // so several steps can be planned without reopening the card each time.
+  const [{ sheet }, setSheets] = useState<{ sheet: Sheet | null; back: Sheet | null }>({ sheet: null, back: null });
+  const open = useCallback((s: Sheet) => setSheets((cur) => ({ sheet: s, back: s.type === 'plan' && cur.sheet && cur.sheet.type !== 'plan' ? cur.sheet : null })), []);
+  const close = useCallback(() => setSheets((cur) => ({ sheet: cur.sheet?.type === 'plan' ? cur.back : null, back: null })), []);
   useEffect(() => {
     const on = () => {
       setRoute(parse());
@@ -48,7 +52,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     window.location.hash = `/${r}`;
   }, []);
   return (
-    <UICtx.Provider value={{ route, navigate, sheet, open: setSheet, close: () => setSheet(null) }}>{children}</UICtx.Provider>
+    <UICtx.Provider value={{ route, navigate, sheet, open, close }}>{children}</UICtx.Provider>
   );
 }
 

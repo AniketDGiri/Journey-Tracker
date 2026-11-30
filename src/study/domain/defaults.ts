@@ -14,6 +14,12 @@ import { toDayKey } from '../lib/date';
  * 6: revisions are planned by hand by default; automatic dates are cleared once.
  * 7: the AlgoCamp system design course (HLD + LLD) added as cards with lecture steps.
  * 8: the DSA tree is organised by pattern (from the DSA patterns sheet), with its problems as cards.
+ * 9: DSA becomes the RisingBrain pattern-wise sheet.
+ *
+ * Productivity (day, week and month plans) arrived without a bump on purpose: a copy of the app
+ * opened before a bump can't read the newer data, ignores it, and its next save then overwrites
+ * everything. Instead, copies that know Productivity put the plans back whenever a save from an
+ * older copy arrives without them (store/sync `keepProductivity`).
  */
 export const SCHEMA_VERSION = 9;
 

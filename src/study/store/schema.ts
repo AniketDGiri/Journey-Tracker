@@ -5,6 +5,7 @@ import { mergeAlgoCamp } from '../domain/algocamp';
 import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
 import { emptyNutrition } from '../domain/nutrition';
+import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -140,6 +141,7 @@ export function migrate(raw: unknown): AppState {
           weights: Array.isArray(payload.nutrition.weights) ? payload.nutrition.weights : [],
         } as AppState['nutrition'])
       : emptyNutrition(),
+    productivity: cleanProductivity(payload.productivity),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -195,6 +197,73 @@ function cleanMissReasons(v: unknown): AppState['missReasons'] {
     out[day] = { reason: r.reason as MissReasonKind, at: typeof r.at === 'string' ? r.at : '', ...(typeof r.note === 'string' && r.note.trim() ? { note: r.note.trim() } : {}) };
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+
+function cleanOutcomes(v: unknown): Outcome[] {
+  const list = Array.isArray(v) ? v.filter(isObj).slice(0, OUTCOMES) : [];
+  const out = list.map((o) => ({ text: str(o.text), done: o.done === true && !!str(o.text).trim() }));
+  while (out.length < OUTCOMES) out.push({ text: '', done: false });
+  return out;
+}
+
+function cleanPeriods(v: unknown): Record<string, PeriodPlan> {
+  const out: Record<string, PeriodPlan> = {};
+  if (!isObj(v)) return out;
+  for (const [k, p] of Object.entries(v)) {
+    if (!isDayKey(k) || !isObj(p)) continue;
+    const r = isObj(p.review) ? p.review : {};
+    out[k] = { outcomes: cleanOutcomes(p.outcomes), theme: str(p.theme), review: { wins: str(r.wins), blocked: str(r.blocked), next: str(r.next) }, ...(typeof p.at === 'string' ? { at: p.at } : {}) };
+  }
+  return out;
+}
+
+/** Productivity plans, or nothing if they were never used (see store/sync `keepProductivity`). */
+export function cleanProductivity(v: unknown): ProductivityState | undefined {
+  if (!isObj(v)) return undefined;
+  const base = emptyProductivity();
+  const days: Record<string, DayPlan> = {};
+  if (isObj(v.days)) {
+    for (const [k, d] of Object.entries(v.days)) {
+      if (!isDayKey(k) || !isObj(d)) continue;
+      const blocks: Record<string, TimeBlock> = {};
+      if (isObj(d.blocks)) {
+        for (const [h, b] of Object.entries(d.blocks)) {
+          if (!/^\d{2}$/.test(h) || !isObj(b)) continue;
+          blocks[h] = { text: str(b.text), cat: BLOCK_CATEGORIES.some((c) => c.id === b.cat) ? (b.cat as BlockCategory) : 'deep', ...(b.done === true ? { done: true } : {}) };
+        }
+      }
+      const tasks = (Array.isArray(d.tasks) ? d.tasks : [])
+        .filter((t): t is Record<string, unknown> => isObj(t) && typeof t.id === 'string' && typeof t.title === 'string')
+        .map((t) => ({
+          id: t.id as string,
+          title: t.title as string,
+          min: typeof t.min === 'number' && Number.isFinite(t.min) ? t.min : 0,
+          done: t.done === true,
+          ...(t.done === true && isDayKey(t.doneAt) ? { doneAt: t.doneAt } : {}),
+        }));
+      const r = isObj(d.review) ? d.review : {};
+      days[k] = {
+        outcomes: cleanOutcomes(d.outcomes),
+        blocks,
+        tasks,
+        ...(typeof d.hours === 'number' && Number.isFinite(d.hours) ? { hours: d.hours } : {}),
+        review: { moved: str(r.moved), blocked: str(r.blocked), next: str(r.next) },
+        ...(typeof d.at === 'string' ? { at: d.at } : {}),
+      };
+    }
+  }
+  const int = (x: unknown, lo: number, hi: number, dflt: number) => (typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi ? x : dflt);
+  const startHour = int(v.startHour, 0, 22, base.startHour);
+  return {
+    days,
+    weeks: cleanPeriods(v.weeks),
+    months: cleanPeriods(v.months),
+    hoursPerDay: typeof v.hoursPerDay === 'number' && v.hoursPerDay >= 1 && v.hoursPerDay <= 18 ? v.hoursPerDay : base.hoursPerDay,
+    startHour,
+    endHour: Math.max(startHour + 1, int(v.endHour, 1, 23, base.endHour)),
+  };
 }
 
 function cleanSubItems(v: unknown): SubItem[] {

@@ -2,6 +2,7 @@
 
 import type { FitnessState } from './fitness';
 import type { NutritionState } from './nutrition';
+import type { ProductivityState } from './productivity';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -296,6 +297,8 @@ export interface AppState {
   /** Training phases — independent of prep XP and streaks. */
   fitness: FitnessState;
   nutrition: NutritionState;
+  /** Day, week and month planning (Productivity). Absent until first used. */
+  productivity?: ProductivityState;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

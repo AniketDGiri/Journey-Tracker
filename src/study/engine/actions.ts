@@ -314,6 +314,14 @@ export function addGoal(state: AppState, input: { itemId: string; subItemId?: st
   return { ...state, goals: [...state.goals, goal] };
 }
 
+/** Plan several steps (or the whole item, `undefined`) of one item for the same window. Ones already planned there are skipped. */
+export function addGoals(state: AppState, input: { itemId: string; subItemIds: (string | undefined)[]; period: GoalPeriod; day: DayKey }, ctx: Ctx): AppState {
+  const start = periodStart(input.period, input.day);
+  const todo = input.subItemIds.filter((sub) => !state.goals.some((g) => samePlan(g, { itemId: input.itemId, subItemId: sub, period: input.period, start })));
+  if (!todo.length) throw new ActionError('Already planned for that period.');
+  return todo.reduce((s, sub) => addGoal(s, { itemId: input.itemId, subItemId: sub, period: input.period, day: input.day }, ctx), state);
+}
+
 export function moveGoal(state: AppState, goalId: string, period: GoalPeriod, day: DayKey, ctx: Ctx): AppState {
   const g = state.goals.find((x) => x.id === goalId);
   if (!g) throw new ActionError('That goal no longer exists.');

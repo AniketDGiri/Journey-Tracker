@@ -48,6 +48,63 @@ export function PlanButton({ itemId, subItemId, label, className }: { itemId: st
   );
 }
 
+/** `''` stands for the whole item in a step selection. */
+export const WHOLE = '';
+
+/**
+ * Tick any number of an item's open steps (and/or the whole item) to plan together.
+ * Ones already planned for the chosen window show as planned and can't be ticked again.
+ */
+export function StepChecklist({
+  item,
+  period,
+  day,
+  picked,
+  onChange,
+}: {
+  item: PracticeItem;
+  period: GoalPeriod;
+  day: DayKey;
+  picked: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const { state } = useStore();
+  const start = period === 'week' ? startOfWeek(day) : period === 'month' ? startOfMonth(day) : day;
+  const isPlanned = (id: string) => state.goals.some((g) => g.itemId === item.id && (g.subItemId ?? WHOLE) === id && g.period === period && g.start === start);
+  const rows = [{ id: WHOLE, title: 'The whole item' }, ...(item.subItems ?? []).filter((s) => !s.done)];
+  const steps = rows.filter((r) => r.id !== WHOLE && !isPlanned(r.id));
+  const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  const allPicked = steps.length > 0 && steps.every((s) => picked.includes(s.id));
+  return (
+    <fieldset>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <legend className="text-xs font-medium text-ink-soft">What to plan · tick as many as you like</legend>
+        {steps.length > 1 && (
+          <button
+            type="button"
+            className="text-[11px] font-medium text-violet-soft hover:underline"
+            onClick={() => onChange(allPicked ? picked.filter((x) => !steps.some((s) => s.id === x)) : [...new Set([...picked, ...steps.map((s) => s.id)])])}
+          >
+            {allPicked ? 'Clear steps' : 'All steps'}
+          </button>
+        )}
+      </div>
+      <div className="flex max-h-64 flex-col gap-0.5 overflow-y-auto">
+        {rows.map((s) => {
+          const planned = isPlanned(s.id);
+          return (
+            <label key={s.id || 'whole'} className={cn('flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm', planned ? 'cursor-default text-ink-muted' : 'cursor-pointer hover:bg-surface-2')}>
+              <input type="checkbox" className="accent-violet" disabled={planned} checked={planned || picked.includes(s.id)} onChange={() => toggle(s.id)} />
+              <span className={cn('min-w-0 flex-1 truncate', s.id === WHOLE && 'font-medium')}>{s.title}</span>
+              {planned && <Badge tone="violet">Planned</Badge>}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Item sheet: plan the item or any of its saved steps. */
 export function PlanTargets({ item }: { item: PracticeItem }) {
   const subs = item.subItems ?? [];
