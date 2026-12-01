@@ -1,4 +1,5 @@
-import type { ActivityType, AppState, DayKey, Goal, GoalPeriod, PracticeItem, SubItem } from '../domain/types';
+import type { ActivityType, AppState, DayKey, Domain, Goal, GoalPeriod, PracticeItem, SubItem } from '../domain/types';
+import type { Question } from '../domain/questions';
 import { addDays, endOfMonth, startOfMonth, startOfWeek } from '../lib/date';
 
 /**
@@ -6,6 +7,7 @@ import { addDays, endOfMonth, startOfMonth, startOfWeek } from '../lib/date';
  *  - Sub-item goal → done when the sub-item is ticked (on or after the day it was planned).
  *  - Item goal     → done when real work is logged on the item inside the goal's window
  *                    (solve, learn, attempt, rubric progress, revision, a linked session or a ticked sub-item).
+ *  - Question goal → done when the question is answered.
  * Done-ness is always derived from history, so editing a goal can't fake progress.
  */
 
@@ -29,6 +31,9 @@ export interface GoalView {
   goal: Goal;
   item?: PracticeItem;
   subItem?: SubItem;
+  question?: Question;
+  /** The item's or the question's domain. */
+  domain?: Domain;
   title: string;
   /** Parent item title for sub-item goals. */
   parent?: string;
@@ -51,6 +56,7 @@ export function evaluateGoals(state: AppState, today: DayKey): GoalView[] {
 
 function evaluate(state: AppState, today: DayKey): GoalView[] {
   const items = new Map(state.items.map((i) => [i.id, i]));
+  const questions = new Map((state.questions ?? []).map((q) => [q.id, q]));
   // Work days per item, sorted — index activity and sub-item ticks once.
   const workByItem = new Map<string, DayKey[]>();
   const push = (id: string, d: DayKey) => {
@@ -63,6 +69,23 @@ function evaluate(state: AppState, today: DayKey): GoalView[] {
   for (const arr of workByItem.values()) arr.sort();
 
   return state.goals.map((goal) => {
+    if (goal.questionId) {
+      const question = questions.get(goal.questionId);
+      const windowEnd = periodEnd(goal.period, goal.start);
+      // Answered any time after it was planned counts (late if after the window).
+      const from = goal.createdOn < goal.start ? goal.createdOn : goal.start;
+      const completedOn = question?.answeredAt && question.answeredAt >= from ? question.answeredAt : undefined;
+      return {
+        goal,
+        question,
+        domain: question?.domain,
+        title: question?.text ?? 'Deleted question',
+        status: completedOn ? 'done' : today > windowEnd ? 'missed' : 'open',
+        completedOn,
+        windowStart: goal.start,
+        windowEnd,
+      } satisfies GoalView;
+    }
     const item = items.get(goal.itemId);
     const sub = goal.subItemId ? item?.subItems?.find((s) => s.id === goal.subItemId) : undefined;
     const windowStart = goal.start;
@@ -81,6 +104,7 @@ function evaluate(state: AppState, today: DayKey): GoalView[] {
       goal,
       item,
       subItem: sub,
+      domain: item?.domain,
       title: sub?.title ?? item?.title ?? 'Deleted item',
       parent: sub ? item?.title : undefined,
       status,

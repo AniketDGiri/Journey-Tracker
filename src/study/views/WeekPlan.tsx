@@ -9,6 +9,7 @@ import { addGoals, removeGoal } from '../engine/actions';
 import { isLearned } from '../engine/revision';
 import { addDays, addMonths, daysBetween, endOfMonth, formatDay, isDayKey, monthYear, parseDayKey, shortWeekday, startOfMonth, startOfWeek, weekday } from '../lib/date';
 import { cn } from '../lib/cn';
+import { useOpenQuestions } from '../lib/workspaceTab';
 import { Badge, Bar, Button, Modal, Panel, Segmented } from '../components/ui';
 import { GoalRow, StepChecklist, WHOLE } from '../components/planner';
 import { ItemPicker } from '../components/ItemPicker';
@@ -185,18 +186,19 @@ function AddButton({ children, onClick }: { children: ReactNode; onClick: () => 
 function MiniGoal({ view }: { view: GoalView }) {
   const { act } = useStore();
   const { open } = useUI();
+  const openQuestions = useOpenQuestions();
   const done = view.status === 'done';
   return (
     <li className="group flex items-center gap-2 py-1">
       <span
-        className={cn('h-2 w-2 shrink-0 rounded-full', done ? 'bg-jade' : view.status === 'missed' ? 'bg-ember' : view.item ? DOMAIN_DOT[view.item.domain] : 'bg-ink-faint')}
+        className={cn('h-2 w-2 shrink-0 rounded-full', done ? 'bg-jade' : view.status === 'missed' ? 'bg-ember' : view.domain ? DOMAIN_DOT[view.domain] : 'bg-ink-faint')}
         aria-hidden="true"
       />
       <button
         type="button"
         className={cn('line-clamp-2 min-w-0 flex-1 break-words text-left text-xs', done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}
-        title={view.parent ? `${view.title} · in ${view.parent}` : view.title}
-        onClick={() => view.item && open({ type: 'item', itemId: view.item.id })}
+        title={view.question ? `Question · ${view.title}` : view.parent ? `${view.title} · in ${view.parent}` : view.title}
+        onClick={() => (view.item ? open({ type: 'item', itemId: view.item.id }) : view.question && openQuestions(view.question.domain))}
       >
         {view.title}
       </button>
@@ -439,7 +441,7 @@ function WeekView({ start, onDay, onAdd }: { start: DayKey; onDay: (d: DayKey) =
         {DOMAINS.map((d) => (
           <span key={d.id} className="flex items-center gap-1.5">
             <span className={cn('h-2 w-2 rounded-full', DOMAIN_DOT[d.id])} aria-hidden="true" />
-            {d.label} <span className="num text-ink-muted">· {plural(inside.filter((v) => v.item?.domain === d.id).length, 'item')}</span>
+            {d.label} <span className="num text-ink-muted">· {plural(inside.filter((v) => v.domain === d.id).length, 'item')}</span>
           </span>
         ))}
         <span className="flex items-center gap-1.5">
@@ -490,7 +492,7 @@ function MonthView({ start, onDay, onWeek, onAdd }: { start: DayKey; onDay: (d: 
               if (!inside) return <span key={d} aria-hidden="true" />;
               const dayGoals = goalsOfPeriod(all, 'day', d);
               const n = dayGoals.length;
-              const areas = DOMAINS.filter((x) => dayGoals.some((v) => v.item?.domain === x.id));
+              const areas = DOMAINS.filter((x) => dayGoals.some((v) => v.domain === x.id));
               const revs = revisionsOn(state.items, d).length;
               return (
                 <button
@@ -524,7 +526,7 @@ function MonthView({ start, onDay, onWeek, onAdd }: { start: DayKey; onDay: (d: 
             {DOMAINS.map((x) => (
               <span key={x.id} className="flex items-center gap-1.5">
                 <span className={cn('h-2 w-2 rounded-full', DOMAIN_DOT[x.id])} aria-hidden="true" /> {x.label} ·{' '}
-                <span className="num">{goalsWithin(all, start, end).filter((v) => v.item?.domain === x.id).length}</span>
+                <span className="num">{goalsWithin(all, start, end).filter((v) => v.domain === x.id).length}</span>
               </span>
             ))}
             <span>

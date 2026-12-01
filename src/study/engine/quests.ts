@@ -214,7 +214,22 @@ export function availableDailyQuests(state: AppState, today: DayKey): Quest[] {
   // Each item planned for this very day (Week Plan) is its own quest: done when its work is logged by the end of the day.
   if (planQuestsOn(state, today, (d) => d)) {
     for (const v of evaluateGoals(state, today)) {
-      if (!v.item || v.goal.period !== 'day' || v.goal.start !== today) continue;
+      if (!v.domain || v.goal.period !== 'day' || v.goal.start !== today) continue;
+      if (v.question) {
+        quests.push(
+          mk({
+            id: `${PLANNED_PREFIX}${v.goal.id}`,
+            domain: v.domain,
+            title: `Answer: ${v.title}`,
+            detail: 'A planned question — mark it answered once you can explain it.',
+            progress: v.completedOn && v.completedOn <= today ? 1 : 0,
+            target: 1,
+            action: { type: 'navigate', to: v.domain },
+          }),
+        );
+        continue;
+      }
+      if (!v.item) continue;
       quests.push(
         mk({
           id: `${PLANNED_PREFIX}${v.goal.id}`,
@@ -253,7 +268,7 @@ export function weeklyChallenges(state: AppState, today: DayKey): Quest[] {
   const dsaWeek = state.settings.targets.dsaPerDay * scheduledDays(state, 'dsa', ws, we) + (planOnly(state, we) ? plannedDsa(state, ws, we, today) : 0);
   const hardTarget = Math.min(4, Math.max(1, Math.round(dsaWeek / 2)));
   // Everything planned inside this week (day and week goals), from Week Plan.
-  const plannedWeek = planQuestsOn(state, ws, startOfWeek) ? evaluateGoals(state, today).filter((v) => v.item && v.windowStart >= ws && v.windowEnd <= we) : [];
+  const plannedWeek = planQuestsOn(state, ws, startOfWeek) ? evaluateGoals(state, today).filter((v) => v.domain && v.windowStart >= ws && v.windowEnd <= we) : [];
   // Hand-planned revisions happen on fewer days than ladder-driven ones.
   const recallTarget = state.settings.revisionMode === 'auto' ? 15 : 10;
   return [
@@ -342,7 +357,7 @@ export function monthlyChallenges(state: AppState, today: DayKey): Quest[] {
   const minutes = state.sessions.filter((s) => s.date >= ms && s.date <= me).reduce((n, s) => n + s.durationMin, 0);
   const goals = evaluateGoals(state, today);
   // From Week Plan: the goals planned inside this month set the target. Without a plan, the old open-ended target.
-  const plannedMonth = planQuestsOn(state, ms, startOfMonth) ? goals.filter((v) => v.item && v.windowStart >= ms && v.windowEnd <= me) : [];
+  const plannedMonth = planQuestsOn(state, ms, startOfMonth) ? goals.filter((v) => v.domain && v.windowStart >= ms && v.windowEnd <= me) : [];
   const goalsDone = plannedMonth.length
     ? plannedMonth.filter((v) => v.completedOn && v.completedOn <= me).length
     : goals.filter((g) => g.status === 'done' && g.completedOn && g.completedOn >= ms && g.completedOn <= me).length;

@@ -300,8 +300,22 @@ export function deleteItem(state: AppState, id: string): AppState {
 
 // ── Planner goals ────────────────────────────────────────────────────────
 
-function samePlan(a: Pick<Goal, 'itemId' | 'subItemId' | 'period' | 'start'>, b: Pick<Goal, 'itemId' | 'subItemId' | 'period' | 'start'>): boolean {
-  return a.itemId === b.itemId && a.subItemId === b.subItemId && a.period === b.period && a.start === b.start;
+type PlanKey = Pick<Goal, 'itemId' | 'subItemId' | 'questionId' | 'period' | 'start'>;
+
+function samePlan(a: PlanKey, b: PlanKey): boolean {
+  return a.itemId === b.itemId && a.subItemId === b.subItemId && a.questionId === b.questionId && a.period === b.period && a.start === b.start;
+}
+
+/** Plan a question for a day, week or month; done when it is answered. */
+export function addQuestionGoal(state: AppState, input: { questionId: string; period: GoalPeriod; day: DayKey }, ctx: Ctx): AppState {
+  const q = (state.questions ?? []).find((x) => x.id === input.questionId);
+  if (!q) throw new ActionError('That question no longer exists.');
+  if (q.answeredAt) throw new ActionError('That question is already answered.');
+  const start = periodStart(input.period, input.day);
+  if (start < periodStart(input.period, ctx.today)) throw new ActionError('Pick today or a future date.');
+  const goal: Goal = { id: uid('goal'), itemId: '', questionId: q.id, period: input.period, start, createdAt: ctx.now, createdOn: ctx.today };
+  if (state.goals.some((g) => samePlan(g, goal))) throw new ActionError('Already planned for that period.');
+  return { ...state, goals: [...state.goals, goal] };
 }
 
 export function addGoal(state: AppState, input: { itemId: string; subItemId?: string; period: GoalPeriod; day: DayKey }, ctx: Ctx): AppState {

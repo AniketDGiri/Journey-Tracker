@@ -15,7 +15,8 @@ export type Sheet =
   | { type: 'focus'; domain?: Domain }
   | { type: 'boss'; bossId: string }
   | { type: 'topic'; domain: Domain; topicId?: string }
-  | { type: 'plan'; itemId: string; subItemId?: string; goalId?: string }
+  | { type: 'plan'; itemId: string; subItemId?: string; goalId?: string; questionId?: undefined }
+  | { type: 'plan'; questionId: string; goalId?: string; itemId?: undefined; subItemId?: undefined }
   | { type: 'workout-log'; phaseId: string; workoutId: string };
 
 interface UI {

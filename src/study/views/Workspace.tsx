@@ -17,8 +17,9 @@ import { PlanButton } from '../components/planner';
 import { DoneDate, DoneOnButton } from '../components/DoneOn';
 import { QuestionsTab } from '../components/questions';
 import { questionsOf } from '../engine/questions';
+import { useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
 
-type Tab = 'tree' | 'items' | 'revision' | 'questions';
+type Tab = WorkspaceTab;
 type DueFilter = 'all' | 'due' | 'upcoming' | 'unscheduled' | 'weak';
 type Sort = 'topic' | 'next' | 'mastery' | 'recent';
 
@@ -26,7 +27,8 @@ export function Workspace({ domain }: { domain: Domain }) {
   const { state, derived, today, act } = useStore();
   const { open } = useUI();
   const meta = DOMAIN_META[domain];
-  const [tab, setTab] = useState<Tab>('tree');
+  // System design opens on its question log; DSA on the skill tree. The last tab used is remembered.
+  const [tab, setTab] = useWorkspaceTab(domain, domain === 'dsa' ? 'tree' : 'questions');
   const [topic, setTopic] = useState<string | undefined>();
   const [q, setQ] = useState('');
   const [diff, setDiff] = useState<Difficulty | 'all'>('all');
@@ -235,10 +237,10 @@ export function Workspace({ domain }: { domain: Domain }) {
           value={view}
           onChange={setTab}
           options={[
+            ...(hasQuestions ? [{ value: 'questions' as Tab, label: `Questions · ${openQuestions}` }] : []),
             { value: 'tree', label: 'Skill tree' },
             { value: 'items', label: `Items · ${items.length}` },
             { value: 'revision', label: `Revision queue · ${dueItems.length}` },
-            ...(hasQuestions ? [{ value: 'questions' as Tab, label: `Questions · ${openQuestions}` }] : []),
           ]}
         />
         {topic && (

@@ -80,8 +80,11 @@ export type GoalPeriod = 'day' | 'week' | 'month';
  */
 export interface Goal {
   id: string;
+  /** The planned item; empty for a question goal. */
   itemId: string;
   subItemId?: string;
+  /** A planned question (System Design → Questions): done when it is answered. */
+  questionId?: string;
   period: GoalPeriod;
   /** Day for `day`, Monday for `week`, the 1st for `month`. */
   start: DayKey;

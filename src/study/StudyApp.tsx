@@ -64,7 +64,7 @@ function Sheets() {
     case 'topic':
       return <TopicSheet domain={sheet.domain} topicId={sheet.topicId} />;
     case 'plan':
-      return <PlanSheet key={`${sheet.itemId}-${sheet.subItemId}-${sheet.goalId}`} itemId={sheet.itemId} subItemId={sheet.subItemId} goalId={sheet.goalId} />;
+      return <PlanSheet key={`${sheet.questionId ?? sheet.itemId}-${sheet.subItemId}-${sheet.goalId}`} itemId={sheet.itemId} subItemId={sheet.subItemId} goalId={sheet.goalId} questionId={sheet.questionId} />;
     case 'workout-log':
       return <WorkoutLogSheet key={sheet.workoutId} phaseId={sheet.phaseId} workoutId={sheet.workoutId} />;
   }

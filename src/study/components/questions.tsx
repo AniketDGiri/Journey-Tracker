@@ -1,12 +1,13 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Check, Flag, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { CalendarPlus, Check, Flag, MoreHorizontal, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import type { Difficulty, Domain, PracticeItem, Topic } from '../domain/types';
 import { CONCEPT_LEVELS, questionXp, type ConceptLevel, type Question, type QuestionPriority } from '../domain/questions';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { addQuestion, conceptLevel, deleteQuestion, isReady, questionsOf, setAnswered, toggleConceptKnown, updateQuestion, type QuestionInput } from '../engine/questions';
 import { grantedFor } from '../engine/progression';
-import { formatDay } from '../lib/date';
+import { formatDay, monthYear, startOfWeek } from '../lib/date';
+import { evaluateGoals, type GoalView } from '../engine/plan';
 import { cn } from '../lib/cn';
 import { Bar, Button, Empty, Segmented } from './ui';
 import { DiffDot } from './bits';
@@ -51,6 +52,22 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
   const own = useMemo(() => state.items.filter((i) => i.domain === domain), [state.items, domain]);
   const topicName = useMemo(() => new Map(topics.map((t) => [t.id, t.name])), [topics]);
   const all = useMemo(() => questionsOf(state, domain), [state, domain]);
+
+  // Open plan entries per question (Week Plan), soonest first.
+  const plans = useMemo(() => {
+    const m = new Map<string, GoalView[]>();
+    for (const v of evaluateGoals(state, today)) {
+      if (!v.goal.questionId || v.status === "done") continue;
+      m.set(v.goal.questionId, [...(m.get(v.goal.questionId) ?? []), v].sort((a, b) => a.windowStart.localeCompare(b.windowStart)));
+    }
+    return m;
+  }, [state, today]);
+  const planLabel = (v: GoalView) =>
+    v.goal.period === "day" ? formatDay(v.goal.start, today) : v.goal.period === "week" ? (v.goal.start === startOfWeek(today) ? "This week" : `Week of ${formatDay(v.goal.start)}`) : monthYear(v.goal.start);
+  const plan = (x: Question) => {
+    setMenu(undefined);
+    open({ type: "plan", questionId: x.id });
+  };
 
   const answered = all.filter((x) => x.answeredAt).length;
   const ready = all.filter((x) => isReady(x, items)).length;
@@ -295,7 +312,7 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
       )}
 
       {/* Filters + table */}
-      <section className="st-panel overflow-hidden" aria-label="Questions">
+      <section className="st-panel" aria-label="Questions">
         <div className="flex flex-wrap items-center gap-2.5 p-4 sm:px-5">
           <Segmented
             size="sm"
@@ -353,7 +370,7 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
         ) : (
           <div>
             <div role="table" aria-label="Questions">
-              <div role="row" className="hidden grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_40px] items-center gap-x-4 border-t xl:grid border-line px-5 py-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              <div role="row" className="hidden grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_80px] items-center gap-x-4 border-t xl:grid border-line px-5 py-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                 <span role="columnheader">
                   <span className="sr-only">Answered</span>
                 </span>
@@ -368,11 +385,12 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
               {rows.map((x) => {
                 const done = !!x.answeredAt;
                 const rdy = isReady(x, items);
+                const planned = plans.get(x.id)?.[0];
                 return (
                   <div
                     key={x.id}
                     role="row"
-                    className={cn('grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line/70 px-3 py-3 transition-colors sm:px-5 xl:grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_40px] xl:gap-x-4 xl:gap-y-0 xl:py-2.5 hover:bg-surface-2/40', rdy && 'bg-violet/[0.04]')}
+                    className={cn('grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line/70 px-3 py-3 transition-colors sm:px-5 xl:grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_80px] xl:gap-x-4 xl:gap-y-0 xl:py-2.5 hover:bg-surface-2/40', rdy && 'bg-violet/[0.04]')}
                   >
                     <span role="cell" className="col-start-1 row-span-3 row-start-1 self-start xl:col-start-auto xl:row-span-1 xl:row-start-auto xl:self-center">
                       <button
@@ -400,6 +418,12 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
                         {x.priority === 'high' && (
                           <span className="flex items-center gap-1 text-ember-soft">
                             <Flag size={12} aria-hidden="true" /> High priority
+                          </span>
+                        )}
+                        {!done && planned && (
+                          <span className={cn("flex items-center gap-1", planned.status === "missed" ? "text-ember-soft" : "text-violet-soft")}>
+                            <CalendarPlus size={12} aria-hidden="true" />
+                            {planned.status === "missed" ? `Plan missed · ${planLabel(planned)}` : `Planned · ${planLabel(planned)}`}
                           </span>
                         )}
                       </p>
@@ -448,7 +472,18 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
                         {done ? `Answered ${formatDay(x.answeredAt!, today).toLowerCase()} · +${grantedFor(state, 'question', x.id)} XP` : `Added ${formatDay(x.createdAt, today).toLowerCase()} · ${questionXp(x)} XP`}
                       </span>
                     </div>
-                    <div role="cell" className="relative col-start-3 row-start-1 self-start justify-self-end xl:col-start-auto xl:row-start-auto xl:self-center xl:justify-self-auto">
+                    <div role="cell" className="relative col-start-3 row-start-1 flex items-center gap-1 self-start justify-self-end xl:col-start-auto xl:row-start-auto xl:self-center xl:justify-self-end">
+                      {!done && (
+                        <button
+                          type="button"
+                          aria-label={`Add “${x.text}” to plan`}
+                          title={planned ? "Planned — add another date" : "Add to daily / weekly / monthly plan"}
+                          onClick={() => plan(x)}
+                          className={cn("grid h-9 w-9 place-items-center rounded-lg transition-colors", planned ? "text-violet-soft hover:bg-violet/15" : "text-ink-muted hover:bg-surface-2 hover:text-ink")}
+                        >
+                          <CalendarPlus size={16} aria-hidden="true" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-label={`More actions: ${x.text}`}
@@ -462,7 +497,12 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
                       {menu === x.id && (
                         <>
                           <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-10 cursor-default" onClick={() => setMenu(undefined)} />
-                          <div role="menu" className="absolute right-0 top-10 z-20 w-36 overflow-hidden rounded-lg border border-line-strong bg-surface-3 py-1 shadow-xl">
+                          <div role="menu" className="absolute right-0 top-10 z-20 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface-3 py-1 shadow-xl">
+                            {!done && (
+                              <button role="menuitem" type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink-soft hover:bg-surface-2 hover:text-ink" onClick={() => plan(x)}>
+                                <CalendarPlus size={14} aria-hidden="true" /> Add to plan
+                              </button>
+                            )}
                             <button role="menuitem" type="button" className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-ink-soft hover:bg-surface-2 hover:text-ink" onClick={() => startEdit(x)}>
                               <Pencil size={14} aria-hidden="true" /> Edit
                             </button>

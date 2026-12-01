@@ -104,5 +104,6 @@ export function toggleConceptKnown(state: AppState, id: string, conceptId: strin
 export function deleteQuestion(state: AppState, id: string, ctx: Ctx): AppState {
   const q = find(state, id);
   const gone = reverseXp(state, 'question', q.id, `Question deleted · ${q.text}`, ctx);
-  return { ...gone, questions: (gone.questions ?? []).filter((x) => x.id !== id) };
+  // Its plan entries go with it.
+  return { ...gone, questions: (gone.questions ?? []).filter((x) => x.id !== id), goals: gone.goals.filter((g) => g.questionId !== id) };
 }

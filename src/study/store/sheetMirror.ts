@@ -104,7 +104,7 @@ export function buildMirror(state: AppState, personal: PersonalData, today: DayK
   const AREA = { dsa: 'DSA', hld: 'HLD', lld: 'LLD' } as const;
   const focusLabel = (d: string) =>
     planOnly(state, d)
-      ? [...new Set(goals.filter((v) => v.item && v.goal.period === 'day' && v.goal.start === d).map((v) => AREA[v.item!.domain]))].join(', ')
+      ? [...new Set(goals.filter((v) => v.domain && v.goal.period === 'day' && v.goal.start === d).map((v) => AREA[v.domain!]))].join(', ')
       : focusOf(state, d).map((t) => STUDY_TRACKS.find((x) => x.id === t)?.label ?? t).join(', ');
 
   // ── Daily: one row per day of the journey ──

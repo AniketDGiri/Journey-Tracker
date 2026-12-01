@@ -11,6 +11,8 @@ import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Empty, Segmented } from './ui';
 import { DomainTag } from './bits';
+import { setAnswered } from '../engine/questions';
+import { useOpenQuestions } from '../lib/workspaceTab';
 
 // ── Small pieces ────────────────────────────────────────────────────────
 
@@ -137,13 +139,22 @@ export function PlanTargets({ item }: { item: PracticeItem }) {
 export function GoalRow({ view, compact }: { view: GoalView; compact?: boolean }) {
   const { act, today } = useStore();
   const { open } = useUI();
-  const { goal, item, subItem, status } = view;
+  const openQuestions = useOpenQuestions();
+  const { goal, item, subItem, question, status } = view;
   const isSub = !!goal.subItemId;
   const done = status === 'done';
 
   return (
     <li className={cn('flex items-center gap-3', compact ? 'py-2' : 'py-2.5')}>
-      {isSub && subItem && item ? (
+      {question ? (
+        <input
+          type="checkbox"
+          checked={!!question.answeredAt}
+          onChange={() => act((s, ctx) => setAnswered(s, question.id, !question.answeredAt, ctx), { success: question.answeredAt ? `Reopened · ${question.text}` : `Question cleared · ${question.text}` })}
+          aria-label={`Mark “${question.text}” ${question.answeredAt ? "open" : "answered"}`}
+          className="h-4 w-4 shrink-0 cursor-pointer accent-violet"
+        />
+      ) : isSub && subItem && item ? (
         <input
           type="checkbox"
           checked={subItem.done}
@@ -160,11 +171,17 @@ export function GoalRow({ view, compact }: { view: GoalView; compact?: boolean }
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <button className="block max-w-full text-left" onClick={() => item && open({ type: 'item', itemId: item.id })} disabled={!item}>
+        <button
+          className="block max-w-full text-left"
+          onClick={() => (item ? open({ type: 'item', itemId: item.id }) : question && openQuestions(question.domain))}
+          disabled={!item && !question}
+          title={question ? "Open in Questions" : undefined}
+        >
           <span className={cn('block truncate text-sm', done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}>{view.title}</span>
         </button>
         <span className="flex items-center gap-2 text-[11px] text-ink-muted">
-          {item && <DomainTag domain={item.domain} />}
+          {view.domain && <DomainTag domain={view.domain} />}
+          {question && <span>Question</span>}
           {view.parent && <span className="truncate">in {view.parent}</span>}
           {!compact && goal.period !== 'day' && <GoalWhen view={view} />}
         </span>
@@ -190,8 +207,13 @@ export function GoalRow({ view, compact }: { view: GoalView; compact?: boolean }
         </Button>
       ) : null}
       <div className="flex shrink-0">
-        {!done && item && (
-          <button className="rounded-md p-1.5 text-ink-faint hover:bg-surface-3 hover:text-ink" aria-label="Move to another date" title="Move" onClick={() => open({ type: 'plan', itemId: item.id, subItemId: goal.subItemId, goalId: goal.id })}>
+        {!done && (item || question) && (
+          <button
+            className="rounded-md p-1.5 text-ink-faint hover:bg-surface-3 hover:text-ink"
+            aria-label="Move to another date"
+            title="Move"
+            onClick={() => open(question ? { type: 'plan', questionId: question.id, goalId: goal.id } : { type: 'plan', itemId: item!.id, subItemId: goal.subItemId, goalId: goal.id })}
+          >
             <CalendarPlus size={13} />
           </button>
         )}

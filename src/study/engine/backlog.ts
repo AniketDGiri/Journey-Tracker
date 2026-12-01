@@ -112,7 +112,7 @@ function build(state: AppState, today: DayKey): Backlog {
 
   // ── Planned tasks ────────────────────────────────────────────────────
   for (const g of evaluateGoals(state, today)) {
-    if (!g.item || g.windowEnd >= today || g.windowEnd < since) continue;
+    if (!g.domain || g.windowEnd >= today || g.windowEnd < since) continue;
     const late = g.status === 'done' && g.completedOn! > g.windowEnd;
     if (g.status !== 'missed' && !late) continue;
     behindDays.add(g.windowEnd);
@@ -120,14 +120,14 @@ function build(state: AppState, today: DayKey): Backlog {
     all.push({
       key,
       category: 'plan',
-      domain: g.item.domain,
+      domain: g.domain,
       title: g.parent ? `${g.parent} · ${g.title}` : g.title,
       day: g.windowEnd,
       owed: 1,
       paid: late ? 1 : 0,
       clearedOn: late ? g.completedOn : undefined,
       waived: late ? undefined : waivedOn[key],
-      itemId: g.item.id,
+      itemId: g.item?.id,
     });
   }
 

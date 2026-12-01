@@ -12,6 +12,8 @@ import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, evaluateAchievements } from '../engin
 import { RANKS, totalXpForLevel } from '../engine/progression';
 import { addDays, addMonths, diffDays, endOfMonth, formatDay, monthLabel, monthYear, shortWeekday, startOfMonth, startOfWeek } from '../lib/date';
 import { useFollowToday } from '../lib/followToday';
+import { useOpenQuestions } from '../lib/workspaceTab';
+import { setAnswered } from '../engine/questions';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { QuestList } from '../components/progress';
@@ -45,9 +47,13 @@ const totalOf = (qs: Quest[]) => requiredOf(qs).length;
 // ── Quest objectives (System style) ─────────────────────────────────────
 
 /** The plan entry behind a planned-item quest, so it can be marked done right here. */
-function plannedTarget(state: AppState, q: Quest): { itemId: string; subItemId?: string; title: string; stepDone?: boolean } | undefined {
+function plannedTarget(state: AppState, q: Quest): { itemId: string; subItemId?: string; questionId?: string; title: string; stepDone?: boolean } | undefined {
   if (!isPlannedQuest(q)) return undefined;
   const goal = state.goals.find((g) => `${PLANNED_PREFIX}${g.id}` === q.id);
+  if (goal?.questionId) {
+    const question = (state.questions ?? []).find((x) => x.id === goal.questionId);
+    return question ? { itemId: '', questionId: question.id, title: question.text, stepDone: !!question.answeredAt } : undefined;
+  }
   const item = goal && state.items.find((i) => i.id === goal.itemId);
   if (!goal || !item) return undefined;
   if (goal.subItemId) {
@@ -61,12 +67,21 @@ function plannedTarget(state: AppState, q: Quest): { itemId: string; subItemId?:
 function Objective({ q, day }: { q: Quest; day?: string }) {
   const { state, act, today, toast } = useStore();
   const { open, navigate } = useUI();
+  const openQuestions = useOpenQuestions();
   const markDone = plannedTarget(state, q);
   const canMark = !!markDone && !markDone.stepDone && !q.complete && (!day || day <= today);
   const finish = () => {
     if (!markDone) return;
-    const { itemId, subItemId, title } = markDone;
+    const { itemId, subItemId, questionId, title } = markDone;
     const on = day && day < today ? day : undefined;
+    if (questionId) {
+      // Answered on the quest's day; undo reopens it (and takes the XP back).
+      const fb = act((s, ctx) => setAnswered(s, questionId, true, on ? onDay(on, ctx) : ctx), { silent: true });
+      if (!fb) return;
+      const undo = () => act((s, ctx) => setAnswered(s, questionId, false, ctx), { success: 'Undone' });
+      toast({ tone: 'success', title: `Answered: ${title}`, detail: fb.xp > 0 ? `+${fb.xp} XP` : undefined, action: { label: 'Undo', run: undo } });
+      return;
+    }
     const before = state.items.find((i) => i.id === itemId);
     const fb = act(
       (s, ctx) => {
@@ -95,6 +110,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
     // Logging from a past day records the work on that day, so it counts toward that day's quests.
     if (a.type === 'log') open({ type: 'log', domain: a.domain, date: day });
     else if (a.type === 'revise') open({ type: 'focus' });
+    else if (markDone?.questionId && q.domain) openQuestions(q.domain);
     else navigate(a.to);
   };
   return (
@@ -116,7 +132,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
             // Opens the item itself: whatever is changed there shows everywhere the item appears.
             <button
               type="button"
-              onClick={() => open({ type: 'item', itemId: markDone.itemId })}
+              onClick={() => (markDone.questionId ? openQuestions(q.domain ?? 'hld') : open({ type: 'item', itemId: markDone.itemId }))}
               title="Open to view or update"
               className={cn(
                 'min-w-0 truncate text-left text-sm underline-offset-4 hover:underline focus-visible:underline',
