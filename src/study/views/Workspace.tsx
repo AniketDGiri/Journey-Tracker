@@ -15,8 +15,10 @@ import { DiffDot, STATUS_ORDER, STATUS_TONE, SubItemCount } from '../components/
 import { Legend, SkillTree } from '../components/progress';
 import { PlanButton } from '../components/planner';
 import { DoneDate, DoneOnButton } from '../components/DoneOn';
+import { QuestionsTab } from '../components/questions';
+import { questionsOf } from '../engine/questions';
 
-type Tab = 'tree' | 'items' | 'revision';
+type Tab = 'tree' | 'items' | 'revision' | 'questions';
 type DueFilter = 'all' | 'due' | 'upcoming' | 'unscheduled' | 'weak';
 type Sort = 'topic' | 'next' | 'mastery' | 'recent';
 
@@ -84,6 +86,10 @@ export function Workspace({ domain }: { domain: Domain }) {
   const quickStatus = (it: PracticeItem, s: ItemStatus) => act((st, ctx) => logProgress(st, it.id, { status: s }, ctx), { success: `${it.title} → ${STATUS_LABELS[it.kind][s]}` });
 
   const hasDifficulty = domain === 'dsa' || items.some((i) => i.difficulty);
+  // The question log belongs to system design (HLD and LLD).
+  const hasQuestions = domain !== 'dsa';
+  const openQuestions = questionsOf(state, domain).filter((x) => !x.answeredAt).length;
+  const view: Tab = tab === 'questions' && !hasQuestions ? 'tree' : tab;
 
   return (
     <div className="flex flex-col gap-5">
@@ -226,12 +232,13 @@ export function Workspace({ domain }: { domain: Domain }) {
       <div className="flex flex-wrap items-center gap-3">
         <Segmented
           label="Workspace view"
-          value={tab}
+          value={view}
           onChange={setTab}
           options={[
             { value: 'tree', label: 'Skill tree' },
             { value: 'items', label: `Items · ${items.length}` },
             { value: 'revision', label: `Revision queue · ${dueItems.length}` },
+            ...(hasQuestions ? [{ value: 'questions' as Tab, label: `Questions · ${openQuestions}` }] : []),
           ]}
         />
         {topic && (
@@ -244,7 +251,7 @@ export function Workspace({ domain }: { domain: Domain }) {
         </Button>
       </div>
 
-      {tab === 'tree' && (
+      {view === 'tree' && (
         <Panel>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-ink-muted">Topics unlock when their prerequisites reach 40% mastery. Select a topic to see its items.</p>
@@ -261,7 +268,7 @@ export function Workspace({ domain }: { domain: Domain }) {
         </Panel>
       )}
 
-      {tab === 'items' && (
+      {view === 'items' && (
         <Panel>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-ink-muted">
@@ -326,7 +333,9 @@ export function Workspace({ domain }: { domain: Domain }) {
         </Panel>
       )}
 
-      {tab === 'revision' && <RevisionList domain={domain} />}
+      {view === 'revision' && <RevisionList domain={domain} />}
+
+      {view === 'questions' && <QuestionsTab domain={domain} topics={topics} />}
     </div>
   );
 }

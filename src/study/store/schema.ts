@@ -6,6 +6,7 @@ import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
 import { emptyNutrition } from '../domain/nutrition';
 import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
+import type { Question, QuestionConcept } from '../domain/questions';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -142,6 +143,7 @@ export function migrate(raw: unknown): AppState {
         } as AppState['nutrition'])
       : emptyNutrition(),
     productivity: cleanProductivity(payload.productivity),
+    questions: cleanQuestions(payload.questions),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -219,7 +221,7 @@ function cleanPeriods(v: unknown): Record<string, PeriodPlan> {
   return out;
 }
 
-/** Productivity plans, or nothing if they were never used (see store/sync `keepProductivity`). */
+/** Productivity plans, or nothing if they were never used (see store/sync `keepAdded`). */
 export function cleanProductivity(v: unknown): ProductivityState | undefined {
   if (!isObj(v)) return undefined;
   const base = emptyProductivity();
@@ -285,4 +287,38 @@ function cleanGoals(v: unknown): Goal[] {
 
 export function toExport(state: AppState) {
   return { app: 'ascend', exportedAt: new Date().toISOString(), schemaVersion: SCHEMA_VERSION, data: state };
+}
+
+const DIFFS = ['easy', 'medium', 'hard'];
+const DOMS = ['dsa', 'hld', 'lld'];
+
+/** Questions and their concepts, or nothing if the list was never used (see store/sync `keepAdded`). */
+export function cleanQuestions(v: unknown): Question[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out: Question[] = [];
+  for (const q of v) {
+    if (!isObj(q) || typeof q.id !== 'string' || typeof q.text !== 'string' || !q.text.trim()) continue;
+    const concepts: QuestionConcept[] = (Array.isArray(q.concepts) ? q.concepts : [])
+      .filter((c): c is Record<string, unknown> => isObj(c) && typeof c.id === 'string' && typeof c.name === 'string' && !!c.name.trim())
+      .map((c) => ({
+        id: c.id as string,
+        name: c.name as string,
+        ...(typeof c.itemId === 'string' ? { itemId: c.itemId } : {}),
+        ...(c.known === true ? { known: true } : {}),
+      }));
+    out.push({
+      id: q.id,
+      domain: DOMS.includes(q.domain as string) ? (q.domain as Question['domain']) : 'hld',
+      ...(typeof q.topicId === 'string' && q.topicId ? { topicId: q.topicId } : {}),
+      text: q.text,
+      difficulty: DIFFS.includes(q.difficulty as string) ? (q.difficulty as Question['difficulty']) : 'medium',
+      priority: q.priority === 'high' ? 'high' : 'normal',
+      ...(typeof q.source === 'string' && q.source.trim() ? { source: q.source } : {}),
+      concepts,
+      createdAt: isDayKey(q.createdAt) ? q.createdAt : toDayKey(new Date()),
+      ...(isDayKey(q.answeredAt) ? { answeredAt: q.answeredAt } : {}),
+      updatedAt: str(q.updatedAt),
+    });
+  }
+  return out;
 }

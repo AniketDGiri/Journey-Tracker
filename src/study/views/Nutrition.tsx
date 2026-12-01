@@ -6,6 +6,7 @@ import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { addExtra, dayTotals, getDay, history, logMeal, logWeight, removeExtra, setNutritionTargets, summary, toggleHabit, weightTrend } from '../engine/nutrition';
 import { addDays, formatDay, shortWeekday } from '../lib/date';
+import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Checkbox, Empty, Field, Panel, Segmented } from '../components/ui';
 
@@ -165,7 +166,7 @@ function MealCard({ meal, date }: { meal: Meal; date: DayKey }) {
 
 export function Nutrition() {
   const { state, act, today } = useStore();
-  const [date, setDate] = useState<DayKey>(today);
+  const [date, setDate] = useFollowToday(today);
   const [food, setFood] = useState({ name: '', cal: '', protein: '' });
   const [weight, setWeight] = useState('');
   const [editTargets, setEditTargets] = useState(false);

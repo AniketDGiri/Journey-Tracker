@@ -10,7 +10,7 @@ import { levelInfo, totalXp, type LevelInfo } from '../engine/progression';
 import { revisionQueues, type RevisionQueues } from '../engine/revision';
 import { ConflictError, LocalStorageAdapter, type StorageAdapter } from './storage';
 import { migrate } from './schema';
-import { absorbLegacy, acknowledged, keepProductivity, migrateLegacy, rebase, staleNotice, type Pending } from './sync';
+import { absorbLegacy, acknowledged, keepAdded, migrateLegacy, rebase, staleNotice, type Pending } from './sync';
 
 export interface Toast {
   id: number;
@@ -131,8 +131,8 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
     } catch {
       return;
     }
-    // Saved by a copy of the app that predates Productivity? Its save lacks the plans; keep ours.
-    const kept0 = keepProductivity(remote, stateRef.current.productivity);
+    // Saved by a copy of the app that predates Productivity or Questions? Its save lacks them; keep ours.
+    const kept0 = keepAdded(remote, stateRef.current);
     const { state: next, kept, dropped } = rebase(kept0.state, pendingRef.current);
     pendingRef.current = kept;
     stateRef.current = next;
@@ -252,12 +252,12 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
 
   const retrySave = useCallback(() => persist(stateRef.current), [persist]);
 
-  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity }, 'Sample data loaded'), [replace]);
+  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity, questions: stateRef.current.questions }, 'Sample data loaded'), [replace]);
   const startFresh = useCallback(() => {
     const settings = stateRef.current.settings;
     // A fresh start also restarts the penalty clock: nothing before today is judged.
-    // Day, week and month plans aren't part of the study journey: they stay.
-    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
+    // Day, week and month plans and the question log aren't reset with the journey: they stay.
+    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, questions: stateRef.current.questions, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
   }, [replace]);
 
   const derived = useMemo<Derived>(

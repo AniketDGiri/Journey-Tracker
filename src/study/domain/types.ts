@@ -3,6 +3,7 @@
 import type { FitnessState } from './fitness';
 import type { NutritionState } from './nutrition';
 import type { ProductivityState } from './productivity';
+import type { Question } from './questions';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -159,7 +160,8 @@ export type XpSourceType =
   | 'mission'
   | 'boss'
   | 'achievement'
-  | 'penalty';
+  | 'penalty'
+  | 'question';
 
 export interface XpEvent {
   id: string;
@@ -299,6 +301,8 @@ export interface AppState {
   nutrition: NutritionState;
   /** Day, week and month planning (Productivity). Absent until first used. */
   productivity?: ProductivityState;
+  /** Questions the player is stuck on, with the concepts to learn first (System Design → Questions). Absent until first used. */
+  questions?: Question[];
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

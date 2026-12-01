@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanProductivity, migrate } from './schema';
+import { cleanProductivity, cleanQuestions, migrate } from './schema';
 import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
 
 /**
@@ -114,10 +114,15 @@ export class FirestoreAdapter implements StorageAdapter {
     return `ascend.plans.${this.uid}`;
   }
 
+  /** The question log, kept the same way as the plans. */
+  private get questionsKey() {
+    return `ascend.questions.${this.uid}`;
+  }
+
   private keepPlans(state: AppState) {
-    if (!state.productivity) return;
     try {
-      window.localStorage.setItem(this.plansKey, JSON.stringify(state.productivity));
+      if (state.productivity) window.localStorage.setItem(this.plansKey, JSON.stringify(state.productivity));
+      if (state.questions) window.localStorage.setItem(this.questionsKey, JSON.stringify(state.questions));
     } catch {
       /* storage full or blocked: the server copy is still there */
     }
@@ -127,6 +132,15 @@ export class FirestoreAdapter implements StorageAdapter {
     try {
       const raw = window.localStorage.getItem(this.plansKey);
       return raw ? cleanProductivity(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private savedQuestions(): AppState['questions'] {
+    try {
+      const raw = window.localStorage.getItem(this.questionsKey);
+      return raw ? cleanQuestions(JSON.parse(raw)) : undefined;
     } catch {
       return undefined;
     }
@@ -238,6 +252,14 @@ export class FirestoreAdapter implements StorageAdapter {
         state = { ...state, productivity: plans };
         changed = true;
         this.notice = 'Restored your Productivity plans, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+    if (state && !state.questions) {
+      const questions = this.savedQuestions();
+      if (questions) {
+        state = { ...state, questions };
+        changed = true;
+        this.notice = 'Restored your questions, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 

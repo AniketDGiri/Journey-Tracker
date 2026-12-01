@@ -105,13 +105,24 @@ export function migrateLegacy(raw: unknown): AppState {
 }
 
 /**
- * A copy of the app from before Productivity existed loads the data without the plans (it doesn't
- * know them) and saves that back. A save without plans, while plans are known here, is such a
- * save: the plans known here are kept. `restored` says the plans must be saved again.
+ * Fields added after the app was in use, without a schema bump (see domain/defaults). A copy of
+ * the app from before one existed loads the data without it (it doesn't know the field) and saves
+ * that back.
  */
-export function keepProductivity(remote: AppState, mine: AppState['productivity']): { state: AppState; restored: boolean } {
-  if (remote.productivity || !mine) return { state: remote, restored: false };
-  return { state: { ...remote, productivity: mine }, restored: true };
+export const ADDED_FIELDS = ['productivity', 'questions'] as const;
+export type AddedField = (typeof ADDED_FIELDS)[number];
+
+/**
+ * A save without an added field, while that field is known here, is such a save: what is known
+ * here is kept. `restored` says the result must be saved again.
+ */
+export function keepAdded(remote: AppState, mine: Pick<AppState, AddedField>): { state: AppState; restored: boolean } {
+  let state = remote;
+  for (const f of ADDED_FIELDS) {
+    if (state[f] !== undefined || mine[f] === undefined) continue;
+    state = { ...state, [f]: mine[f] };
+  }
+  return { state, restored: state !== remote };
 }
 
 /** What a save acknowledged up to `seq` no longer needs to replay. */

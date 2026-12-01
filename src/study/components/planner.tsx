@@ -7,6 +7,7 @@ import { moveGoal, removeGoal, stepDoneOn, toggleSubItem } from '../engine/actio
 import { DoneOnButton } from './DoneOn';
 import { evaluateGoals, goalsForDay, goalsOfPeriod, goalsWithin, rollup, sortGoals, type GoalStatus, type GoalView } from '../engine/plan';
 import { addDays, addMonths, daysBetween, endOfMonth, formatDay, monthYear, parseDayKey, shortWeekday, startOfMonth, startOfWeek } from '../lib/date';
+import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Empty, Segmented } from './ui';
 import { DomainTag } from './bits';
@@ -247,7 +248,7 @@ export function Planner() {
   const { state, today } = useStore();
   const { navigate } = useUI();
   const [view, setView] = useState<GoalPeriod>('day');
-  const [anchor, setAnchor] = useState<DayKey>(today);
+  const [anchor, setAnchor] = useFollowToday(today);
   const all = useMemo(() => evaluateGoals(state, today), [state, today]);
 
   const shift = (n: number) => setAnchor((a) => (view === 'day' ? addDays(a, n) : view === 'week' ? addDays(a, 7 * n) : addMonths(a, n)));

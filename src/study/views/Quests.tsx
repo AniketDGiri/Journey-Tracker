@@ -11,6 +11,7 @@ import { bossStatuses } from '../engine/bosses';
 import { ACHIEVEMENTS, ACHIEVEMENT_GROUPS, evaluateAchievements } from '../engine/achievements';
 import { RANKS, totalXpForLevel } from '../engine/progression';
 import { addDays, addMonths, diffDays, endOfMonth, formatDay, monthLabel, monthYear, shortWeekday, startOfMonth, startOfWeek } from '../lib/date';
+import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { QuestList } from '../components/progress';
@@ -291,7 +292,7 @@ function focusLine(state: AppState, day: string): string {
 
 function DailyTab({ onBacklog }: { onBacklog: () => void }) {
   const { state, today } = useStore();
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useFollowToday(today);
   const isPast = day < today;
   const chosen = useMemo(() => dailyQuests(state, day), [state, day]);
   const zone = useMemo(() => penaltyZone(state, today), [state, today]);

@@ -32,6 +32,7 @@ import {
   type Scope,
 } from '../engine/productivity';
 import { addDays, addMonths, daysBetween, endOfMonth, formatDay, monthYear, parseDayKey, shortWeekday, startOfMonth, startOfWeek } from '../lib/date';
+import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { SystemTag, SystemWindow } from '../components/system';
@@ -57,7 +58,7 @@ const hoursText = (min: number) => `${(min / 60).toFixed(1)} h`;
 export function Productivity() {
   const { today } = useStore();
   const [tab, setTabState] = useState<Tab>(readTab);
-  const [day, setDay] = useState<DayKey>(today);
+  const [day, setDay] = useFollowToday(today);
   const setTab = (t: Tab) => {
     setTabState(t);
     try {

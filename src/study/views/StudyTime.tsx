@@ -8,6 +8,7 @@ import { useUI } from '../store/ui';
 import { deleteSession, finishSession } from '../engine/actions';
 import { fmtMin } from '../engine/studytime';
 import { addDays, daysBetween, formatDay, shortWeekday, startOfWeek } from '../lib/date';
+import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Bar, Button, Empty, Field, Panel, Ring, Segmented } from '../components/ui';
 import { ItemPicker } from '../components/ItemPicker';
@@ -47,7 +48,7 @@ const OUTCOMES: { value: SessionOutcome; label: string }[] = [
  */
 function LogTimeForm() {
   const { state, today, act } = useStore();
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useFollowToday(today);
   const [domain, setDomain] = useState<Domain>('dsa');
   const [topicId, setTopicId] = useState('');
   const [itemId, setItemId] = useState<string>();
