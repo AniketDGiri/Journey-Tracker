@@ -33,7 +33,7 @@ function LevelDot({ level }: { level: ConceptLevel }) {
   return <span aria-hidden="true" className={cn('h-[7px] w-[7px] shrink-0 rounded-full', CONCEPT_LEVELS[level].dot)} />;
 }
 
-/** System Design → Questions: what you're stuck on, and the concepts that unlock each answer. */
+/** DSA / System Design → Questions: what you're stuck on, and the concepts that unlock each answer. */
 export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic[] }) {
   const { state, act, today } = useStore();
   const { open } = useUI();
@@ -49,7 +49,8 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
   const [menu, setMenu] = useState<string>();
 
   const items = useMemo(() => new Map(state.items.map((i) => [i.id, i])), [state.items]);
-  const own = useMemo(() => state.items.filter((i) => i.domain === domain), [state.items, domain]);
+  // Only items under visible topics (e.g. not the hidden Java track).
+  const own = useMemo(() => { const shown = new Set(topics.map((t) => t.id)); return state.items.filter((i) => i.domain === domain && shown.has(i.topicId)); }, [state.items, domain, topics]);
   const topicName = useMemo(() => new Map(topics.map((t) => [t.id, t.name])), [topics]);
   const all = useMemo(() => questionsOf(state, domain), [state, domain]);
 
@@ -359,7 +360,7 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
         {all.length === 0 ? (
           <div className="border-t border-line p-4 sm:p-5">
             <Empty title="No questions logged yet">
-              Write down what you can’t answer yet (from an interview, work or a video) and the concepts you need first.
+              {domain === 'dsa' ? 'Write down the problems or questions you can’t crack yet (from an interview, a contest or a video) and the patterns you need first.' : 'Write down what you can’t answer yet (from an interview, work or a video) and the concepts you need first.'}
               <div className="mt-3">
                 <Button size="sm" variant="primary" onClick={startNew}>
                   <Plus size={14} aria-hidden="true" /> Add your first question

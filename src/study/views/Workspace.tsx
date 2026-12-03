@@ -29,7 +29,7 @@ export function Workspace({ domain }: { domain: Domain }) {
   const { open } = useUI();
   const meta = DOMAIN_META[domain];
   // System design opens on its question log; DSA on the skill tree. The last tab used is remembered.
-  const [tab, setTab] = useWorkspaceTab(domain, domain === 'dsa' ? 'tree' : 'questions');
+  const [tab, setTab] = useWorkspaceTab(domain, 'questions');
   const [topic, setTopic] = useState<string | undefined>();
   const [q, setQ] = useState('');
   const [diff, setDiff] = useState<Difficulty | 'all'>('all');
@@ -93,10 +93,8 @@ export function Workspace({ domain }: { domain: Domain }) {
   const quickStatus = (it: PracticeItem, s: ItemStatus) => act((st, ctx) => logProgress(st, it.id, { status: s }, ctx), { success: `${it.title} → ${STATUS_LABELS[it.kind][s]}` });
 
   const hasDifficulty = domain === 'dsa' || items.some((i) => i.difficulty);
-  // The question log belongs to system design (HLD and LLD).
-  const hasQuestions = domain !== 'dsa';
   const openQuestions = questionsOf(state, domain).filter((x) => !x.answeredAt).length;
-  const view: Tab = tab === 'questions' && !hasQuestions ? 'tree' : tab;
+  const view: Tab = tab;
 
   return (
     <div className="flex flex-col gap-5">
@@ -242,7 +240,7 @@ export function Workspace({ domain }: { domain: Domain }) {
           value={view}
           onChange={setTab}
           options={[
-            ...(hasQuestions ? [{ value: 'questions' as Tab, label: `Questions · ${openQuestions}` }] : []),
+            { value: 'questions', label: `Questions · ${openQuestions}` },
             { value: 'tree', label: 'Skill tree' },
             { value: 'items', label: `Items · ${items.length}` },
             { value: 'revision', label: `Revision queue · ${dueItems.length}` },
