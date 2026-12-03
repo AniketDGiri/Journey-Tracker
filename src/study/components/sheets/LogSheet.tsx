@@ -3,6 +3,7 @@ import type { Difficulty, Domain, ItemKind, ItemStatus, RecallQuality, SubItem }
 import { DOMAIN_META, KIND_LABELS, STATUS_LABELS } from '../../domain/catalog';
 import { formatDay } from '../../lib/date';
 import { useStore } from '../../store/AppStore';
+import { hiddenTopicIds } from '../../domain/tracks';
 import { useUI } from '../../store/ui';
 import { addItem, deriveStatus, logProgress, outcomeTarget, reviewItem, setSubItems, type Ctx } from '../../engine/actions';
 import { grantedFor } from '../../engine/progression';
@@ -43,7 +44,10 @@ export function LogSheet({
   const item = itemId ? state.items.find((i) => i.id === itemId) : undefined;
 
   // New-item fields
-  const domainTopics = useMemo(() => state.topics.filter((t) => t.domain === domain).sort((a, b) => a.tier - b.tier), [state.topics, domain]);
+  const domainTopics = useMemo(() => {
+    const hidden = hiddenTopicIds(state);
+    return state.topics.filter((t) => t.domain === domain && !hidden.has(t.id)).sort((a, b) => a.tier - b.tier);
+  }, [state, domain]);
   const [topicId, setTopicId] = useState(domainTopics.some((t) => t.id === initialTopic) ? initialTopic! : (domainTopics[0]?.id ?? ''));
   const [added, setAdded] = useState(0);
   const [kind, setKind] = useState<ItemKind>(KINDS[domain][0]);

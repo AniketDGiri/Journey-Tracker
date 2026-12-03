@@ -4,6 +4,7 @@ import { addDays, diffDays, endOfMonth, startOfMonth, startOfWeek, weekday } fro
 import { grantedFor } from './progression';
 import { evaluateGoals } from './plan';
 import { JAVA_TRACK } from '../domain/catalog';
+import { javaShown } from '../domain/tracks';
 import { isLearned } from './revision';
 import type { TopicStats } from './mastery';
 import { MASTERED_TOPIC, UNLOCK_THRESHOLD } from './mastery';
@@ -97,7 +98,8 @@ export function scheduledDays(state: AppState, track: StudyTrack, from: DayKey, 
 }
 
 /** The tracks whose quests are set on `day`, in display order. */
-export const focusOf = (state: AppState, day: DayKey): StudyTrack[] => STUDY_TRACKS.filter((t) => scheduledOn(state, t.id, day)).map((t) => t.id);
+export const focusOf = (state: AppState, day: DayKey): StudyTrack[] =>
+  STUDY_TRACKS.filter((t) => scheduledOn(state, t.id, day) && (t.id !== 'java' || javaShown(state))).map((t) => t.id);
 
 /**
  * Study work logged on `day` per track, counted the way the quests count it.
@@ -176,7 +178,7 @@ export function availableDailyQuests(state: AppState, today: DayKey): Quest[] {
       }),
     );
   }
-  if ((t.javaPerDay ?? 0) > 0 && on('java') && state.topics.some((x) => x.track === JAVA_TRACK)) {
+  if ((t.javaPerDay ?? 0) > 0 && on('java') && javaShown(state) && state.topics.some((x) => x.track === JAVA_TRACK)) {
     quests.push(
       mk({
         id: 'daily-java',

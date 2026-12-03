@@ -302,7 +302,7 @@ function focusLine(state: AppState, day: string): string {
   const names = f.map((t) => STUDY_TRACKS.find((x) => x.id === t)!.label).join(' · ');
   if (!f.length) return 'No study quests set today — revise what you planned, or rest.';
   if (f.every((t) => t === 'hld' || t === 'lld')) return `System design day (${names}).`;
-  if (f.every((t) => t === 'dsa' || t === 'java')) return `DSA & Java day (${names}) — plus anything planned for revision.`;
+  if (f.every((t) => t === 'dsa' || t === 'java')) return `${f.includes('java') ? 'DSA & Java' : 'DSA'} day (${names}) — plus anything planned for revision.`;
   return `Today: ${names}.`;
 }
 

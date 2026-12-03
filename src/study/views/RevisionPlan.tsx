@@ -95,7 +95,7 @@ export function RevisionPlan() {
             <SystemTag>REVISION PLAN</SystemTag>
             <h2 className="mt-2 text-lg font-semibold">Revise on weekends, a little at a time</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              Pick what you’ve completed and the weekend day you’ll revise it. Weekends also carry DSA and Java, so keep each day light — about {HEAVY_DAY} items — and spread the rest to the next weekend.
+              Pick what you’ve completed and the weekend day you’ll revise it. Weekends also carry DSA, so keep each day light — about {HEAVY_DAY} items — and spread the rest to the next weekend.
             </p>
           </div>
           <dl className="flex gap-6">

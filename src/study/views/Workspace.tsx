@@ -18,6 +18,7 @@ import { DoneDate, DoneOnButton } from '../components/DoneOn';
 import { QuestionsTab } from '../components/questions';
 import { questionsOf } from '../engine/questions';
 import { useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
+import { hiddenTopicIds } from '../domain/tracks';
 
 type Tab = WorkspaceTab;
 type DueFilter = 'all' | 'due' | 'upcoming' | 'unscheduled' | 'weak';
@@ -37,17 +38,21 @@ export function Workspace({ domain }: { domain: Domain }) {
   const [sort, setSort] = useState<Sort>('topic');
   const [explain, setExplain] = useState(false);
 
-  const items = useMemo(() => state.items.filter((i) => i.domain === domain), [state.items, domain]);
+  // Hidden tracks (Java, while switched off in Settings) are left out of this page entirely.
+  const hidden = useMemo(() => hiddenTopicIds(state), [state]);
+  const items = useMemo(() => state.items.filter((i) => i.domain === domain && !hidden.has(i.topicId)), [state.items, domain, hidden]);
+  const stats = useMemo(() => new Map([...derived.stats].filter(([id]) => !hidden.has(id))), [derived.stats, hidden]);
+  const weakQueue = useMemo(() => derived.queues.weak.filter((w) => !hidden.has(w.topicId)), [derived.queues.weak, hidden]);
   // DSA follows the RisingBrain sheet's own order (easy patterns first within each area); other domains sort by name within a tier.
   const topics = useMemo(() => {
-    const own = state.topics.filter((t) => t.domain === domain);
+    const own = state.topics.filter((t) => t.domain === domain && !hidden.has(t.id));
     const pos = new Map(own.map((t, i) => [t.id, i]));
     return own.sort((a, b) => a.tier - b.tier || (domain === 'dsa' ? pos.get(a.id)! - pos.get(b.id)! : a.name.localeCompare(b.name)));
-  }, [state.topics, domain]);
+  }, [state.topics, domain, hidden]);
   const topicName = useMemo(() => new Map(topics.map((t) => [t.id, t.name])), [topics]);
   const topicOrder = useMemo(() => new Map(topics.map((t, i) => [t.id, i])), [topics]);
 
-  const mastery = domainMastery(derived.stats, domain);
+  const mastery = domainMastery(stats, domain);
   const learned = items.filter(isLearned);
   const independent = items.filter((i) => i.status === 'independent').length;
   const dueItems = items.filter((i) => ['overdue', 'today'].includes(dueBucket(i, today)));
@@ -55,7 +60,7 @@ export function Workspace({ domain }: { domain: Domain }) {
   const solveTimes = learned.filter((i) => i.solveTimeMin).map((i) => i.solveTimeMin!);
   const avgSolve = solveTimes.length ? Math.round(solveTimes.reduce((a, b) => a + b, 0) / solveTimes.length) : null;
   const byDiff = (['easy', 'medium', 'hard'] as Difficulty[]).map((d) => [d, learned.filter((i) => i.difficulty === d).length, items.filter((i) => i.difficulty === d).length] as const);
-  const weakTopics = [...derived.stats.values()].filter((s) => s.topic.domain === domain && s.started > 0 && s.mastery < 40).sort((a, b) => a.mastery - b.mastery).slice(0, 3);
+  const weakTopics = [...stats.values()].filter((s) => s.topic.domain === domain && s.started > 0 && s.mastery < 40).sort((a, b) => a.mastery - b.mastery).slice(0, 3);
   const patterns = useMemo(() => {
     const m = new Map<string, number>();
     for (const i of learned) if (i.confidence >= 4) for (const t of i.tags) m.set(t, (m.get(t) ?? 0) + 1);
@@ -73,7 +78,7 @@ export function Workspace({ domain }: { domain: Domain }) {
       if (due === 'due' && b !== 'overdue' && b !== 'today') return false;
       if (due === 'upcoming' && b !== 'upcoming') return false;
       if (due === 'unscheduled' && isLearned(i)) return false;
-      if (due === 'weak' && !derived.queues.weak.some((w) => w.id === i.id)) return false;
+      if (due === 'weak' && !weakQueue.some((w) => w.id === i.id)) return false;
       return true;
     });
     const key: Record<Sort, (i: PracticeItem) => string | number> = {
@@ -83,7 +88,7 @@ export function Workspace({ domain }: { domain: Domain }) {
       recent: (i) => -Date.parse(i.updatedAt),
     };
     return list.sort((a, b) => (key[sort](a) < key[sort](b) ? -1 : key[sort](a) > key[sort](b) ? 1 : 0));
-  }, [items, topic, q, diff, status, due, sort, today, topicName, topicOrder, derived.queues.weak]);
+  }, [items, topic, q, diff, status, due, sort, today, topicName, topicOrder, weakQueue]);
 
   const quickStatus = (it: PracticeItem, s: ItemStatus) => act((st, ctx) => logProgress(st, it.id, { status: s }, ctx), { success: `${it.title} → ${STATUS_LABELS[it.kind][s]}` });
 
@@ -174,7 +179,7 @@ export function Workspace({ domain }: { domain: Domain }) {
           </Panel>
         )}
         <Panel title="Weak areas">
-          {weakTopics.length || derived.queues.weak.some((w) => w.domain === domain) ? (
+          {weakTopics.length || weakQueue.some((w) => w.domain === domain) ? (
             <ul className="flex flex-col gap-2 text-xs">
               {weakTopics.map((s) => (
                 <li key={s.topic.id} className="flex justify-between gap-2">
@@ -184,7 +189,7 @@ export function Workspace({ domain }: { domain: Domain }) {
                   <span className="num text-ink-muted">{s.mastery}%</span>
                 </li>
               ))}
-              {derived.queues.weak
+              {weakQueue
                 .filter((w) => w.domain === domain)
                 .slice(0, 4 - weakTopics.length)
                 .map((w) => (
@@ -215,7 +220,7 @@ export function Workspace({ domain }: { domain: Domain }) {
             )
           ) : (
             <ul className="grid grid-cols-2 gap-2 text-xs">
-              {[...derived.stats.values()]
+              {[...stats.values()]
                 .filter((s) => s.topic.domain === domain)
                 .sort((a, b) => b.mastery - a.mastery)
                 .slice(0, 6)
@@ -474,7 +479,8 @@ function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topi
 export function RevisionList({ domain }: { domain?: Domain }) {
   const { derived, today, state } = useStore();
   const { open } = useUI();
-  const f = (l: PracticeItem[]) => (domain ? l.filter((i) => i.domain === domain) : l);
+  const hidden = hiddenTopicIds(state);
+  const f = (l: PracticeItem[]) => (domain ? l.filter((i) => i.domain === domain && !hidden.has(i.topicId)) : l);
   const groups: [string, PracticeItem[], string][] = [
     ['Overdue', f(derived.queues.overdue), 'text-ember-soft'],
     ['Due today', f(derived.queues.today), 'text-violet-soft'],

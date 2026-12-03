@@ -4,7 +4,7 @@ import { slug } from '../lib/id';
 /** Default curriculum. Topics + starter items (all "not started"). Not sample data. */
 
 export const DOMAIN_META: Record<Domain, { label: string; short: string; title: string; tagline: string }> = {
-  dsa: { label: 'DSA', short: 'DSA', title: 'Algorithmic Mastery', tagline: 'Java, patterns, problems and speed' },
+  dsa: { label: 'DSA', short: 'DSA', title: 'Algorithmic Mastery', tagline: 'Patterns, problems and speed' },
   hld: { label: 'System Design', short: 'HLD', title: 'System Design', tagline: 'Scale, trade-offs and clarity' },
   lld: { label: 'Low-Level Design', short: 'LLD', title: 'Low-Level Design', tagline: 'Objects, patterns and clean code' },
 };

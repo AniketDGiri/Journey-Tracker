@@ -92,6 +92,12 @@ export function Settings() {
             description="XP, ranks, quests, bosses and achievements. Turn off for a pure tracker; nothing is lost."
           />
           <Toggle
+            checked={!!s.showJava}
+            onChange={(v) => set({ showJava: v }, v ? "Java is back in DSA" : "Java hidden from DSA — your Java progress is kept")}
+            label="Java track in DSA"
+            description="Java topics, concepts and the daily Java quest. Off hides them; nothing is deleted, and switching back on restores them."
+          />
+          <Toggle
             checked={s.penalties}
             onChange={(v) =>
               // Switching on starts the clock today, so the gap while it was off is never charged.

@@ -3,6 +3,7 @@ import { Check, Flame, Lock, Pencil, Shield } from 'lucide-react';
 import type { Domain } from '../domain/types';
 import { DOMAIN_META } from '../domain/catalog';
 import { useStore } from '../store/AppStore';
+import { hiddenTopicIds } from '../domain/tracks';
 import { useUI } from '../store/ui';
 import type { Quest } from '../engine/quests';
 import { claimQuest } from '../engine/actions';
@@ -281,7 +282,8 @@ export function SkillTree({ domain, selected, onSelect }: { domain: Domain; sele
   const { open } = useUI();
   // A domain can hold separate learning tracks (e.g. Java inside DSA): each gets its own section and tiers.
   const sections = useMemo(() => {
-    const list = [...derived.stats.values()].filter((s) => s.topic.domain === domain);
+    const hidden = hiddenTopicIds(state);
+    const list = [...derived.stats.values()].filter((s) => s.topic.domain === domain && !hidden.has(s.topic.id));
     const byTrack = new Map<string, TopicStats[]>();
     for (const s of list) byTrack.set(s.topic.track ?? '', [...(byTrack.get(s.topic.track ?? '') ?? []), s]);
     return [...byTrack.entries()]
@@ -291,7 +293,7 @@ export function SkillTree({ domain, selected, onSelect }: { domain: Domain; sele
         for (const s of items) m.set(s.topic.tier, [...(m.get(s.topic.tier) ?? []), s]);
         return { track, tiers: [...m.entries()].sort((a, b) => a[0] - b[0]) };
       });
-  }, [derived.stats, domain]);
+  }, [derived.stats, domain, state]);
   const multi = sections.length > 1;
   const nameOf = (id: string) => state.topics.find((t) => t.id === id)?.name ?? '';
 

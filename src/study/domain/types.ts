@@ -248,6 +248,8 @@ export interface QuestDays {
 export interface Settings {
   playerName: string;
   gamification: boolean;
+  /** Show the Java track in DSA (hidden by default; nothing is deleted while hidden). */
+  showJava?: boolean;
   /** Missed quests cost XP (Solo Leveling penalties). */
   penalties: boolean;
   /** Penalties are only judged from this day on, never retroactively. */

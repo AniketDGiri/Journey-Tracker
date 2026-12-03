@@ -59,7 +59,7 @@ function takeDay(today: DayKey): DayKey {
 // Component tokens: one dot colour per study area, built from the semantic palette.
 const DOMAIN_DOT: Record<Domain, string> = { dsa: 'bg-violet-soft', hld: 'bg-arc-soft', lld: 'bg-jade' };
 const DOMAINS: { id: Domain; label: string }[] = [
-  { id: 'dsa', label: 'DSA & Java' },
+  { id: 'dsa', label: 'DSA' },
   { id: 'hld', label: 'HLD' },
   { id: 'lld', label: 'LLD' },
 ];
@@ -689,7 +689,7 @@ function AddGoalModal({ period, day, onClose }: { period: GoalPeriod; day: DayKe
           }}
           options={[
             { value: 'all', label: 'All' },
-            { value: 'dsa', label: 'DSA & Java' },
+            { value: 'dsa', label: 'DSA' },
             { value: 'hld', label: 'HLD' },
             { value: 'lld', label: 'LLD' },
           ]}
