@@ -34,6 +34,9 @@ export interface ReviewEntry {
   dueAt?: DayKey;
 }
 
+/** A question's revision schedule, plus how sure you are of the answer (1–5). */
+export type QuestionReview = ReviewState & { confidence?: number };
+
 export interface ReviewState {
   /** Index into the configured interval ladder. -1 = not yet learned (no schedule). */
   stage: number;
@@ -259,6 +262,11 @@ export interface Settings {
   intervals: number[];
   /** 'planned': you pick revision dates (e.g. weekends); 'auto': the ladder schedules them. */
   revisionMode: 'planned' | 'auto';
+  /**
+   * In planned mode, what you complete from this day on still gets ladder dates automatically
+   * (engine/revisionCalendar). Unset = the default cut-over; null = off.
+   */
+  autoRevisionSince?: DayKey | null;
   xp: XpRules;
   targets: {
     dsaPerDay: number;
@@ -309,7 +317,7 @@ export interface AppState {
   /** Questions the player is stuck on, with the concepts to learn first (System Design → Questions). Absent until first used. */
   questions?: Question[];
   /** Revision schedule of answered questions, by question id. Absent until first used. */
-  questionReviews?: Record<string, ReviewState>;
+  questionReviews?: Record<string, QuestionReview>;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

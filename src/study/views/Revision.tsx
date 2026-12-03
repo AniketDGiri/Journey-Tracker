@@ -61,7 +61,7 @@ export function Revision() {
           </div>
         </dl>
         <Button variant="primary" onClick={() => open({ type: 'focus' })} disabled={!dueNow} aria-keyshortcuts="r">
-          <RotateCcw size={14} aria-hidden="true" /> Start focus mode
+          <RotateCcw size={14} aria-hidden="true" /> Start revision session
         </Button>
       </section>
 

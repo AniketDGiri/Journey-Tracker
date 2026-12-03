@@ -20,6 +20,7 @@ import type {
   ReviewState,
 } from '../domain/types';
 import { RUBRICS, makeItem } from '../domain/catalog';
+import { autoRevision, followsLadder } from './revisionCalendar';
 import { uid } from '../lib/id';
 import { addDays, isDayKey } from '../lib/date';
 import { grant, levelInfo, totalXp } from './progression';
@@ -258,7 +259,7 @@ function refreshStudyDates(state: AppState, itemId: string, completedDay?: DayKe
   if (!it) return state;
   const { first, last } = studyDays(state, itemId);
   const review = { ...it.review, firstStudiedAt: first ?? it.review.firstStudiedAt, lastStudiedAt: last ?? it.review.lastStudiedAt };
-  if (completedDay && isLearned(it) && !review.history.length && !review.planned && state.settings.revisionMode === 'auto') {
+  if (completedDay && isLearned(it) && !review.history.length && !review.planned && autoRevision(state, completedDay)) {
     review.nextReviewAt = addDays(completedDay, state.settings.intervals[0] ?? 1);
   }
   return replaceItem(state, { ...it, review });
@@ -401,7 +402,8 @@ export function logProgress(state: AppState, id: string, input: ProgressInput, c
         stage: 0,
         firstStudiedAt: item.review.firstStudiedAt ?? ctx.today,
         lastStudiedAt: ctx.today,
-        nextReviewAt: state.settings.revisionMode === 'auto' ? addDays(ctx.today, intervals[0] ?? 1) : item.review.nextReviewAt,
+        // Completed from the cut-over day on (or in automatic mode): the ladder sets the dates.
+        nextReviewAt: autoRevision(state, ctx.today) ? addDays(ctx.today, intervals[0] ?? 1) : item.review.nextReviewAt,
       },
     };
   } else if (statusChanged || rubricGain || minutes || input.practiced) {
@@ -464,7 +466,7 @@ export function reviewItem(state: AppState, id: string, quality: RecallQuality, 
   if (!isLearned(prev)) throw new ActionError('Only learned items can be revised. Log a solve first.');
   const item: PracticeItem = {
     ...prev,
-    review: applyRecall(prev.review, quality, ctx.today, state.settings.intervals, state.settings.revisionMode === 'auto'),
+    review: applyRecall(prev.review, quality, ctx.today, state.settings.intervals, followsLadder(state, prev.review, prev.review.firstStudiedAt)),
     updatedAt: ctx.now,
   };
   let next = replaceItem(state, item);
@@ -504,9 +506,10 @@ export function planRevisions(state: AppState, ids: string[], date: DayKey | nul
  * To 'auto': learned items without a date get one from the ladder.
  */
 export function setRevisionMode(state: AppState, mode: AppState['settings']['revisionMode'], ctx: Ctx): AppState {
+  const planned: AppState = { ...state, settings: { ...state.settings, revisionMode: 'planned' } };
   const items = state.items.map((it) => {
     if (!isLearned(it) || it.review.stage < 0) return it;
-    if (mode === 'planned' && it.review.nextReviewAt && !it.review.planned) return { ...it, review: { ...it.review, nextReviewAt: undefined } };
+    if (mode === 'planned' && it.review.nextReviewAt && !it.review.planned && !autoRevision(planned, it.review.firstStudiedAt)) return { ...it, review: { ...it.review, nextReviewAt: undefined } };
     if (mode === 'auto' && !it.review.nextReviewAt) return { ...it, review: { ...it.review, nextReviewAt: ladderDate(it.review, ctx.today, state.settings.intervals) } };
     return it;
   });
@@ -516,7 +519,7 @@ export function setRevisionMode(state: AppState, mode: AppState['settings']['rev
   for (const q of state.questions ?? []) {
     if (!q.answeredAt) continue;
     const r = questionReviews[q.id] ?? empty;
-    if (mode === 'planned' && r.nextReviewAt && !r.planned) questionReviews[q.id] = { ...r, nextReviewAt: undefined };
+    if (mode === 'planned' && r.nextReviewAt && !r.planned && !autoRevision(planned, q.answeredAt)) questionReviews[q.id] = { ...r, nextReviewAt: undefined };
     if (mode === 'auto' && !r.nextReviewAt) questionReviews[q.id] = { ...r, nextReviewAt: ladderDate({ ...r, lastStudiedAt: r.lastStudiedAt ?? q.answeredAt }, ctx.today, state.settings.intervals) };
   }
   const touched = Object.keys(questionReviews).length > 0 || state.questionReviews;

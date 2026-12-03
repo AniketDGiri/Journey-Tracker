@@ -1,10 +1,11 @@
-import type { AppState, DayKey, Difficulty, Domain, PracticeItem, RecallQuality, ReviewState } from '../domain/types';
+import type { AppState, DayKey, Difficulty, Domain, PracticeItem, QuestionReview, RecallQuality } from '../domain/types';
 import { questionXp, type ConceptLevel, type Question, type QuestionConcept, type QuestionPriority } from '../domain/questions';
 import { ActionError, activity, type Ctx } from './actions';
 import { grant } from './progression';
 import { addDays, diffDays } from '../lib/date';
 import { applyRecall, isLearned, reschedule } from './revision';
 import { reverseXp } from './undo';
+import { autoRevision, followsLadder } from './revisionCalendar';
 import { uid } from '../lib/id';
 
 export const questionsOf = (state: AppState, domain?: Domain): Question[] => (state.questions ?? []).filter((q) => !domain || q.domain === domain);
@@ -91,9 +92,9 @@ export function setAnswered(state: AppState, id: string, answered: boolean, ctx:
   if (!!q.answeredAt === answered) return state;
   const next: Question = { ...q, answeredAt: answered ? ctx.today : undefined, updatedAt: ctx.now };
   let out = settleXp(put(state, next), next, ctx);
-  // Automatic revision mode: the first revision follows the ladder. Planned mode: you pick the day.
+  // Automatic mode, or answered from the cut-over day on: the first revision follows the ladder. Otherwise you pick the day.
   const r = questionReview(out, id);
-  if (answered && state.settings.revisionMode === 'auto' && !r.nextReviewAt) {
+  if (answered && autoRevision(state, ctx.today) && !r.nextReviewAt) {
     out = putReview(out, id, { ...r, nextReviewAt: addDays(ctx.today, state.settings.intervals[0] ?? 1) });
   }
   return out;
@@ -125,23 +126,23 @@ export function deleteQuestion(state: AppState, id: string, ctx: Ctx): AppState 
 // An answered question goes into revision like a learned item: its schedule lives in
 // `state.questionReviews` (keyed by question id), planned by hand in Quests → Revision plan.
 
-const NO_REVIEW: ReviewState = { stage: -1, successCount: 0, lapseCount: 0, history: [] };
+const NO_REVIEW: QuestionReview = { stage: -1, successCount: 0, lapseCount: 0, history: [] };
 
-export const questionReview = (state: AppState, id: string): ReviewState => state.questionReviews?.[id] ?? NO_REVIEW;
+export const questionReview = (state: AppState, id: string): QuestionReview => state.questionReviews?.[id] ?? NO_REVIEW;
 
-const putReview = (state: AppState, id: string, review: ReviewState): AppState => ({ ...state, questionReviews: { ...(state.questionReviews ?? {}), [id]: review } });
+const putReview = (state: AppState, id: string, review: QuestionReview): AppState => ({ ...state, questionReviews: { ...(state.questionReviews ?? {}), [id]: review } });
 
 /** Answered questions, each with its revision schedule. */
-export function answeredQuestions(state: AppState, domain?: Domain): { q: Question; review: ReviewState }[] {
+export function answeredQuestions(state: AppState, domain?: Domain): { q: Question; review: QuestionReview }[] {
   return questionsOf(state, domain)
     .filter((q) => q.answeredAt)
     .map((q) => ({ q, review: questionReview(state, q.id) }));
 }
 
 export interface QuestionQueues {
-  overdue: { q: Question; review: ReviewState }[];
-  today: { q: Question; review: ReviewState }[];
-  upcoming: { q: Question; review: ReviewState }[];
+  overdue: { q: Question; review: QuestionReview }[];
+  today: { q: Question; review: QuestionReview }[];
+  upcoming: { q: Question; review: QuestionReview }[];
 }
 
 /** Answered questions with a revision date: before today, today, or within `horizon` days. */
@@ -155,7 +156,7 @@ export function questionQueues(state: AppState, today: DayKey, domain?: Domain, 
     else if (d === 0) out.today.push(e);
     else if (d <= horizon) out.upcoming.push(e);
   }
-  const byDate = (a: { review: ReviewState }, b: { review: ReviewState }) => (a.review.nextReviewAt! < b.review.nextReviewAt! ? -1 : 1);
+  const byDate = (a: { review: QuestionReview }, b: { review: QuestionReview }) => (a.review.nextReviewAt! < b.review.nextReviewAt! ? -1 : 1);
   out.overdue.sort(byDate);
   out.upcoming.sort(byDate);
   return out;
@@ -169,8 +170,9 @@ export const questionsRevisedOn = (state: AppState, day: DayKey): number =>
 export function reviseQuestion(state: AppState, id: string, quality: RecallQuality, ctx: Ctx): AppState {
   const q = find(state, id);
   if (!q.answeredAt) throw new ActionError('Answer the question first, then it can be revised.');
-  const auto = state.settings.revisionMode === 'auto';
-  let next = putReview(state, id, applyRecall(questionReview(state, id), quality, ctx.today, state.settings.intervals, auto));
+  const prev = questionReview(state, id);
+  const auto = followsLadder(state, prev, q.answeredAt);
+  let next = putReview(state, id, { ...applyRecall(prev, quality, ctx.today, state.settings.intervals, auto), ...(prev.confidence ? { confidence: prev.confidence } : {}) });
   next = activity(next, ctx, { type: 'review', domain: q.domain, ...(q.topicId ? { topicId: q.topicId } : {}), quality, label: `Question · ${q.text}` });
   const xp = state.settings.xp;
   const amount = quality === 'success' ? xp.reviewSuccess : quality === 'partial' ? xp.reviewPartial : xp.reviewFail;
@@ -189,3 +191,50 @@ export function planQuestionRevisions(state: AppState, ids: string[], date: DayK
   }
   return next;
 }
+
+/** How sure you are of an answered question's answer, 1–5. */
+export function setQuestionConfidence(state: AppState, id: string, confidence: number, _ctx: Ctx): AppState {
+  const q = find(state, id);
+  if (!q.answeredAt) throw new ActionError('Answer the question first.');
+  const c = Math.max(1, Math.min(5, Math.round(confidence)));
+  return putReview(state, id, { ...questionReview(state, id), confidence: c });
+}
+
+// ── Parking Lot ──────────────────────────────────────────────────────────
+// Something interesting found while revising goes to the Questions tab of the section it
+// belongs to, instead of turning a 15-minute revision into a 2-hour detour.
+
+export const PARKED_PREFIX = 'Parking lot';
+
+export const isParked = (q: Question) => !!q.parkedFrom || !!q.source?.startsWith(PARKED_PREFIX);
+
+export interface ParkInput {
+  domain: Domain;
+  topicId?: string;
+  text: string;
+  /** What was being revised when it came up. */
+  from?: string;
+  /** Explore soon (high priority) or later. */
+  explore: boolean;
+}
+
+export function parkQuestion(state: AppState, input: ParkInput, ctx: Ctx): { state: AppState; id: string } {
+  const from = input.from?.trim();
+  const r = addQuestion(
+    state,
+    {
+      domain: input.domain,
+      topicId: input.topicId,
+      text: input.text,
+      difficulty: 'medium',
+      priority: input.explore ? 'high' : 'normal',
+      source: from ? `${PARKED_PREFIX} · while revising ${from}` : PARKED_PREFIX,
+      concepts: [],
+    },
+    ctx,
+  );
+  return { id: r.id, state: { ...r.state, questions: (r.state.questions ?? []).map((q) => (q.id === r.id ? { ...q, parkedFrom: from || PARKED_PREFIX } : q)) } };
+}
+
+/** Parked questions not yet answered, newest first. */
+export const parkingLot = (state: AppState, domain?: Domain) => questionsOf(state, domain).filter((q) => isParked(q) && !q.answeredAt);

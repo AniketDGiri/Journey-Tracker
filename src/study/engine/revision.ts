@@ -7,7 +7,7 @@ import { addDays, diffDays } from '../lib/date';
  * `stage` indexes a configurable interval ladder (default 1→3→7→14→30→60 days).
  *  - Learning something for the first time places it at stage 0 (review tomorrow).
  *  - success: climb one stage, interval grows.
- *  - partial: stay on the stage but use half the interval (min 1 day).
+ *  - partial: stay on the stage and repeat the same interval.
  *  - fail:    drop back to stage 0 and review tomorrow; counts as a lapse.
  */
 
@@ -36,7 +36,7 @@ export function nextInterval(stage: number, quality: RecallQuality, intervals: n
     case 'fail':
       return { stage: 0, interval: intervals[0] ?? 1 };
     case 'partial':
-      return { stage: cur, interval: Math.max(1, Math.ceil((intervals[cur] ?? 1) / 2)) };
+      return { stage: cur, interval: Math.max(1, intervals[cur] ?? 1) };
     case 'success': {
       const s = Math.min(cur + 1, last);
       return { stage: s, interval: intervals[s] ?? 1 };

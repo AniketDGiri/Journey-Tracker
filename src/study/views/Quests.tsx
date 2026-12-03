@@ -19,6 +19,7 @@ import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { QuestList } from '../components/progress';
 import { Planner } from '../components/planner';
 import { RevisionPlan } from './RevisionPlan';
+import { RevisionAgenda, RevisionCalendar } from '../components/revision';
 import { Backlog, BacklogNudge } from './Backlog';
 import { computeBacklog } from '../engine/backlog';
 import { DomainTag } from '../components/bits';
@@ -391,6 +392,7 @@ function DailyTab({ onBacklog }: { onBacklog: () => void }) {
             </>
           }
         />
+      <RevisionAgenda from={day} to={day} mode="day" />
       <HistoryStrip title="Last 14 days" cells={history} note="Days count the quests you planned for them. Hover a missed day to see why." />
       <MissBreakdownPanel />
       {(log.length > 0 || penaltiesActive(state)) && <PenaltyLog entries={log} />}
@@ -465,6 +467,7 @@ function WeeklyTab() {
           </>
         }
       />
+      <RevisionCalendar period="week" />
       <HistoryStrip title="Last 8 weeks" cells={history} />
     </div>
   );
@@ -509,6 +512,7 @@ function MonthlyTab() {
           </>
         }
       />
+      <RevisionCalendar period="month" />
       <HistoryStrip title="Last 6 months" cells={history} />
     </div>
   );

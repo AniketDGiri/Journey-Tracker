@@ -8,7 +8,8 @@ import { migrate, toExport } from '../store/schema';
 import { Button, Field, Panel, Segmented, Toggle } from '../components/ui';
 import { cn } from '../lib/cn';
 import { SheetMirrorPanel } from '../components/SheetMirror';
-import { toDayKey } from '../lib/date';
+import { formatDay, toDayKey } from '../lib/date';
+import { AUTO_REVISION_FROM } from '../engine/revisionCalendar';
 
 const XP_FIELDS: [keyof XpRules, string][] = [
   ['solveEasy', 'Easy problem'],
@@ -37,6 +38,7 @@ export function Settings() {
   const [confirm, setConfirm] = useState<null | 'fresh' | 'sample'>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<S>, msg = 'Settings saved') => act((st) => updateSettings(st, patch), { success: msg });
+  const autoSince = s.autoRevisionSince === null ? undefined : (s.autoRevisionSince ?? AUTO_REVISION_FROM);
 
   const parsedIntervals = intervals.split(/[,\s→]+/).filter(Boolean).map(Number);
   const intervalErr = validateIntervals(parsedIntervals);
@@ -182,7 +184,7 @@ export function Settings() {
       </Panel>
 
       <Panel title="Revision schedule">
-        <Field label="How revision dates are set" hint={s.revisionMode === 'auto' ? 'Every learned item is scheduled on the interval ladder below.' : 'Nothing is scheduled for you. Pick what to revise, and when, in Quests → Revision plan.'}>
+        <Field label="How revision dates are set" hint={s.revisionMode === 'auto' ? 'Every learned item is scheduled on the interval ladder below.' : 'You pick revision dates in Quests → Revision plan. What you complete from the day below on still follows the ladder by itself.'}>
           <Segmented
             label="Revision scheduling"
             size="sm"
@@ -198,8 +200,18 @@ export function Settings() {
             ]}
           />
         </Field>
+        {s.revisionMode === 'planned' && (
+          <div className="mt-3">
+            <Toggle
+              checked={autoSince !== undefined}
+              onChange={(on) => set({ autoRevisionSince: on ? (s.autoRevisionSince ?? AUTO_REVISION_FROM) : null }, on ? 'New topics get ladder dates automatically' : 'New topics wait for you to plan them')}
+              label="Ladder dates for newly completed topics"
+              description={autoSince ? `Topics and questions completed from ${formatDay(autoSince)} on get their revisions on day 1, 3, 7, 14, 30, 60 and 90 automatically, and show up in your daily, weekly and monthly quests.` : 'Off: every revision date is yours to plan.'}
+            />
+          </div>
+        )}
         <div className="mt-4" />
-        <Field label="Intervals in days" htmlFor="set-int" hint="Successful recall climbs one step; partial halves the current step; forgetting returns to the first step.">
+        <Field label="Intervals in days" htmlFor="set-int" hint="Gaps between revisions. Good recall climbs one step; partial repeats the current gap; poor recall goes back to tomorrow. 1, 2, 4, 7, 16, 30, 30 puts revisions on day 1, 3, 7, 14, 30, 60 and 90.">
           <input id="set-int" className={cn('st-input num', intervalErr && 'border-rose')} value={intervals} onChange={(e) => setIntervals(e.target.value)} aria-invalid={!!intervalErr} />
         </Field>
         {intervalErr && <p className="mt-1.5 text-xs text-rose">{intervalErr}</p>}

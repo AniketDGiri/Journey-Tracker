@@ -39,7 +39,8 @@ export const DEFAULT_SETTINGS: Settings = {
   penalties: true,
   penaltiesSince: '',
   reducedMotion: 'system',
-  intervals: [1, 3, 7, 14, 30, 60],
+  // Revisions on day 1, 3, 7, 14, 30, 60 and 90 (domain/revisionStrategy).
+  intervals: [1, 2, 4, 7, 16, 30, 30],
   revisionMode: 'planned',
   xp: {
     solveEasy: 10,

@@ -117,7 +117,7 @@ export function syncPenalties(state: AppState, ctx: { today: DayKey; now: string
   // Weekly challenges: weeks that started on or after `since` and have ended.
   for (let ws = startOfWeek(since) < since ? addDays(startOfWeek(since), 7) : since; addDays(ws, 6) < today; ws = addDays(ws, 7)) {
     if (addDays(ws, 6) < addDays(today, -LOOKBACK_DAYS)) continue;
-    const qs = weeklyChallenges(state, addDays(ws, 6));
+    const qs = requiredOf(weeklyChallenges(state, addDays(ws, 6)));
     const done = qs.filter((q) => q.complete).length;
     const ref = `weekly:${ws}`;
     if (done * 2 < qs.length && !eventFor(s, ref)) {
@@ -130,7 +130,7 @@ export function syncPenalties(state: AppState, ctx: { today: DayKey; now: string
 
   // Monthly challenges: months that started on or after `since` and have ended.
   for (let ms = startOfMonth(since) < since ? addMonths(since, 1) : since; endOfMonth(ms) < today; ms = addMonths(ms, 1)) {
-    const qs = monthlyChallenges(state, endOfMonth(ms));
+    const qs = requiredOf(monthlyChallenges(state, endOfMonth(ms)));
     const done = qs.filter((q) => q.complete).length;
     const ref = `monthly:${ms}`;
     if (done * 2 < qs.length && !eventFor(s, ref)) {

@@ -28,6 +28,8 @@ export interface Question {
   concepts: QuestionConcept[];
   createdAt: DayKey;
   answeredAt?: DayKey;
+  /** Parked during a revision (the Parking Lot): the title of what was being revised. */
+  parkedFrom?: string;
   updatedAt: Iso;
 }
 

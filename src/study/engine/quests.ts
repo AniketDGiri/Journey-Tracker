@@ -7,6 +7,7 @@ import { JAVA_TRACK } from '../domain/catalog';
 import { javaShown } from '../domain/tracks';
 import { isLearned } from './revision';
 import { answeredQuestions, questionsRevisedOn } from './questions';
+import { revisionTally } from './revisionCalendar';
 import type { TopicStats } from './mastery';
 import { MASTERED_TOPIC, UNLOCK_THRESHOLD } from './mastery';
 
@@ -209,8 +210,8 @@ export function availableDailyQuests(state: AppState, today: DayKey): Quest[] {
     quests.push(
       mk({
         id: 'daily-revise',
-        title: planned ? `Revise ${revTarget} planned item${revTarget > 1 ? 's' : ''}` : `Clear ${revTarget} revision${revTarget > 1 ? 's' : ''}`,
-        detail: planned ? 'From your revision plan. Recall first, then check your notes.' : 'Recall first, then check your notes.',
+        title: planned ? `Clear ${revTarget} revision${revTarget > 1 ? 's' : ''} due` : `Clear ${revTarget} revision${revTarget > 1 ? 's' : ''}`,
+        detail: planned ? 'Planned by you, or set by the revision ladder. Recall first, then check your notes.' : 'Recall first, then check your notes.',
         progress: revDone,
         target: revTarget,
         action: { type: 'revise' },
@@ -254,6 +255,7 @@ export function availableDailyQuests(state: AppState, today: DayKey): Quest[] {
 
 export function weeklyChallenges(state: AppState, today: DayKey): Quest[] {
   const ws = startOfWeek(today);
+  const weekRevisions = revisionTally(state, ws, addDays(ws, 6), today);
   const we = addDays(ws, 6);
   const inWeek = state.activity.filter((a) => diffDays(ws, a.date) >= 0 && diffDays(a.date, we) >= 0);
   const itemById = new Map(state.items.map((i) => [i.id, i]));
@@ -306,6 +308,20 @@ export function weeklyChallenges(state: AppState, today: DayKey): Quest[] {
       target: 1,
       action: { type: 'navigate', to: 'hld' },
     }),
+    // This week's revisions (planned, or set by the ladder). A bonus: the daily quests already ask for each day's.
+    ...(weekRevisions.total
+      ? [
+          mk({
+            id: 'weekly-revisions',
+            title: `Clear this week's ${plural(weekRevisions.total, 'revision')}`,
+            detail: 'Every revision due Monday to Sunday. See them by day below.',
+            progress: weekRevisions.done,
+            target: weekRevisions.total,
+            action: { type: 'revise' },
+            bonus: true,
+          }),
+        ]
+      : []),
     mk({
       id: 'weekly-recall',
       title: `Land ${recallTarget} successful recalls`,
@@ -339,6 +355,7 @@ export function weeklyChallenges(state: AppState, today: DayKey): Quest[] {
 /** Month-long challenges, sized from the daily targets so they stretch without being out of reach. */
 export function monthlyChallenges(state: AppState, today: DayKey): Quest[] {
   const ms = startOfMonth(today);
+  const monthRevisions = revisionTally(state, ms, endOfMonth(today), today);
   const me = endOfMonth(today);
   const inMonth = state.activity.filter((a) => a.date >= ms && a.date <= me);
   const itemById = new Map(state.items.map((i) => [i.id, i]));
@@ -391,6 +408,19 @@ export function monthlyChallenges(state: AppState, today: DayKey): Quest[] {
       target: 3,
       action: { type: 'navigate', to: 'hld' },
     }),
+    ...(monthRevisions.total
+      ? [
+          mk({
+            id: 'monthly-revisions',
+            title: `Clear this month's ${plural(monthRevisions.total, 'revision')}`,
+            detail: 'Every revision due this month. See them by day below.',
+            progress: monthRevisions.done,
+            target: monthRevisions.total,
+            action: { type: 'revise' },
+            bonus: true,
+          }),
+        ]
+      : []),
     mk({
       id: 'monthly-recall',
       title: 'Land 40 successful recalls',

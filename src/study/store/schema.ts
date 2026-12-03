@@ -310,6 +310,7 @@ export function cleanQuestionReviews(v: unknown): AppState['questionReviews'] {
       ...day('lastReviewedAt'),
       ...day('nextReviewAt'),
       ...(r.planned === true ? { planned: true } : {}),
+      ...(typeof r.confidence === 'number' && r.confidence >= 1 && r.confidence <= 5 ? { confidence: Math.round(r.confidence) } : {}),
       successCount: num(r.successCount),
       lapseCount: num(r.lapseCount),
       history: (Array.isArray(r.history) ? r.history : [])
@@ -345,6 +346,7 @@ export function cleanQuestions(v: unknown): Question[] | undefined {
       concepts,
       createdAt: isDayKey(q.createdAt) ? q.createdAt : toDayKey(new Date()),
       ...(isDayKey(q.answeredAt) ? { answeredAt: q.answeredAt } : {}),
+      ...(typeof q.parkedFrom === 'string' && q.parkedFrom ? { parkedFrom: q.parkedFrom } : {}),
       updatedAt: str(q.updatedAt),
     });
   }

@@ -10,6 +10,7 @@ import { grantedFor } from '../../engine/progression';
 import { Button, Confidence, Field, Modal, Segmented } from '../ui';
 import { ItemPicker } from '../ItemPicker';
 import { RubricEditor, StatusPicker, SubItemsEditor } from '../bits';
+import { autoRevision } from '../../engine/revisionCalendar';
 
 const KINDS: Record<Domain, ItemKind[]> = {
   dsa: ['problem', 'concept'],
@@ -315,7 +316,7 @@ export function LogSheet({
                 )}
                 {revising && learned && (
                   <p className="text-xs text-ink-muted">
-                    Saved as studied{studiedOn && studiedOn < today ? ` on ${formatDay(studiedOn, today)}` : ''}, with today's revision logged.{state.settings.revisionMode === 'auto' ? ' Its next revision is scheduled from today.' : ' Plan its next revision in Quests → Revision plan.'}
+                    Saved as studied{studiedOn && studiedOn < today ? ` on ${formatDay(studiedOn, today)}` : ''}, with today's revision logged.{autoRevision(state, studiedOn ?? today) ? ' Its next revision is scheduled from today.' : ' Plan its next revision in Quests → Revision plan.'}
                   </p>
                 )}
               </fieldset>
