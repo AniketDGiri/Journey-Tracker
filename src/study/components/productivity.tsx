@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type InputHTMLAttributes, type TextareaHTMLAttributes } from 'react';
-import { Flame, Swords } from 'lucide-react';
+import { Check, Flame, Swords } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { PROD_CLEAR_AT, prodSummary, type ProdSummary } from '../engine/productivity';
 import { cn } from '../lib/cn';
@@ -175,4 +175,26 @@ export function CommitInput({ value, onCommit, className, ...rest }: { value: st
 export function CommitTextarea({ value, onCommit, className, ...rest }: { value: string; onCommit: (v: string) => void } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange' | 'onBlur'>) {
   const c = useCommitted(value, onCommit);
   return <textarea {...rest} {...c} className={cn('st-input min-h-[72px] resize-y py-2', className)} />;
+}
+
+/** A tick box: done or not. */
+export function Tick({ done, onClick, label, disabled, size = 'md' }: { done: boolean; onClick: () => void; label: string; disabled?: boolean; size?: 'sm' | 'md' }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'grid shrink-0 place-items-center rounded-md border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        size === 'sm' ? 'h-6 w-6' : 'h-8 w-8',
+        done ? 'border-jade/60 bg-jade/15 text-jade' : 'border-line-strong text-transparent hover:border-violet/60 hover:text-ink-faint',
+      )}
+    >
+      <Check size={size === 'sm' ? 12 : 14} />
+    </button>
+  );
 }

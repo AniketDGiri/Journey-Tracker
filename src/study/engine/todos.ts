@@ -1,0 +1,268 @@
+import type { AppState, DayKey } from '../domain/types';
+import { emptyTodos, type TaskMeta, type Todo, type TodoArea, type TodoState } from '../domain/todos';
+import { defaultCategory, emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
+import { uid } from '../lib/id';
+import { ActionError, type Ctx } from './actions';
+import { blockAt, carryOver, dayPlan, prodOf, setBlock, updateTask } from './productivity';
+
+/**
+ * The to-do inbox and what it adds to the Planner's task list: a Personal/Work area, the order
+ * (the first three are the day's main tasks) and the hour a task is put on the clock.
+ */
+
+export const todosOf = (state: AppState): TodoState => state.todos ?? emptyTodos();
+export const taskMeta = (state: AppState, id: string): TaskMeta => todosOf(state).meta[id] ?? {};
+
+const clip = (s: string, n = 160) => s.trim().slice(0, n);
+
+function withTodos(state: AppState, fn: (t: TodoState) => TodoState): AppState {
+  return { ...state, todos: fn(todosOf(state)) };
+}
+
+function setMeta(t: TodoState, id: string, patch: Partial<TaskMeta> | null): TodoState {
+  const meta = { ...t.meta };
+  if (patch === null) delete meta[id];
+  else {
+    const next: TaskMeta = { ...meta[id], ...patch };
+    if (next.hour === undefined) delete next.hour;
+    if (next.area === undefined) delete next.area;
+    if (Object.keys(next).length) meta[id] = next;
+    else delete meta[id];
+  }
+  return { ...t, meta };
+}
+
+function editDay(state: AppState, day: DayKey, ctx: Ctx, fn: (d: DayPlan) => DayPlan): AppState {
+  const p = prodOf(state);
+  return { ...state, productivity: { ...p, days: { ...p.days, [day]: { ...fn(p.days[day] ?? emptyDayPlan()), at: ctx.now } } } };
+}
+
+/** Moves `list[from]` so it sits at `to` (an index in the list as it is now). */
+function move<T>(list: T[], from: number, to: number): T[] {
+  const next = [...list];
+  const [x] = next.splice(from, 1);
+  next.splice(Math.max(0, Math.min(next.length, to > from ? to - 1 : to)), 0, x);
+  return next;
+}
+
+// ── Inbox ────────────────────────────────────────────────────────────────
+
+export function addTodo(state: AppState, input: { title: string; area: TodoArea; date?: DayKey }, ctx: Ctx): AppState {
+  const title = clip(input.title);
+  if (!title) throw new ActionError('Write the to-do first.');
+  const todo: Todo = { id: uid('todo'), title, area: input.area, createdAt: ctx.now };
+  const next = withTodos(state, (t) => ({ ...t, inbox: [...t.inbox, todo] }));
+  return input.date ? scheduleTodo(next, todo.id, input.date, ctx) : next;
+}
+
+export function updateTodo(state: AppState, id: string, patch: { title?: string; done?: boolean; area?: TodoArea }, ctx: Ctx): AppState {
+  if (!todosOf(state).inbox.some((x) => x.id === id)) throw new ActionError('That to-do no longer exists.');
+  if (patch.title !== undefined && !clip(patch.title)) throw new ActionError('A to-do needs a name.');
+  return withTodos(state, (t) => ({
+    ...t,
+    inbox: t.inbox.map((x): Todo => {
+      if (x.id !== id) return x;
+      const done = patch.done ?? !!x.done;
+      const { done: _d, doneAt: _a, ...rest } = x;
+      return {
+        ...rest,
+        ...(patch.title !== undefined ? { title: clip(patch.title) } : {}),
+        ...(patch.area ? { area: patch.area } : {}),
+        ...(done ? { done: true, doneAt: x.done && x.doneAt ? x.doneAt : ctx.today } : {}),
+      };
+    }),
+  }));
+}
+
+export function removeTodo(state: AppState, id: string): AppState {
+  return withTodos(state, (t) => ({ ...t, inbox: t.inbox.filter((x) => x.id !== id) }));
+}
+
+export function clearDoneTodos(state: AppState, area: TodoArea): AppState {
+  return withTodos(state, (t) => ({ ...t, inbox: t.inbox.filter((x) => !(x.done && x.area === area)) }));
+}
+
+/**
+ * Drops to-do `id` into `area`, just before to-do `beforeId` (or at the end of the area).
+ * Dragging within a column reorders it; dragging across moves it to the other column.
+ */
+export function placeTodo(state: AppState, id: string, area: TodoArea, beforeId?: string): AppState {
+  const t = todosOf(state);
+  const from = t.inbox.findIndex((x) => x.id === id);
+  if (from < 0) throw new ActionError('That to-do no longer exists.');
+  if (beforeId === id) return state;
+  const moved = { ...t.inbox[from], area };
+  const rest = t.inbox.filter((x) => x.id !== id);
+  let at = beforeId ? rest.findIndex((x) => x.id === beforeId) : -1;
+  if (at < 0) {
+    // After the last one of that area.
+    const last = rest.map((x) => x.area).lastIndexOf(area);
+    at = last < 0 ? rest.length : last + 1;
+  }
+  rest.splice(at, 0, moved);
+  return withTodos(state, (s) => ({ ...s, inbox: rest }));
+}
+
+/** Gives a to-do a date: it becomes a task in that day's plan (estimate 30 min, changeable there). */
+export function scheduleTodo(state: AppState, id: string, day: DayKey, ctx: Ctx): AppState {
+  const todo = todosOf(state).inbox.find((x) => x.id === id);
+  if (!todo) throw new ActionError('That to-do no longer exists.');
+  const task: PlanTask = { id: todo.id, title: todo.title, min: 30, done: !!todo.done, ...(todo.done ? { doneAt: todo.doneAt ?? ctx.today } : {}) };
+  const next = editDay(state, day, ctx, (d) => ({ ...d, tasks: [...d.tasks, task] }));
+  return withTodos(next, (t) => setMeta({ ...t, inbox: t.inbox.filter((x) => x.id !== id) }, id, { area: todo.area }));
+}
+
+// ── Tasks in a day's plan ────────────────────────────────────────────────
+
+function findTask(state: AppState, day: DayKey, id: string): PlanTask {
+  const task = dayPlan(state, day).tasks.find((x) => x.id === id);
+  if (!task) throw new ActionError('That task no longer exists.');
+  return task;
+}
+
+/** Takes the hour's block back if the task filled it (and nothing else changed it). */
+function releaseHour(state: AppState, day: DayKey, task: PlanTask, ctx: Ctx): AppState {
+  const hour = taskMeta(state, task.id).hour;
+  if (hour === undefined) return state;
+  const b = blockAt(dayPlan(state, day), hour);
+  const others = dayPlan(state, day).tasks.filter((x) => x.id !== task.id && taskMeta(state, x.id).hour === hour);
+  let next = withTodos(state, (t) => setMeta(t, task.id, { hour: undefined }));
+  if (b.text === task.title && !b.done) {
+    // Another task on the same hour takes the block over; otherwise the hour is free again.
+    next = setBlock(next, day, hour, { text: others[0]?.title ?? '' }, ctx);
+    if (!others.length) next = setBlock(next, day, hour, { cat: defaultCategory(hour) }, ctx);
+  }
+  return next;
+}
+
+/**
+ * Puts a task on the clock at `hour` (null takes it off). An empty hour gets the task as its
+ * block, so it counts towards the day's scheduled time.
+ */
+export function setTaskHour(state: AppState, day: DayKey, id: string, hour: number | null, ctx: Ctx): AppState {
+  const task = findTask(state, day, id);
+  if (hour !== null && !(Number.isInteger(hour) && hour >= 0 && hour <= 23)) throw new ActionError('Pick an hour of the day.');
+  const cur = taskMeta(state, id).hour;
+  if ((cur ?? null) === hour) return state;
+  let next = releaseHour(state, day, task, ctx);
+  if (hour === null) return next;
+  next = withTodos(next, (t) => setMeta(t, id, { hour }));
+  const b = blockAt(dayPlan(next, day), hour);
+  if (!b.text.trim()) {
+    const area = taskMeta(next, id).area;
+    next = setBlock(next, day, hour, { text: task.title, cat: area === 'personal' ? 'personal' : b.cat === 'break' ? 'deep' : b.cat }, ctx);
+  }
+  return next;
+}
+
+/** Moves a task so it sits just before `beforeId` (or last): the first three are the main tasks. */
+export function reorderTask(state: AppState, day: DayKey, id: string, beforeId: string | null, ctx: Ctx): AppState {
+  const tasks = dayPlan(state, day).tasks;
+  const from = tasks.findIndex((x) => x.id === id);
+  if (from < 0) throw new ActionError('That task no longer exists.');
+  if (beforeId === id) return state;
+  const to = beforeId ? tasks.findIndex((x) => x.id === beforeId) : tasks.length;
+  if (to < 0) throw new ActionError('That task no longer exists.');
+  const next = move(tasks, from, to);
+  if (next.every((x, i) => x === tasks[i])) return state;
+  return editDay(state, day, ctx, (d) => ({ ...d, tasks: next }));
+}
+
+/** One place up or down. */
+export function nudgeTask(state: AppState, day: DayKey, id: string, by: -1 | 1, ctx: Ctx): AppState {
+  const tasks = dayPlan(state, day).tasks;
+  const i = tasks.findIndex((x) => x.id === id);
+  if (i < 0) throw new ActionError('That task no longer exists.');
+  const j = i + by;
+  if (j < 0 || j >= tasks.length) return state;
+  return reorderTask(state, day, id, by < 0 ? tasks[j].id : (tasks[j + 1]?.id ?? null), ctx);
+}
+
+export function setTaskArea(state: AppState, day: DayKey, id: string, area: TodoArea | null): AppState {
+  findTask(state, day, id);
+  return withTodos(state, (t) => setMeta(t, id, { area: area ?? undefined }));
+}
+
+/** Moves a task to another day (off the clock: the hour belonged to the old day). */
+export function moveTaskToDay(state: AppState, from: DayKey, id: string, to: DayKey, ctx: Ctx): AppState {
+  if (from === to) return state;
+  const task = findTask(state, from, id);
+  let next = releaseHour(state, from, task, ctx);
+  next = editDay(next, from, ctx, (d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== id) }));
+  return editDay(next, to, ctx, (d) => ({ ...d, tasks: [...d.tasks, task] }));
+}
+
+/** Takes a task off its day and back into the to-do inbox. */
+export function unscheduleTask(state: AppState, day: DayKey, id: string, ctx: Ctx): AppState {
+  const task = findTask(state, day, id);
+  const area = taskMeta(state, id).area ?? 'work';
+  let next = releaseHour(state, day, task, ctx);
+  next = editDay(next, day, ctx, (d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== id) }));
+  const todo: Todo = { id, title: task.title, area, createdAt: ctx.now, ...(task.done ? { done: true, doneAt: task.doneAt ?? ctx.today } : {}) };
+  return withTodos(next, (t) => setMeta({ ...t, inbox: [...t.inbox, todo] }, id, null));
+}
+
+/** Removing a task from the plan: its hour is freed and its details dropped. */
+export function forgetTask(state: AppState, day: DayKey, id: string, ctx: Ctx): AppState {
+  const task = dayPlan(state, day).tasks.find((x) => x.id === id);
+  if (!task) return state;
+  return withTodos(releaseHour(state, day, task, ctx), (t) => setMeta(t, id, null));
+}
+
+/** Tasks carried over to a new id keep their area (not their hour: that was the old day's). */
+export function copyArea(state: AppState, pairs: [from: string, to: string][]): AppState {
+  const t = todosOf(state);
+  if (!pairs.some(([a]) => t.meta[a]?.area)) return state;
+  return withTodos(state, (s) => pairs.reduce((acc, [a, b]) => (s.meta[a]?.area ? setMeta(acc, b, { area: s.meta[a].area }) : acc), s));
+}
+
+/** Unfinished tasks of one day copied onto another, keeping their Personal/Work area. */
+export function carryOverTasks(state: AppState, from: DayKey, to: DayKey, ctx: Ctx): AppState {
+  const before = new Set(dayPlan(state, to).tasks.map((x) => x.id));
+  const next = carryOver(state, from, to, ctx);
+  const open = dayPlan(state, from).tasks.filter((x) => !x.done);
+  const pairs: [string, string][] = [];
+  for (const task of dayPlan(next, to).tasks) {
+    if (before.has(task.id)) continue;
+    const src = open.find((x) => x.title.toLowerCase() === task.title.toLowerCase());
+    if (src) pairs.push([src.id, task.id]);
+  }
+  return copyArea(next, pairs);
+}
+
+/** Renaming a task renames the hour it filled on the clock too. */
+export function renameTask(state: AppState, day: DayKey, id: string, title: string, ctx: Ctx): AppState {
+  const task = findTask(state, day, id);
+  let next = updateTask(state, day, id, { title }, ctx);
+  const hour = taskMeta(state, id).hour;
+  if (hour !== undefined && blockAt(dayPlan(state, day), hour).text === task.title) next = setBlock(next, day, hour, { text: findTask(next, day, id).title }, ctx);
+  return next;
+}
+
+// ── Reading for the To-do tab ────────────────────────────────────────────
+
+export interface ScheduledTodo {
+  day: DayKey;
+  task: PlanTask;
+  area: TodoArea;
+  hour?: number;
+}
+
+/**
+ * Tasks with a Personal/Work area that sit on a day: open ones from any day (an old open one is
+ * overdue), and done ones from `today` on.
+ */
+export function scheduledTodos(state: AppState, today: DayKey): ScheduledTodo[] {
+  const t = todosOf(state);
+  const out: ScheduledTodo[] = [];
+  for (const [day, plan] of Object.entries(prodOf(state).days)) {
+    for (const task of plan.tasks) {
+      const m = t.meta[task.id];
+      if (!m?.area) continue;
+      if (task.done && day < today) continue;
+      out.push({ day, task, area: m.area, ...(m.hour !== undefined ? { hour: m.hour } : {}) });
+    }
+  }
+  // Stable: within a day, the plan's order (its priority).
+  return out.sort((a, b) => a.day.localeCompare(b.day));
+}

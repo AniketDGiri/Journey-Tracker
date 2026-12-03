@@ -1,0 +1,490 @@
+import { useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, Clock, GripVertical, Inbox, Trash2, Undo2, X } from 'lucide-react';
+import type { DayKey } from '../domain/types';
+import { MAIN_TASKS, TODO_AREAS, type Todo, type TodoArea } from '../domain/todos';
+import { hourKey, type PlanTask } from '../domain/productivity';
+import { useStore } from '../store/AppStore';
+import { PROD_XP, clockHours, dayPlan, removeTask, updateTask } from '../engine/productivity';
+import {
+  addTodo,
+  clearDoneTodos,
+  forgetTask,
+  moveTaskToDay,
+  nudgeTask,
+  placeTodo,
+  removeTodo,
+  renameTask,
+  reorderTask,
+  scheduleTodo,
+  scheduledTodos,
+  setTaskArea,
+  setTaskHour,
+  taskMeta,
+  todosOf,
+  unscheduleTask,
+  updateTodo,
+  type ScheduledTodo,
+} from '../engine/todos';
+import { addDays, formatDay, shortWeekday } from '../lib/date';
+import { cn } from '../lib/cn';
+import { Button, Panel } from './ui';
+import { SystemTag } from './system';
+import { CommitInput, Tick } from './productivity';
+
+// ── Drag and drop ────────────────────────────────────────────────────────
+
+/** What is being dragged: a task in a day's plan, or an undated to-do. */
+export type DragItem = { kind: 'task'; day: DayKey; id: string; title: string } | { kind: 'todo'; id: string; title: string };
+
+// One drag at a time, and the browser only exposes dataTransfer contents on drop: keep it here.
+let current: DragItem | null = null;
+
+/** Props for a drag handle. The whole row (`data-drag-row`) is shown while dragging. */
+export function dragHandle(item: DragItem) {
+  return {
+    draggable: true,
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      current = item;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', item.title);
+      const row = e.currentTarget.closest('[data-drag-row]');
+      if (row) e.dataTransfer.setDragImage(row, 12, 12);
+    },
+    onDragEnd: () => {
+      current = null;
+    },
+  };
+}
+
+/** A place something can be dropped on; `over` while something it accepts hovers it. */
+export function useDropTarget(accept: (d: DragItem) => boolean, onDrop: (d: DragItem) => void) {
+  const [over, setOver] = useState(false);
+  return {
+    over,
+    props: {
+      onDragOver: (e: DragEvent<HTMLElement>) => {
+        if (!current || !accept(current)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        e.dataTransfer.dropEffect = 'move';
+        if (!over) setOver(true);
+      },
+      onDragLeave: (e: DragEvent<HTMLElement>) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      },
+      onDrop: (e: DragEvent<HTMLElement>) => {
+        setOver(false);
+        const d = current;
+        if (!d || !accept(d)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        current = null;
+        onDrop(d);
+      },
+    },
+  };
+}
+
+const DROP_LINE = 'shadow-[inset_0_2px_0_0_rgb(var(--c-violet))]';
+
+function Grip({ item, label }: { item: DragItem; label: string }) {
+  return (
+    <span {...dragHandle(item)} title={label} aria-hidden="true" className="shrink-0 cursor-grab rounded p-0.5 text-ink-faint hover:bg-surface-3 hover:text-ink active:cursor-grabbing">
+      <GripVertical size={14} />
+    </span>
+  );
+}
+
+function IconBtn({ label, onClick, children, danger, disabled }: { label: string; onClick: () => void; children: ReactNode; danger?: boolean; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn('shrink-0 rounded-md p-1 text-ink-faint hover:bg-surface-3 disabled:opacity-30', danger ? 'hover:text-rose' : 'hover:text-ink')}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ── Picking a date ───────────────────────────────────────────────────────
+
+/** "Plan for…": today, tomorrow, the next few days by name, or any date. */
+export function PlanFor({ onPick, label = 'Plan for…', exclude, className }: { onPick: (d: DayKey) => void; label?: string; exclude?: DayKey; className?: string }) {
+  const { today } = useStore();
+  const [other, setOther] = useState(false);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i)).filter((d) => d !== exclude);
+  if (other) {
+    return (
+      <span className={cn('flex shrink-0 items-center gap-1', className)}>
+        <input
+          type="date"
+          autoFocus
+          min={today}
+          aria-label="Pick a date"
+          className="st-input num h-8 w-[140px] px-2 text-xs"
+          onChange={(e) => {
+            if (!e.target.value) return;
+            onPick(e.target.value);
+            setOther(false);
+          }}
+        />
+        <IconBtn label="Cancel" onClick={() => setOther(false)}>
+          <X size={13} />
+        </IconBtn>
+      </span>
+    );
+  }
+  return (
+    <select
+      aria-label={label}
+      value=""
+      className={cn('st-input h-8 w-[118px] shrink-0 px-1.5 text-xs', className)}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (v === 'other') setOther(true);
+        else if (v) onPick(v);
+      }}
+    >
+      <option value="">{label}</option>
+      {days.map((d) => (
+        <option key={d} value={d}>
+          {d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : `${shortWeekday(d)} ${formatDay(d)}`}
+        </option>
+      ))}
+      <option value="other">Other date…</option>
+    </select>
+  );
+}
+
+// ── To-do tab ────────────────────────────────────────────────────────────
+
+/** Productivity → To-do: write things down as they come, Personal and Work, and give them a day. */
+export function TodoView({ openDay }: { openDay: (d: DayKey) => void }) {
+  const { state, today } = useStore();
+  const scheduled = scheduledTodos(state, today);
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <SystemTag>TO-DO</SystemTag>
+        <h2 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">Write it down before it slips</h2>
+        <p className="mt-1 max-w-2xl text-xs text-ink-muted">
+          Jot down anything you remember during the day. Give it a date and it joins that day’s task list in the Day tab, where you rank the three main tasks and drag them onto an hour.
+        </p>
+      </div>
+      <div className="grid gap-5 md:grid-cols-2">
+        {TODO_AREAS.map((a) => (
+          <TodoColumn key={a.id} area={a.id} label={a.label} scheduled={scheduled.filter((s) => s.area === a.id)} openDay={openDay} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TodoColumn({ area, label, scheduled, openDay }: { area: TodoArea; label: string; scheduled: ScheduledTodo[]; openDay: (d: DayKey) => void }) {
+  const { state, act, today } = useStore();
+  const all = todosOf(state).inbox.filter((t) => t.area === area);
+  const open = all.filter((t) => !t.done);
+  const done = all.filter((t) => t.done);
+  const [title, setTitle] = useState('');
+  const [when, setWhen] = useState<'' | 'today' | 'tomorrow'>('');
+  const drop = useDropTarget(
+    (d) => d.kind === 'todo',
+    (d) => act((s) => placeTodo(s, d.id, area), { silent: true }),
+  );
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    const date = when === 'today' ? today : when === 'tomorrow' ? addDays(today, 1) : undefined;
+    const ok = act((s, c) => addTodo(s, { title, area, date }, c), { success: date ? `Added to ${formatDay(date, today).toLowerCase()}’s plan` : undefined, silent: !date });
+    if (ok) setTitle('');
+  };
+  const days = [...new Set(scheduled.map((s) => s.day))];
+  const openCount = open.length + scheduled.filter((s) => !s.task.done).length;
+
+  return (
+    <Panel title={label} action={<span className="num text-xs text-ink-muted">{openCount} open</span>}>
+      <form onSubmit={add} className="flex items-center gap-2">
+        <input className="st-input h-9 min-w-0 flex-1" placeholder={`Add a ${label.toLowerCase()} to-do`} aria-label={`New ${label.toLowerCase()} to-do`} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <select aria-label="When" className="st-input h-9 w-[104px] shrink-0 px-1.5 text-xs" value={when} onChange={(e) => setWhen(e.target.value as typeof when)}>
+          <option value="">No date</option>
+          <option value="today">Today</option>
+          <option value="tomorrow">Tomorrow</option>
+        </select>
+        <Button type="submit" size="sm" variant="secondary" disabled={!title.trim()}>
+          Add
+        </Button>
+      </form>
+
+      <section aria-label={`${label}: not planned yet`} className="mt-4">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+          <Inbox size={12} aria-hidden="true" /> Not planned yet
+        </h4>
+        <ul {...drop.props} className={cn('mt-1.5 flex min-h-[40px] flex-col gap-1 rounded-lg', drop.over && 'bg-violet/[0.06] ring-1 ring-violet/40')}>
+          {open.map((t) => (
+            <InboxRow key={t.id} todo={t} />
+          ))}
+          {!open.length && <li className="py-2 text-center text-xs text-ink-faint">{drop.over ? 'Drop here' : 'Nothing waiting. Add what’s on your mind.'}</li>}
+        </ul>
+      </section>
+
+      {days.length > 0 && (
+        <section aria-label={`${label}: planned`} className="mt-4">
+          <h4 className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">Planned</h4>
+          <div className="mt-1.5 flex flex-col gap-2.5">
+            {days.map((d) => (
+              <div key={d}>
+                <button type="button" onClick={() => openDay(d)} className={cn('text-xs font-medium hover:text-violet-soft', d < today ? 'text-rose' : d === today ? 'text-arc-soft' : 'text-ink-soft')}>
+                  {d < today ? `Overdue · ${formatDay(d)}` : d === today ? 'Today' : `${shortWeekday(d)} ${formatDay(d, today)}`}
+                </button>
+                <ul className="mt-1 flex flex-col gap-1">
+                  {scheduled
+                    .filter((s) => s.day === d)
+                    .map((s) => (
+                      <PlannedRow key={s.task.id} item={s} openDay={openDay} />
+                    ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {done.length > 0 && (
+        <details className="group mt-4">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs text-ink-muted hover:text-ink">
+            <ChevronDown size={13} className="transition-transform group-open:rotate-180" aria-hidden="true" />
+            Done without a date ({done.length})
+          </summary>
+          <ul className="mt-1.5 flex flex-col gap-1">
+            {done.map((t) => (
+              <li key={t.id} className="flex items-center gap-2">
+                <Tick size="sm" done label={`${t.title}: not done`} onClick={() => act((s, c) => updateTodo(s, t.id, { done: false }, c), { silent: true })} />
+                <span className="min-w-0 flex-1 truncate text-sm text-ink-muted line-through decoration-ink-faint">{t.title}</span>
+              </li>
+            ))}
+          </ul>
+          <Button size="xs" variant="ghost" className="mt-1.5" onClick={() => act((s) => clearDoneTodos(s, area), { success: 'Cleared' })}>
+            Clear done
+          </Button>
+        </details>
+      )}
+    </Panel>
+  );
+}
+
+function InboxRow({ todo }: { todo: Todo }) {
+  const { act, today } = useStore();
+  const other = todo.area === 'work' ? 'personal' : 'work';
+  const drop = useDropTarget(
+    (d) => d.kind === 'todo' && d.id !== todo.id,
+    (d) => act((s) => placeTodo(s, d.id, todo.area, todo.id), { silent: true }),
+  );
+  return (
+    <li data-drag-row {...drop.props} className={cn('flex items-center gap-1.5 rounded-md bg-surface py-0.5', drop.over && DROP_LINE)}>
+      <Grip item={{ kind: 'todo', id: todo.id, title: todo.title }} label="Drag to reorder, or to the other column" />
+      <Tick size="sm" done={false} label={`${todo.title}: done`} onClick={() => act((s, c) => updateTodo(s, todo.id, { done: true }, c), { silent: true })} />
+      <CommitInput value={todo.title} aria-label="To-do" className="h-8 min-w-0 flex-1" onCommit={(v) => act((s, c) => updateTodo(s, todo.id, { title: v }, c), { silent: true })} />
+      <PlanFor onPick={(d) => act((s, c) => scheduleTodo(s, todo.id, d, c), { success: `Planned for ${formatDay(d, today).toLowerCase()}` })} />
+      <IconBtn label={`Move to ${other === 'work' ? 'Work' : 'Personal'}`} onClick={() => act((s, c) => updateTodo(s, todo.id, { area: other }, c), { silent: true })}>
+        <ArrowLeftRight size={13} />
+      </IconBtn>
+      <IconBtn danger label={`Delete ${todo.title}`} onClick={() => act((s) => removeTodo(s, todo.id), { silent: true })}>
+        <Trash2 size={13} />
+      </IconBtn>
+    </li>
+  );
+}
+
+function PlannedRow({ item, openDay }: { item: ScheduledTodo; openDay: (d: DayKey) => void }) {
+  const { act, state, today } = useStore();
+  const { day, task, hour } = item;
+  const game = state.settings.gamification;
+  return (
+    <li className="flex items-center gap-1.5">
+      <Tick
+        size="sm"
+        done={task.done}
+        label={task.done ? `${task.title}: not done` : `${task.title}: done`}
+        onClick={() => act((s, c) => updateTask(s, day, task.id, { done: !task.done }, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
+      />
+      <button type="button" onClick={() => openDay(day)} title="Open in the Day planner" className={cn('min-w-0 flex-1 truncate text-left text-sm hover:text-violet-soft', task.done && 'text-ink-muted line-through decoration-ink-faint')}>
+        {task.title}
+      </button>
+      {hour !== undefined && (
+        <span className="num flex shrink-0 items-center gap-1 text-[11px] text-arc-soft">
+          <Clock size={11} aria-hidden="true" />
+          {hourKey(hour)}:00
+        </span>
+      )}
+      {!task.done && <PlanFor label="Move to…" exclude={day} onPick={(d) => act((s, c) => moveTaskToDay(s, day, task.id, d, c), { success: `Moved to ${formatDay(d, today).toLowerCase()}` })} />}
+      <IconBtn label="Back to not planned" onClick={() => act((s, c) => unscheduleTask(s, day, task.id, c), { silent: true })}>
+        <Undo2 size={13} />
+      </IconBtn>
+    </li>
+  );
+}
+
+// ── The Day planner's task list ──────────────────────────────────────────
+
+const AREA_TAG: Record<TodoArea, string> = { personal: 'border-rose/40 text-rose', work: 'border-arc-soft/50 text-arc-soft' };
+
+/** One task in a day's list: rank (drag or arrows), Personal/Work, the hour it's on the clock, estimate. */
+export function DayTaskRow({ day, task, index, count }: { day: DayKey; task: PlanTask; index: number; count: number }) {
+  const { state, act } = useStore();
+  const meta = taskMeta(state, task.id);
+  const main = index < MAIN_TASKS;
+  const silent = { silent: true } as const;
+  const game = state.settings.gamification;
+  const hours = clockHours(state);
+  if (meta.hour !== undefined && !hours.includes(meta.hour)) hours.push(meta.hour);
+  const drop = useDropTarget(
+    (d) => d.kind === 'task' && d.day === day && d.id !== task.id,
+    (d) => act((s, c) => reorderTask(s, day, d.id, task.id, c), silent),
+  );
+  const nextArea: Record<string, TodoArea | null> = { none: 'work', work: 'personal', personal: null };
+  return (
+    <li data-drag-row {...drop.props} className={cn('rounded-lg border bg-surface px-1.5 py-1.5', main ? 'border-violet/35' : 'border-line', drop.over && DROP_LINE)}>
+      <div className="flex items-center gap-1.5">
+        <Grip item={{ kind: 'task', day, id: task.id, title: task.title }} label="Drag to rank, or onto an hour in Time blocks" />
+        <span
+          className={cn('num grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold', main ? 'bg-violet text-white' : 'bg-surface-3 text-ink-muted')}
+          title={main ? `Main task ${index + 1}` : undefined}
+        >
+          {index + 1}
+        </span>
+        <Tick
+          size="sm"
+          done={task.done}
+          label={task.done ? `${task.title}: not done` : `${task.title}: done`}
+          onClick={() => act((s, c) => updateTask(s, day, task.id, { done: !task.done }, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
+        />
+        <CommitInput
+          value={task.title}
+          aria-label="Task"
+          className={cn('h-8 min-w-0 flex-1', task.done && 'text-ink-muted line-through decoration-ink-faint')}
+          onCommit={(v) => act((s, c) => renameTask(s, day, task.id, v, c), silent)}
+        />
+        <IconBtn danger label={`Remove ${task.title}`} onClick={() => act((s, c) => removeTask(forgetTask(s, day, task.id, c), day, task.id, c), silent)}>
+          <Trash2 size={13} />
+        </IconBtn>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-[22px]">
+        <button
+          type="button"
+          onClick={() => act((s) => setTaskArea(s, day, task.id, nextArea[meta.area ?? 'none']), silent)}
+          title="Personal or Work (click to change)"
+          className={cn('h-6 rounded-full border px-2 text-[10px] font-medium', meta.area ? AREA_TAG[meta.area] : 'border-dashed border-line-strong text-ink-faint hover:text-ink')}
+        >
+          {meta.area === 'work' ? 'Work' : meta.area === 'personal' ? 'Personal' : '+ Area'}
+        </button>
+        <select
+          aria-label={`${task.title}: time`}
+          value={meta.hour ?? ''}
+          className={cn('st-input num h-7 w-[78px] px-1.5 py-0 text-[11px] leading-none', meta.hour !== undefined && 'text-arc-soft')}
+          onChange={(e) => act((s, c) => setTaskHour(s, day, task.id, e.target.value === '' ? null : Number(e.target.value), c), silent)}
+        >
+          <option value="">No time</option>
+          {hours
+            .sort((a, b) => a - b)
+            .map((h) => (
+              <option key={h} value={h}>
+                {hourKey(h)}:00
+              </option>
+            ))}
+        </select>
+        <CommitInput
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={960}
+          step={5}
+          value={String(task.min)}
+          aria-label={`${task.title}: minutes`}
+          className="num h-7 w-[54px] shrink-0 px-2 py-0 text-right text-xs"
+          onCommit={(v) => act((s, c) => updateTask(s, day, task.id, { min: Number(v) || 0 }, c), silent)}
+        />
+        <span className="text-[11px] text-ink-muted">min</span>
+        <span className="ml-auto flex">
+          <IconBtn label="Move up" disabled={index === 0} onClick={() => act((s, c) => nudgeTask(s, day, task.id, -1, c), silent)}>
+            <ArrowUp size={13} />
+          </IconBtn>
+          <IconBtn label="Move down" disabled={index === count - 1} onClick={() => act((s, c) => nudgeTask(s, day, task.id, 1, c), silent)}>
+            <ArrowDown size={13} />
+          </IconBtn>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/** Drop zone after the last task: dragging a task here makes it last. */
+export function TaskListEnd({ day }: { day: DayKey }) {
+  const { act } = useStore();
+  const drop = useDropTarget(
+    (d) => d.kind === 'task' && d.day === day,
+    (d) => act((s, c) => reorderTask(s, day, d.id, null, c), { silent: true }),
+  );
+  return <li {...drop.props} aria-hidden="true" className={cn('h-2 rounded', drop.over && DROP_LINE)} />;
+}
+
+/** Undated to-dos, to pull into this day's list. */
+export function AddFromTodos({ day }: { day: DayKey }) {
+  const { state, act, today } = useStore();
+  const open = todosOf(state).inbox.filter((t) => !t.done);
+  if (!open.length) return null;
+  return (
+    <select
+      aria-label="Add from your to-do list"
+      value=""
+      className="st-input mt-2 h-9 w-full px-2 text-xs"
+      onChange={(e) => e.target.value && act((s, c) => scheduleTodo(s, e.target.value, day, c), { success: `Added to ${formatDay(day, today).toLowerCase()}’s plan` })}
+    >
+      <option value="">+ Add from your to-do list ({open.length})</option>
+      {TODO_AREAS.map((a) => {
+        const list = open.filter((t) => t.area === a.id);
+        return list.length ? (
+          <optgroup key={a.id} label={a.label}>
+            {list.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.title}
+              </option>
+            ))}
+          </optgroup>
+        ) : null;
+      })}
+    </select>
+  );
+}
+
+/** Tasks put on the clock at an hour, under that hour's block (drag one to another hour to move it). */
+export function HourTasks({ day, hour }: { day: DayKey; hour: number }) {
+  const { state, act } = useStore();
+  const tasks = dayPlan(state, day).tasks.filter((t) => taskMeta(state, t.id).hour === hour);
+  if (!tasks.length) return null;
+  return (
+    <ul className="mt-1 flex flex-wrap gap-1.5 pl-12 sm:pl-[60px]">
+      {tasks.map((t) => (
+        <li key={t.id} data-drag-row className={cn('flex max-w-full items-center gap-1 rounded-full border border-arc-soft/40 bg-arc-soft/[0.07] py-0.5 pl-1 pr-1.5 text-[11px]', t.done && 'opacity-60')}>
+          <Grip item={{ kind: 'task', day, id: t.id, title: t.title }} label="Drag to another hour" />
+          <span className={cn('truncate', t.done && 'line-through')}>{t.title}</span>
+          <span className="num text-ink-muted">· {t.min}m</span>
+          <button type="button" aria-label={`Take ${t.title} off ${hourKey(hour)}:00`} title="Take off the clock" onClick={() => act((s, c) => setTaskHour(s, day, t.id, null, c), { silent: true })} className="rounded-full p-0.5 text-ink-faint hover:text-rose">
+            <X size={11} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Lets a time-block row take a dragged task: it goes on the clock at that hour. */
+export function useHourDrop(day: DayKey, hour: number) {
+  const { act } = useStore();
+  return useDropTarget(
+    (d) => d.kind === 'task' && d.day === day,
+    (d) => act((s, c) => setTaskHour(s, day, d.id, hour, c), { success: `${d.title} at ${hourKey(hour)}:00` }),
+  );
+}

@@ -4,6 +4,7 @@ import type { FitnessState } from './fitness';
 import type { NutritionState } from './nutrition';
 import type { ProductivityState } from './productivity';
 import type { Question } from './questions';
+import type { TodoState } from './todos';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -318,6 +319,8 @@ export interface AppState {
   questions?: Question[];
   /** Revision schedule of answered questions, by question id. Absent until first used. */
   questionReviews?: Record<string, QuestionReview>;
+  /** The to-do inbox (Productivity → To-do) and the area/hour of planned tasks. Absent until first used. */
+  todos?: TodoState;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

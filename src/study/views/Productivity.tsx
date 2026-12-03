@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { ArrowRight, Award, Check, ChevronLeft, ChevronRight, CornerDownRight, Flame, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { ArrowRight, Award, Check, ChevronLeft, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { BLOCK_CATEGORIES, OUTCOMES, categoryOf, hourKey, type BlockCategory, type Outcome } from '../domain/productivity';
 import { useStore } from '../store/AppStore';
@@ -11,21 +11,18 @@ import {
   WEEK_DAYS_TO_CLEAR,
   addTask,
   blockAt,
-  carryOver,
   clockHours,
   dayBudget,
   dayPlan,
   monthPlan,
   monthlyGate,
   prodDayQuest,
-  removeTask,
   setBlock,
   setDayHours,
   setDayReview,
   setOutcome,
   setPeriodText,
   setProductivitySettings,
-  updateTask,
   weekPlan,
   weeklyRaid,
   type ProdObjective,
@@ -36,16 +33,19 @@ import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { SystemTag, SystemWindow } from '../components/system';
-import { CommitInput, CommitTextarea, ProdStrip, useProd } from '../components/productivity';
+import { CommitInput, CommitTextarea, ProdStrip, Tick, useProd } from '../components/productivity';
 import { LIFE_RANKS } from '../engine/life';
+import { AddFromTodos, DayTaskRow, HourTasks, TaskListEnd, TodoView, useHourDrop } from '../components/todos';
+import { carryOverTasks } from '../engine/todos';
+import { MAIN_TASKS } from '../domain/todos';
 
-type Tab = 'day' | 'week' | 'month' | 'status';
+type Tab = 'day' | 'todo' | 'week' | 'month' | 'status';
 const TAB_KEY = 'ascend.prod.tab';
 
 function readTab(): Tab {
   try {
     const t = window.localStorage.getItem(TAB_KEY);
-    return t === 'week' || t === 'month' || t === 'status' ? t : 'day';
+    return t === 'todo' || t === 'week' || t === 'month' || t === 'status' ? t : 'day';
   } catch {
     return 'day';
   }
@@ -83,6 +83,7 @@ export function Productivity() {
           onChange={setTab}
           options={[
             { value: 'day', label: 'Day' },
+            { value: 'todo', label: 'To-do' },
             { value: 'week', label: 'Week' },
             { value: 'month', label: 'Month' },
             { value: 'status', label: 'Status' },
@@ -91,6 +92,7 @@ export function Productivity() {
         <p className="text-xs text-ink-muted">Decide what matters, estimate it, put it on the clock, then check the day has room for it.</p>
       </div>
       {tab === 'day' && <DayView day={day} setDay={setDay} />}
+      {tab === 'todo' && <TodoView openDay={openDay} />}
       {tab === 'week' && <WeekView day={day} setDay={setDay} openDay={openDay} />}
       {tab === 'month' && <MonthView day={day} setDay={setDay} openDay={openDay} openWeek={(d) => (setDay(d), setTab('week'))} />}
       {tab === 'status' && <StatusView />}
@@ -126,27 +128,6 @@ function Header({ tag, title, sub, nav }: { tag: string; title: string; sub?: st
       </div>
       {nav}
     </div>
-  );
-}
-
-function Tick({ done, onClick, label, disabled, size = 'md' }: { done: boolean; onClick: () => void; label: string; disabled?: boolean; size?: 'sm' | 'md' }) {
-  return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={done}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        'grid shrink-0 place-items-center rounded-md border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        size === 'sm' ? 'h-6 w-6' : 'h-8 w-8',
-        done ? 'border-jade/60 bg-jade/15 text-jade' : 'border-line-strong text-transparent hover:border-violet/60 hover:text-ink-faint',
-      )}
-    >
-      <Check size={size === 'sm' ? 12 : 14} />
-    </button>
   );
 }
 
@@ -219,6 +200,51 @@ function ReviewFields({ fields, values, onCommit }: { fields: { key: string; lab
   );
 }
 
+function HourRow({ day, h }: { day: DayKey; h: number }) {
+  const { state, act, today } = useStore();
+  const plan = dayPlan(state, day);
+  const silent = { silent: true } as const;
+  const drop = useHourDrop(day, h);
+  const b = blockAt(plan, h);
+  const cat = categoryOf(b.cat);
+  const has = !!b.text.trim();
+  return (
+    <li {...drop.props} className={cn('rounded-lg', drop.over && 'bg-arc-soft/[0.08] ring-1 ring-arc-soft/50')}>
+      <div className="flex items-center gap-2">
+        <span className="num w-10 shrink-0 text-xs text-ink-soft sm:w-11">{hourKey(h)}:00</span>
+        <span className={cn('hidden h-2.5 w-2.5 shrink-0 rounded-sm sm:block', has ? cat.dot : 'bg-surface-3')} aria-hidden="true" />
+        <CommitInput
+          value={b.text}
+          aria-label={`${hourKey(h)}:00 block`}
+          placeholder={h === 9 && !Object.keys(plan.blocks).length ? 'Deep work: the hardest task of the day' : ''}
+          className={cn('h-9 min-w-0 flex-1', b.done && 'text-ink-muted line-through decoration-ink-faint')}
+          onCommit={(text) => act((s, c) => setBlock(s, day, h, { text }, c), silent)}
+        />
+        <select
+          aria-label={`${hourKey(h)}:00 category`}
+          className="st-input h-9 w-[96px] shrink-0 px-1.5 text-xs sm:w-[148px] sm:px-2 sm:text-sm"
+          value={b.cat}
+          onChange={(e) => act((s, c) => setBlock(s, day, h, { cat: e.target.value as BlockCategory }, c), silent)}
+        >
+          {BLOCK_CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <Tick
+          size="sm"
+          done={!!b.done}
+          disabled={!has || day > today}
+          label={b.done ? `${hourKey(h)}:00 not kept` : `${hourKey(h)}:00 kept as planned`}
+          onClick={() => act((s, c) => setBlock(s, day, h, { done: !b.done }, c), silent)}
+        />
+      </div>
+      <HourTasks day={day} hour={h} />
+    </li>
+  );
+}
+
 // ── Day ──────────────────────────────────────────────────────────────────
 
 function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) {
@@ -286,7 +312,7 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
               <span className="min-w-0 flex-1 text-ink-soft">
                 {carry.length} unfinished task{carry.length === 1 ? '' : 's'} from {formatDay(yesterday, today).toLowerCase()} ({hoursText(carry.reduce((n, t) => n + t.min, 0))})
               </span>
-              <Button size="sm" variant="secondary" onClick={() => act((s, c) => carryOver(s, yesterday, day, c), { success: `Carried over ${carry.length} task${carry.length === 1 ? '' : 's'}` })}>
+              <Button size="sm" variant="secondary" onClick={() => act((s, c) => carryOverTasks(s, yesterday, day, c), { success: `Carried over ${carry.length} task${carry.length === 1 ? '' : 's'}` })}>
                 Carry over
               </Button>
             </div>
@@ -305,45 +331,11 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
             />
           </Panel>
 
-          <Panel title="Time blocks" action={<span className="text-[11px] text-ink-muted">One row per hour. Leave it empty if it’s free.</span>}>
+          <Panel title="Time blocks" action={<span className="text-[11px] text-ink-muted">One row per hour. Drag a task here to put it on the clock.</span>}>
             <ul className="flex flex-col gap-1.5">
-              {clockHours(state).map((h) => {
-                const b = blockAt(plan, h);
-                const cat = categoryOf(b.cat);
-                const has = !!b.text.trim();
-                return (
-                  <li key={h} className="flex items-center gap-2">
-                    <span className="num w-10 shrink-0 text-xs text-ink-soft sm:w-11">{hourKey(h)}:00</span>
-                    <span className={cn('hidden h-2.5 w-2.5 shrink-0 rounded-sm sm:block', has ? cat.dot : 'bg-surface-3')} aria-hidden="true" />
-                    <CommitInput
-                      value={b.text}
-                      aria-label={`${hourKey(h)}:00 block`}
-                      placeholder={h === 9 && !Object.keys(plan.blocks).length ? 'Deep work: the hardest task of the day' : ''}
-                      className={cn('h-9 min-w-0 flex-1', b.done && 'text-ink-muted line-through decoration-ink-faint')}
-                      onCommit={(text) => act((s, c) => setBlock(s, day, h, { text }, c), silent)}
-                    />
-                    <select
-                      aria-label={`${hourKey(h)}:00 category`}
-                      className="st-input h-9 w-[96px] shrink-0 px-1.5 text-xs sm:w-[148px] sm:px-2 sm:text-sm"
-                      value={b.cat}
-                      onChange={(e) => act((s, c) => setBlock(s, day, h, { cat: e.target.value as BlockCategory }, c), silent)}
-                    >
-                      {BLOCK_CATEGORIES.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                    <Tick
-                      size="sm"
-                      done={!!b.done}
-                      disabled={!has || day > today}
-                      label={b.done ? `${hourKey(h)}:00 not kept` : `${hourKey(h)}:00 kept as planned`}
-                      onClick={() => act((s, c) => setBlock(s, day, h, { done: !b.done }, c), silent)}
-                    />
-                  </li>
-                );
-              })}
+              {clockHours(state).map((h) => (
+                <HourRow key={h} day={day} h={h} />
+              ))}
             </ul>
             <p className="mt-3 text-[11px] text-ink-muted">Tick an hour once it went as planned{game ? ` (+${PROD_XP.blockKept} XP each)` : ''}. Hard thinking goes in your best energy window.</p>
           </Panel>
@@ -444,38 +436,19 @@ function TaskPanel({ day }: { day: DayKey }) {
   })();
   return (
     <Panel title="Task list" action={<span className="num text-xs text-ink-muted">{done} of {plan.tasks.length} done</span>}>
-      <ul className="flex flex-col gap-2">
-        {plan.tasks.map((t) => (
-          <li key={t.id} className="flex items-center gap-2">
-            <Tick size="sm" done={t.done} label={t.done ? `${t.title}: not done` : `${t.title}: done`} onClick={() => act((s, c) => updateTask(s, day, t.id, { done: !t.done }, c), { silent: true })} />
-            <CommitInput
-              value={t.title}
-              aria-label="Task"
-              className={cn('h-9 min-w-0 flex-1', t.done && 'text-ink-muted line-through decoration-ink-faint')}
-              onCommit={(v) => act((s, c) => updateTask(s, day, t.id, { title: v }, c), { silent: true })}
-            />
-            <CommitInput
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={960}
-              step={5}
-              value={String(t.min)}
-              aria-label={`${t.title}: minutes`}
-              className="num h-9 w-[68px] shrink-0 px-2 text-right"
-              onCommit={(v) => act((s, c) => updateTask(s, day, t.id, { min: Number(v) || 0 }, c), { silent: true })}
-            />
-            <span className="text-[11px] text-ink-muted">min</span>
-            <button
-              type="button"
-              className="rounded-md p-1 text-ink-faint hover:bg-surface-3 hover:text-rose"
-              aria-label={`Remove ${t.title}`}
-              onClick={() => act((s, c) => removeTask(s, day, t.id, c), { silent: true })}
-            >
-              <Trash2 size={13} />
-            </button>
-          </li>
+      {plan.tasks.length > 0 && (
+        <p className="mb-2 text-[11px] text-ink-muted">
+          Drag <span className="text-ink-soft">⋮⋮</span> to rank: the top {MAIN_TASKS} are the day’s main tasks. Drag a task onto an hour in Time blocks to put it on the clock.
+        </p>
+      )}
+      <ul className="flex flex-col gap-1.5">
+        {plan.tasks.map((t, i) => (
+          <Fragment key={t.id}>
+            {i === MAIN_TASKS && <li aria-hidden="true" className="mt-1 text-[10px] uppercase tracking-wider text-ink-faint">Then, if there’s time</li>}
+            <DayTaskRow day={day} task={t} index={i} count={plan.tasks.length} />
+          </Fragment>
         ))}
+        {plan.tasks.length > 1 && <TaskListEnd day={day} />}
       </ul>
       <form
         className={cn('flex items-center gap-2', plan.tasks.length > 0 && 'mt-3')}
@@ -490,6 +463,7 @@ function TaskPanel({ day }: { day: DayKey }) {
           <Plus size={15} />
         </Button>
       </form>
+      <AddFromTodos day={day} />
       <div className="mt-4 border-t border-line pt-3">
         <div className="flex items-baseline justify-between text-sm">
           <span className="text-ink-soft">Work still to do</span>

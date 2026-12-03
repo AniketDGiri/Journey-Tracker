@@ -7,6 +7,7 @@ import { applyRisingBrain } from '../domain/risingBrain';
 import { emptyNutrition } from '../domain/nutrition';
 import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
 import type { Question, QuestionConcept } from '../domain/questions';
+import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -145,6 +146,7 @@ export function migrate(raw: unknown): AppState {
     productivity: cleanProductivity(payload.productivity),
     questions: cleanQuestions(payload.questions),
     questionReviews: cleanQuestionReviews(payload.questionReviews),
+    todos: cleanTodos(payload.todos),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -295,6 +297,31 @@ const DOMS = ['dsa', 'hld', 'lld'];
 
 const QUALITIES = ['success', 'partial', 'fail'];
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+/** The to-do inbox and planned tasks' area and hour, or nothing if never used (see store/sync `keepAdded`). */
+export function cleanTodos(v: unknown): TodoState | undefined {
+  if (!isObj(v)) return undefined;
+  const areaOf = (a: unknown) => (a === 'personal' || a === 'work' ? a : undefined);
+  const inbox: Todo[] = (Array.isArray(v.inbox) ? v.inbox : [])
+    .filter((t): t is Record<string, unknown> => isObj(t) && typeof t.id === 'string' && typeof t.title === 'string' && !!t.title.trim())
+    .map((t) => ({
+      id: t.id as string,
+      title: t.title as string,
+      area: areaOf(t.area) ?? 'work',
+      createdAt: str(t.createdAt),
+      ...(t.done === true ? { done: true, ...(isDayKey(t.doneAt) ? { doneAt: t.doneAt as string } : {}) } : {}),
+    }));
+  const meta: Record<string, TaskMeta> = {};
+  if (isObj(v.meta)) {
+    for (const [id, m] of Object.entries(v.meta)) {
+      if (!isObj(m)) continue;
+      const area = areaOf(m.area);
+      const hour = typeof m.hour === 'number' && Number.isInteger(m.hour) && m.hour >= 0 && m.hour <= 23 ? m.hour : undefined;
+      if (area || hour !== undefined) meta[id] = { ...(area ? { area } : {}), ...(hour !== undefined ? { hour } : {}) };
+    }
+  }
+  return { inbox, meta };
+}
 
 /** Revision schedules of answered questions, or nothing if never used (see store/sync `keepAdded`). */
 export function cleanQuestionReviews(v: unknown): AppState['questionReviews'] {
