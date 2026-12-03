@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanProductivity, cleanQuestions, migrate } from './schema';
+import { cleanProductivity, cleanQuestionReviews, cleanQuestions, migrate } from './schema';
 import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
 
 /**
@@ -123,6 +123,7 @@ export class FirestoreAdapter implements StorageAdapter {
     try {
       if (state.productivity) window.localStorage.setItem(this.plansKey, JSON.stringify(state.productivity));
       if (state.questions) window.localStorage.setItem(this.questionsKey, JSON.stringify(state.questions));
+      if (state.questionReviews) window.localStorage.setItem(this.questionsKey + '.reviews', JSON.stringify(state.questionReviews));
     } catch {
       /* storage full or blocked: the server copy is still there */
     }
@@ -141,6 +142,15 @@ export class FirestoreAdapter implements StorageAdapter {
     try {
       const raw = window.localStorage.getItem(this.questionsKey);
       return raw ? cleanQuestions(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private savedQuestionReviews(): AppState['questionReviews'] {
+    try {
+      const raw = window.localStorage.getItem(this.questionsKey + '.reviews');
+      return raw ? cleanQuestionReviews(JSON.parse(raw)) : undefined;
     } catch {
       return undefined;
     }
@@ -260,6 +270,15 @@ export class FirestoreAdapter implements StorageAdapter {
         state = { ...state, questions };
         changed = true;
         this.notice = 'Restored your questions, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
+    if (state && !state.questionReviews) {
+      const questionReviews = this.savedQuestionReviews();
+      if (questionReviews) {
+        state = { ...state, questionReviews };
+        changed = true;
+        this.notice = 'Restored your question revisions, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 

@@ -6,6 +6,7 @@ import { useUI } from '../store/ui';
 import { BACKLOG_CATEGORIES, cleanRuns, computeBacklog, remaining, waiveBacklog, type BacklogCategory, type BacklogEntry } from '../engine/backlog';
 import { ACHIEVEMENTS, evaluateAchievements } from '../engine/achievements';
 import { planRevisions } from '../engine/actions';
+import { planQuestionRevisions } from '../engine/questions';
 import { formatDay, formatDayInline, shortWeekday } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Empty, Panel, Segmented } from '../components/ui';
@@ -218,7 +219,7 @@ function OpenRow({ entry: e }: { entry: BacklogEntry }) {
           {e.category === 'revision' ? 'Revise' : e.category === 'plan' ? 'Work on it' : 'Log'}
         </Button>
         {moveTo && (
-          <Button size="sm" variant="secondary" onClick={() => act((s, ctx) => planRevisions(s, [e.itemId!], moveTo, ctx), { success: `Moved to ${shortWeekday(moveTo)} ${formatDay(moveTo)}` })}>
+          <Button size="sm" variant="secondary" onClick={() => act((s, ctx) => (e.questionId ? planQuestionRevisions(s, [e.questionId], moveTo, ctx) : planRevisions(s, [e.itemId!], moveTo, ctx)), { success: `Moved to ${shortWeekday(moveTo)} ${formatDay(moveTo)}` })}>
             Move to {shortWeekday(moveTo)}
           </Button>
         )}

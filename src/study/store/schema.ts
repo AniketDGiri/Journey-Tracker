@@ -1,4 +1,4 @@
-import type { AppState, Goal, MissReasonKind, QuestDays, SubItem } from '../domain/types';
+import type { AppState, Goal, MissReasonKind, QuestDays, RecallQuality, SubItem } from '../domain/types';
 import { DEFAULT_QUEST_DAYS, DEFAULT_SETTINGS, SCHEMA_VERSION, emptyFitness } from '../domain/defaults';
 import { javaTrack } from '../domain/catalog';
 import { mergeAlgoCamp } from '../domain/algocamp';
@@ -144,6 +144,7 @@ export function migrate(raw: unknown): AppState {
       : emptyNutrition(),
     productivity: cleanProductivity(payload.productivity),
     questions: cleanQuestions(payload.questions),
+    questionReviews: cleanQuestionReviews(payload.questionReviews),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -291,6 +292,33 @@ export function toExport(state: AppState) {
 
 const DIFFS = ['easy', 'medium', 'hard'];
 const DOMS = ['dsa', 'hld', 'lld'];
+
+const QUALITIES = ['success', 'partial', 'fail'];
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+/** Revision schedules of answered questions, or nothing if never used (see store/sync `keepAdded`). */
+export function cleanQuestionReviews(v: unknown): AppState['questionReviews'] {
+  if (!isObj(v)) return undefined;
+  const out: NonNullable<AppState['questionReviews']> = {};
+  for (const [id, r] of Object.entries(v)) {
+    if (!isObj(r)) continue;
+    const day = (k: string) => (isDayKey(r[k]) ? { [k]: r[k] as string } : {});
+    out[id] = {
+      stage: Math.max(-1, Math.floor(num(r.stage, -1))),
+      ...day('firstStudiedAt'),
+      ...day('lastStudiedAt'),
+      ...day('lastReviewedAt'),
+      ...day('nextReviewAt'),
+      ...(r.planned === true ? { planned: true } : {}),
+      successCount: num(r.successCount),
+      lapseCount: num(r.lapseCount),
+      history: (Array.isArray(r.history) ? r.history : [])
+        .filter((h): h is Record<string, unknown> => isObj(h) && isDayKey(h.date) && QUALITIES.includes(h.quality as string))
+        .map((h) => ({ date: h.date as string, quality: h.quality as RecallQuality, interval: num(h.interval, 1), ...(isDayKey(h.dueAt) ? { dueAt: h.dueAt as string } : {}) })),
+    };
+  }
+  return out;
+}
 
 /** Questions and their concepts, or nothing if the list was never used (see store/sync `keepAdded`). */
 export function cleanQuestions(v: unknown): Question[] | undefined {

@@ -3,6 +3,7 @@ import { RotateCcw } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { isLearned } from '../engine/revision';
+import { answeredQuestions } from '../engine/questions';
 import { addDays, diffDays, formatDay, shortWeekday } from '../lib/date';
 import { Button, Panel } from '../components/ui';
 import { RevisionList } from './Workspace';
@@ -11,21 +12,27 @@ export function Revision() {
   const { state, derived, today } = useStore();
   const { open, navigate } = useUI();
   const q = derived.queues;
-  const dueNow = q.overdue.length + q.today.length;
+  const qq = derived.questionQueues;
+  // Answered questions (DSA and System Design) are revised alongside items.
+  const answered = useMemo(() => answeredQuestions(state), [state]);
+  const overdue = q.overdue.length + qq.overdue.length;
+  const dueNow = overdue + q.today.length + qq.today.length;
 
   const forecast = useMemo(() => {
     const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
-    const counts = days.map((d, i) =>
-      state.items.filter((it) => {
-        if (!isLearned(it) || !it.review.nextReviewAt) return false;
-        const diff = diffDays(d, it.review.nextReviewAt);
-        return i === 0 ? diff <= 0 : diff === 0;
-      }).length,
+    const dates = [...state.items.filter(isLearned).map((it) => it.review.nextReviewAt), ...answered.map((e) => e.review.nextReviewAt)];
+    const counts = days.map(
+      (d, i) =>
+        dates.filter((next) => {
+          if (!next) return false;
+          const diff = diffDays(d, next);
+          return i === 0 ? diff <= 0 : diff === 0;
+        }).length,
     );
     return { days, counts, max: Math.max(1, ...counts) };
-  }, [state.items, today]);
+  }, [state.items, answered, today]);
 
-  const learnedCount = state.items.filter(isLearned).length;
+  const learnedCount = state.items.filter(isLearned).length + answered.length;
   const recent = state.activity.filter((a) => a.type === 'review' && diffDays(a.date, today) < 30);
   const success = recent.filter((a) => a.quality === 'success').length;
 
@@ -35,7 +42,7 @@ export function Revision() {
         <div className="flex-1">
           <h2 className="text-xl font-semibold">{dueNow ? `${dueNow} item${dueNow > 1 ? 's' : ''} ready for recall` : 'You’re caught up'}</h2>
           <p className="mt-1 text-sm text-ink-muted">
-            {q.overdue.length ? `${q.overdue.length} overdue — start there. ` : ''}
+            {overdue ? `${overdue} overdue — start there. ` : ''}
             Recall first, reveal second, grade honestly. Forgetting just brings an item back sooner.
           </p>
         </div>
@@ -49,7 +56,7 @@ export function Revision() {
             <dt className="st-label mt-1">Recall rate 30d</dt>
           </div>
           <div>
-            <dd className="num text-2xl font-semibold">{q.upcoming.length}</dd>
+            <dd className="num text-2xl font-semibold">{q.upcoming.length + qq.upcoming.length}</dd>
             <dt className="st-label mt-1">This week</dt>
           </div>
         </dl>

@@ -17,6 +17,7 @@ import type {
   SubItem,
   Topic,
   XpRules,
+  ReviewState,
 } from '../domain/types';
 import { RUBRICS, makeItem } from '../domain/catalog';
 import { uid } from '../lib/id';
@@ -72,7 +73,7 @@ export function outcomeTarget(item: PracticeItem, xp: XpRules): number {
   }
 }
 
-function activity(
+export function activity(
   state: AppState,
   ctx: Ctx,
   ev: Omit<ActivityEvent, 'id' | 'date' | 'at'>,
@@ -509,7 +510,17 @@ export function setRevisionMode(state: AppState, mode: AppState['settings']['rev
     if (mode === 'auto' && !it.review.nextReviewAt) return { ...it, review: { ...it.review, nextReviewAt: ladderDate(it.review, ctx.today, state.settings.intervals) } };
     return it;
   });
-  return { ...state, items, settings: { ...state.settings, revisionMode: mode } };
+  // Answered questions follow the same rule.
+  const empty: ReviewState = { stage: -1, successCount: 0, lapseCount: 0, history: [] };
+  const questionReviews = { ...(state.questionReviews ?? {}) };
+  for (const q of state.questions ?? []) {
+    if (!q.answeredAt) continue;
+    const r = questionReviews[q.id] ?? empty;
+    if (mode === 'planned' && r.nextReviewAt && !r.planned) questionReviews[q.id] = { ...r, nextReviewAt: undefined };
+    if (mode === 'auto' && !r.nextReviewAt) questionReviews[q.id] = { ...r, nextReviewAt: ladderDate({ ...r, lastStudiedAt: r.lastStudiedAt ?? q.answeredAt }, ctx.today, state.settings.intervals) };
+  }
+  const touched = Object.keys(questionReviews).length > 0 || state.questionReviews;
+  return { ...state, items, ...(touched ? { questionReviews } : {}), settings: { ...state.settings, revisionMode: mode } };
 }
 
 // ── Topics ───────────────────────────────────────────────────────────────

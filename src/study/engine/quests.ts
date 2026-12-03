@@ -6,6 +6,7 @@ import { evaluateGoals } from './plan';
 import { JAVA_TRACK } from '../domain/catalog';
 import { javaShown } from '../domain/tracks';
 import { isLearned } from './revision';
+import { answeredQuestions, questionsRevisedOn } from './questions';
 import type { TopicStats } from './mastery';
 import { MASTERED_TOPIC, UNLOCK_THRESHOLD } from './mastery';
 
@@ -192,22 +193,25 @@ export function availableDailyQuests(state: AppState, today: DayKey): Quest[] {
     );
   }
   const reviewedToday = distinct(
-    todays.filter((a) => a.type === 'review'),
+    todays.filter((a) => a.type === 'review' && a.itemId), // question revisions are counted below
     (e) => e.itemId,
   );
   const planned = state.settings.revisionMode !== 'auto';
   // Planned mode: only what you planned for this very day; nothing is asked of other days.
-  const stillDue = state.items.filter(
-    (it) => isLearned(it) && it.review.nextReviewAt && (planned ? it.review.nextReviewAt === today : diffDays(it.review.nextReviewAt, today) >= 0),
-  ).length;
-  const revTarget = planned ? stillDue + reviewedToday : Math.min(t.reviewsPerDay, stillDue + reviewedToday);
+  const dueOn = (next?: DayKey) => !!next && (planned ? next === today : diffDays(next, today) >= 0);
+  // Answered questions are revised alongside items.
+  const questionsDue = answeredQuestions(state).filter((e) => e.review.lastReviewedAt !== today && dueOn(e.review.nextReviewAt)).length;
+  const questionsRevised = questionsRevisedOn(state, today);
+  const stillDue = state.items.filter((it) => isLearned(it) && dueOn(it.review.nextReviewAt)).length + questionsDue;
+  const revDone = reviewedToday + questionsRevised;
+  const revTarget = planned ? stillDue + revDone : Math.min(t.reviewsPerDay, stillDue + revDone);
   if (revTarget > 0) {
     quests.push(
       mk({
         id: 'daily-revise',
         title: planned ? `Revise ${revTarget} planned item${revTarget > 1 ? 's' : ''}` : `Clear ${revTarget} revision${revTarget > 1 ? 's' : ''}`,
         detail: planned ? 'From your revision plan. Recall first, then check your notes.' : 'Recall first, then check your notes.',
-        progress: reviewedToday,
+        progress: revDone,
         target: revTarget,
         action: { type: 'revise' },
       }),

@@ -3,6 +3,7 @@ import { addDays, weekday } from '../lib/date';
 import { STUDY_TRACKS, availableDailyQuests, dailyQuests, questWork } from './quests';
 import { evaluateGoals } from './plan';
 import { isLearned } from './revision';
+import { answeredQuestions } from './questions';
 import { computeStreak } from './streak';
 import type { Ctx } from './actions';
 
@@ -44,6 +45,8 @@ export interface BacklogEntry {
   clearedOn?: DayKey;
   waived?: DayKey;
   itemId?: string;
+  /** A revision of an answered question. */
+  questionId?: string;
   questId?: string;
 }
 
@@ -147,6 +150,24 @@ function build(state: AppState, today: DayKey): Backlog {
     if (isLearned(it) && due && due < today && due >= since) {
       behindDays.add(due);
       all.push(revision(it, due));
+    }
+  }
+  // Answered questions on the revision plan, the same way.
+  for (const { q, review } of answeredQuestions(state)) {
+    const entry = (due: DayKey, clearedOn?: DayKey): BacklogEntry => {
+      const key = `rev:${q.id}:${due}`;
+      return { key, category: 'revision', domain: q.domain, title: q.text, day: due, owed: 1, paid: clearedOn ? 1 : 0, clearedOn, waived: clearedOn ? undefined : waivedOn[key], questionId: q.id };
+    };
+    for (const h of review.history) {
+      if (h.dueAt && h.dueAt >= since && h.date > h.dueAt) {
+        behindDays.add(h.dueAt);
+        all.push(entry(h.dueAt, h.date));
+      }
+    }
+    const due = review.nextReviewAt;
+    if (due && due < today && due >= since) {
+      behindDays.add(due);
+      all.push(entry(due));
     }
   }
 

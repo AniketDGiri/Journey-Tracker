@@ -1,8 +1,9 @@
-import type { AppState, Difficulty, Domain, PracticeItem } from '../domain/types';
+import type { AppState, DayKey, Difficulty, Domain, PracticeItem, RecallQuality, ReviewState } from '../domain/types';
 import { questionXp, type ConceptLevel, type Question, type QuestionConcept, type QuestionPriority } from '../domain/questions';
-import { ActionError, type Ctx } from './actions';
+import { ActionError, activity, type Ctx } from './actions';
 import { grant } from './progression';
-import { isLearned } from './revision';
+import { addDays, diffDays } from '../lib/date';
+import { applyRecall, isLearned, reschedule } from './revision';
 import { reverseXp } from './undo';
 import { uid } from '../lib/id';
 
@@ -89,7 +90,13 @@ export function setAnswered(state: AppState, id: string, answered: boolean, ctx:
   const q = find(state, id);
   if (!!q.answeredAt === answered) return state;
   const next: Question = { ...q, answeredAt: answered ? ctx.today : undefined, updatedAt: ctx.now };
-  return settleXp(put(state, next), next, ctx);
+  let out = settleXp(put(state, next), next, ctx);
+  // Automatic revision mode: the first revision follows the ladder. Planned mode: you pick the day.
+  const r = questionReview(out, id);
+  if (answered && state.settings.revisionMode === 'auto' && !r.nextReviewAt) {
+    out = putReview(out, id, { ...r, nextReviewAt: addDays(ctx.today, state.settings.intervals[0] ?? 1) });
+  }
+  return out;
 }
 
 /** A free-text concept is ticked off by hand; a linked one follows its item. */
@@ -105,5 +112,80 @@ export function deleteQuestion(state: AppState, id: string, ctx: Ctx): AppState 
   const q = find(state, id);
   const gone = reverseXp(state, 'question', q.id, `Question deleted · ${q.text}`, ctx);
   // Its plan entries go with it.
-  return { ...gone, questions: (gone.questions ?? []).filter((x) => x.id !== id), goals: gone.goals.filter((g) => g.questionId !== id) };
+  const { [id]: _drop, ...reviews } = gone.questionReviews ?? {};
+  return {
+    ...gone,
+    questions: (gone.questions ?? []).filter((x) => x.id !== id),
+    goals: gone.goals.filter((g) => g.questionId !== id),
+    ...(gone.questionReviews ? { questionReviews: reviews } : {}),
+  };
+}
+
+// ── Revision ─────────────────────────────────────────────────────────────
+// An answered question goes into revision like a learned item: its schedule lives in
+// `state.questionReviews` (keyed by question id), planned by hand in Quests → Revision plan.
+
+const NO_REVIEW: ReviewState = { stage: -1, successCount: 0, lapseCount: 0, history: [] };
+
+export const questionReview = (state: AppState, id: string): ReviewState => state.questionReviews?.[id] ?? NO_REVIEW;
+
+const putReview = (state: AppState, id: string, review: ReviewState): AppState => ({ ...state, questionReviews: { ...(state.questionReviews ?? {}), [id]: review } });
+
+/** Answered questions, each with its revision schedule. */
+export function answeredQuestions(state: AppState, domain?: Domain): { q: Question; review: ReviewState }[] {
+  return questionsOf(state, domain)
+    .filter((q) => q.answeredAt)
+    .map((q) => ({ q, review: questionReview(state, q.id) }));
+}
+
+export interface QuestionQueues {
+  overdue: { q: Question; review: ReviewState }[];
+  today: { q: Question; review: ReviewState }[];
+  upcoming: { q: Question; review: ReviewState }[];
+}
+
+/** Answered questions with a revision date: before today, today, or within `horizon` days. */
+export function questionQueues(state: AppState, today: DayKey, domain?: Domain, horizon = 7): QuestionQueues {
+  const out: QuestionQueues = { overdue: [], today: [], upcoming: [] };
+  for (const e of answeredQuestions(state, domain)) {
+    const next = e.review.nextReviewAt;
+    if (!next) continue;
+    const d = diffDays(today, next);
+    if (d < 0) out.overdue.push(e);
+    else if (d === 0) out.today.push(e);
+    else if (d <= horizon) out.upcoming.push(e);
+  }
+  const byDate = (a: { review: ReviewState }, b: { review: ReviewState }) => (a.review.nextReviewAt! < b.review.nextReviewAt! ? -1 : 1);
+  out.overdue.sort(byDate);
+  out.upcoming.sort(byDate);
+  return out;
+}
+
+/** Questions revised on `day`. */
+export const questionsRevisedOn = (state: AppState, day: DayKey): number =>
+  Object.entries(state.questionReviews ?? {}).filter(([id, r]) => r.lastReviewedAt === day && (state.questions ?? []).some((q) => q.id === id)).length;
+
+/** Grade a recall of an answered question. Same XP as revising an item, once per question per day. */
+export function reviseQuestion(state: AppState, id: string, quality: RecallQuality, ctx: Ctx): AppState {
+  const q = find(state, id);
+  if (!q.answeredAt) throw new ActionError('Answer the question first, then it can be revised.');
+  const auto = state.settings.revisionMode === 'auto';
+  let next = putReview(state, id, applyRecall(questionReview(state, id), quality, ctx.today, state.settings.intervals, auto));
+  next = activity(next, ctx, { type: 'review', domain: q.domain, ...(q.topicId ? { topicId: q.topicId } : {}), quality, label: `Question · ${q.text}` });
+  const xp = state.settings.xp;
+  const amount = quality === 'success' ? xp.reviewSuccess : quality === 'partial' ? xp.reviewPartial : xp.reviewFail;
+  next = grant(next, { type: 'review', ref: `${id}:${ctx.today}`, target: amount, reason: `Revision · ${q.text} (${quality})`, domain: q.domain }, ctx.today, ctx.now).state;
+  return next;
+}
+
+/** Put answered questions on the revision plan for `date`, or take them off it with `null`. */
+export function planQuestionRevisions(state: AppState, ids: string[], date: DayKey | null, ctx: Ctx): AppState {
+  if (date && date < ctx.today) throw new ActionError('Pick today or a later day.');
+  let next = state;
+  for (const id of ids) {
+    const q = (state.questions ?? []).find((x) => x.id === id);
+    if (!q?.answeredAt) continue;
+    next = putReview(next, id, reschedule(questionReview(next, id), date ?? undefined));
+  }
+  return next;
 }

@@ -308,6 +308,8 @@ export interface AppState {
   productivity?: ProductivityState;
   /** Questions the player is stuck on, with the concepts to learn first (System Design → Questions). Absent until first used. */
   questions?: Question[];
+  /** Revision schedule of answered questions, by question id. Absent until first used. */
+  questionReviews?: Record<string, ReviewState>;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

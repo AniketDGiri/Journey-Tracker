@@ -16,8 +16,8 @@ import { Legend, SkillTree } from '../components/progress';
 import { PlanButton } from '../components/planner';
 import { DoneDate, DoneOnButton } from '../components/DoneOn';
 import { QuestionsTab } from '../components/questions';
-import { questionsOf } from '../engine/questions';
-import { useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
+import { answeredQuestions, questionQueues, questionsOf } from '../engine/questions';
+import { useOpenQuestions, useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
 import { hiddenTopicIds } from '../domain/tracks';
 
 type Tab = WorkspaceTab;
@@ -94,6 +94,8 @@ export function Workspace({ domain }: { domain: Domain }) {
 
   const hasDifficulty = domain === 'dsa' || items.some((i) => i.difficulty);
   const openQuestions = questionsOf(state, domain).filter((x) => !x.answeredAt).length;
+  const qq = questionQueues(state, today, domain);
+  const dueQuestions = qq.overdue.length + qq.today.length;
   const view: Tab = tab;
 
   return (
@@ -243,7 +245,7 @@ export function Workspace({ domain }: { domain: Domain }) {
             { value: 'questions', label: `Questions · ${openQuestions}` },
             { value: 'tree', label: 'Skill tree' },
             { value: 'items', label: `Items · ${items.length}` },
-            { value: 'revision', label: `Revision queue · ${dueItems.length}` },
+            { value: 'revision', label: `Revision queue · ${dueItems.length + dueQuestions}` },
           ]}
         />
         {topic && (
@@ -488,6 +490,7 @@ export function RevisionList({ domain }: { domain?: Domain }) {
   const topicName = new Map(state.topics.map((t) => [t.id, t.name]));
   return (
     <div className="grid gap-4 md:grid-cols-2">
+      <QuestionRevisions domain={domain} />
       {groups.map(([label, list, tone]) => (
         <Panel key={label} title={`${label} · ${list.length}`}>
           {list.length === 0 ? (
@@ -519,3 +522,70 @@ export function RevisionList({ domain }: { domain?: Domain }) {
   );
 }
 
+/** Answered questions on the revision plan (DSA and System Design), next to the items. */
+function QuestionRevisions({ domain }: { domain?: Domain }) {
+  const { state, today } = useStore();
+  const { open, navigate } = useUI();
+  const openQuestions = useOpenQuestions();
+  const q = questionQueues(state, today, domain);
+  const list = [...q.overdue, ...q.today, ...q.upcoming];
+  const answered = answeredQuestions(state, domain);
+  if (!answered.length) return null;
+  const unplanned = answered.filter((e) => !e.review.nextReviewAt).length;
+  const due = q.overdue.length + q.today.length;
+  return (
+    <Panel
+      title={`Questions to revise · ${list.length}`}
+      className="md:col-span-2"
+      action={
+        due > 0 ? (
+          <Button size="xs" variant="primary" onClick={() => open({ type: 'focus', domain })}>
+            <RotateCcw size={12} aria-hidden="true" /> Revise {due} now
+          </Button>
+        ) : undefined
+      }
+    >
+      {list.length === 0 ? (
+        <p className="text-xs text-ink-muted">No question revisions in the next 7 days.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line/60">
+          {list.slice(0, 12).map(({ q: x, review }) => {
+            const next = review.nextReviewAt!;
+            return (
+              <li key={x.id}>
+                <button className="flex w-full items-center gap-3 py-2 text-left hover:text-violet-soft" onClick={() => openQuestions(x.domain)}>
+                  <DiffDot difficulty={x.difficulty} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{x.text}</span>
+                    <span className="block text-[11px] text-ink-muted">
+                      {DOMAIN_META[x.domain].short} · Question{x.topicId && topicNameOf(state, x.topicId) ? ` · ${topicNameOf(state, x.topicId)}` : ''}
+                    </span>
+                  </span>
+                  <span className={cn('num shrink-0 text-xs', next < today ? 'text-ember-soft' : next === today ? 'text-violet-soft' : 'text-ink-soft')}>{formatDay(next, today)}</span>
+                </button>
+              </li>
+            );
+          })}
+          {list.length > 12 && <li className="pt-2 text-[11px] text-ink-muted">+{list.length - 12} more</li>}
+        </ul>
+      )}
+      {unplanned > 0 && (
+        <p className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3 text-xs text-ink-muted">
+          {unplanned} answered question{unplanned > 1 ? 's' : ''} not on the revision plan yet.
+          <Button size="xs" variant="link" onClick={() => {
+              try {
+                window.localStorage.setItem('ascend.quests.tab', 'revise');
+              } catch {
+                /* the Quests page just opens on its last tab */
+              }
+              navigate('quests');
+            }}>
+            Plan in Quests → Revision plan
+          </Button>
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+const topicNameOf = (state: { topics: { id: string; name: string }[] }, id: string) => state.topics.find((t) => t.id === id)?.name;

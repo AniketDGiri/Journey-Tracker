@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { CalendarDays, Check, RotateCcw, Search, X } from 'lucide-react';
-import type { DayKey, Domain, PracticeItem } from '../domain/types';
+import type { DayKey, Domain, ReviewState } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { planRevisions } from '../engine/actions';
 import { isLearned } from '../engine/revision';
+import { answeredQuestions, planQuestionRevisions } from '../engine/questions';
+import { useOpenQuestions } from '../lib/workspaceTab';
 import { addDays, formatDay, formatDayInline, shortWeekday, weekday } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Button, Panel, Segmented } from '../components/ui';
@@ -30,6 +32,23 @@ const fullDay = (d: DayKey, today: DayKey) => `${shortWeekday(d)} ${formatDay(d)
 
 type Show = 'unplanned' | 'planned' | 'all';
 
+/** A completed item or an answered question: both go on the same revision plan. */
+interface Entry {
+  id: string;
+  question: boolean;
+  domain: Domain;
+  title: string;
+  topicId?: string;
+  review: ReviewState;
+}
+
+/** Opens an entry: the item's sheet, or the Questions tab it lives in. */
+function useOpenEntry() {
+  const { open } = useUI();
+  const openQuestions = useOpenQuestions();
+  return (e: Entry) => (e.question ? openQuestions(e.domain) : open({ type: 'item', itemId: e.id }));
+}
+
 export function RevisionPlan() {
   const { state, today, act } = useStore();
   const { open } = useUI();
@@ -43,9 +62,17 @@ export function RevisionPlan() {
   const weekends = useMemo(() => weekendDays(today), [today]);
   const nextWeekend = weekends[0];
   const topicName = useMemo(() => new Map(state.topics.map((t) => [t.id, t.name])), [state.topics]);
-  const completed = useMemo(() => state.items.filter(isLearned), [state.items]);
+  const openEntry = useOpenEntry();
+  const completed = useMemo<Entry[]>(
+    () => [
+      ...state.items.filter(isLearned).map((it) => ({ id: it.id, question: false, domain: it.domain, title: it.title, topicId: it.topicId, review: it.review })),
+      // Answered questions (DSA and System Design) are revised too; "completed" is the day they were answered.
+      ...answeredQuestions(state).map(({ q, review }) => ({ id: q.id, question: true, domain: q.domain, title: q.text, topicId: q.topicId, review: { ...review, firstStudiedAt: review.firstStudiedAt ?? q.answeredAt } })),
+    ],
+    [state],
+  );
   const byDay = useMemo(() => {
-    const m = new Map<DayKey, PracticeItem[]>();
+    const m = new Map<DayKey, Entry[]>();
     for (const it of completed) {
       const d = it.review.nextReviewAt;
       if (d) m.set(d, [...(m.get(d) ?? []), it]);
@@ -59,7 +86,7 @@ export function RevisionPlan() {
     return completed
       .filter((it) => domain === 'all' || it.domain === domain)
       .filter((it) => (show === 'all' ? true : show === 'planned' ? !!it.review.nextReviewAt : !it.review.nextReviewAt))
-      .filter((it) => !q || it.title.toLowerCase().includes(q) || (topicName.get(it.topicId) ?? '').toLowerCase().includes(q))
+      .filter((it) => !q || it.title.toLowerCase().includes(q) || (topicName.get(it.topicId ?? '') ?? '').toLowerCase().includes(q))
       .sort(
         (a, b) =>
           // Least revised first: fewest revisions, then the one revised longest ago.
@@ -72,7 +99,8 @@ export function RevisionPlan() {
   const plan = (ids: string[], date: DayKey | null) => {
     if (!ids.length) return;
     const n = ids.length;
-    act((s, ctx) => planRevisions(s, ids, date, ctx), {
+    const questions = new Set(completed.filter((e) => e.question).map((e) => e.id));
+    act((s, ctx) => planQuestionRevisions(planRevisions(s, ids.filter((id) => !questions.has(id)), date, ctx), ids.filter((id) => questions.has(id)), date, ctx), {
       success: date ? `${n} item${n > 1 ? 's' : ''} planned for ${fullDay(date, today)}` : `${n} item${n > 1 ? 's' : ''} taken off the plan`,
     });
     setPicked(new Set());
@@ -130,7 +158,7 @@ export function RevisionPlan() {
                         {items.map((it) => (
                           <li key={it.id} className="group flex items-center gap-1.5 text-xs">
                             <DomainTag domain={it.domain} />
-                            <button type="button" className="min-w-0 flex-1 truncate text-left text-ink-soft hover:text-ink" onClick={() => open({ type: 'item', itemId: it.id })}>
+                            <button type="button" className="min-w-0 flex-1 truncate text-left text-ink-soft hover:text-ink" onClick={() => openEntry(it)}>
                               {it.title}
                             </button>
                             <button
@@ -211,7 +239,7 @@ export function RevisionPlan() {
           />
           <label className="relative ml-auto min-w-0 flex-[0_1_260px]">
             <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title or topic" aria-label="Search completed items" className="st-input h-8 w-full pl-8 text-sm" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, question or topic" aria-label="Search completed items" className="st-input h-8 w-full pl-8 text-sm" />
           </label>
         </div>
 
@@ -241,14 +269,14 @@ export function RevisionPlan() {
             </label>
             <ul className="flex flex-col divide-y divide-line/60">
               {list.map((it) => (
-                <CompletedRow key={it.id} item={it} topic={topicName.get(it.topicId) ?? ''} picked={picked.has(it.id)} onPick={() => toggle(it.id)} weekend={nextWeekend ?? []} onPlan={(d) => plan([it.id], d)} />
+                <CompletedRow key={it.id} item={it} topic={topicName.get(it.topicId ?? '') ?? ''} picked={picked.has(it.id)} onPick={() => toggle(it.id)} weekend={nextWeekend ?? []} onPlan={(d) => plan([it.id], d)} />
               ))}
             </ul>
           </>
         ) : (
           <p className="py-8 text-center text-sm text-ink-muted">
             {completed.length === 0
-              ? 'Nothing completed yet. Items you solve or understand show up here, ready to plan.'
+              ? 'Nothing completed yet. Items you solve or understand, and questions you answer, show up here, ready to plan.'
               : show === 'unplanned'
                 ? 'Everything completed is on the plan.'
                 : 'Nothing matches.'}
@@ -300,9 +328,9 @@ export function RevisionGauge({ count, target, className }: { count: number; tar
   );
 }
 
-function CompletedRow({ item: it, topic, picked, onPick, weekend, onPlan }: { item: PracticeItem; topic: string; picked: boolean; onPick: () => void; weekend: DayKey[]; onPlan: (d: DayKey | null) => void }) {
+function CompletedRow({ item: it, topic, picked, onPick, weekend, onPlan }: { item: Entry; topic: string; picked: boolean; onPick: () => void; weekend: DayKey[]; onPlan: (d: DayKey | null) => void }) {
   const { state, today } = useStore();
-  const { open } = useUI();
+  const openEntry = useOpenEntry();
   const next = it.review.nextReviewAt;
   const revised = it.review.history.length;
   const ladder = state.settings.intervals.length;
@@ -312,13 +340,14 @@ function CompletedRow({ item: it, topic, picked, onPick, weekend, onPlan }: { it
       <div className="min-w-0 flex-[1_1_260px]">
         <div className="flex items-center gap-2">
           <DomainTag domain={it.domain} />
-          <button type="button" className="truncate text-left text-sm text-ink hover:underline" onClick={() => open({ type: 'item', itemId: it.id })}>
+          {it.question && <span className="rounded border border-arc-soft/50 px-1.5 text-[10px] uppercase tracking-wider text-arc-soft">Question</span>}
+          <button type="button" className="truncate text-left text-sm text-ink hover:underline" onClick={() => openEntry(it)}>
             {it.title}
           </button>
         </div>
         <p className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-ink-muted">
           {topic && <span>{topic}</span>}
-          {it.review.firstStudiedAt && <span>· completed {inline(it.review.firstStudiedAt, today)}</span>}
+          {it.review.firstStudiedAt && <span>· {it.question ? 'answered' : 'completed'} {inline(it.review.firstStudiedAt, today)}</span>}
           <span>· {revised ? `last revised ${inline(it.review.lastReviewedAt ?? today, today)}` : 'never revised'}</span>
         </p>
       </div>

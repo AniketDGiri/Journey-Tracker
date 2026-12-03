@@ -8,6 +8,7 @@ import { computeTopicStats, type TopicStats } from '../engine/mastery';
 import { computeStreak, type StreakInfo } from '../engine/streak';
 import { levelInfo, totalXp, type LevelInfo } from '../engine/progression';
 import { revisionQueues, type RevisionQueues } from '../engine/revision';
+import { questionQueues, type QuestionQueues } from '../engine/questions';
 import { ConflictError, LocalStorageAdapter, type StorageAdapter } from './storage';
 import { migrate } from './schema';
 import { absorbLegacy, acknowledged, keepAdded, migrateLegacy, rebase, staleNotice, type Pending } from './sync';
@@ -25,6 +26,8 @@ export interface Derived {
   streak: StreakInfo;
   level: LevelInfo;
   queues: RevisionQueues;
+  /** Answered questions due for revision (all domains). */
+  questionQueues: QuestionQueues;
 }
 
 interface Store {
@@ -252,12 +255,12 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
 
   const retrySave = useCallback(() => persist(stateRef.current), [persist]);
 
-  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity, questions: stateRef.current.questions }, 'Sample data loaded'), [replace]);
+  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews }, 'Sample data loaded'), [replace]);
   const startFresh = useCallback(() => {
     const settings = stateRef.current.settings;
     // A fresh start also restarts the penalty clock: nothing before today is judged.
     // Day, week and month plans and the question log aren't reset with the journey: they stay.
-    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, questions: stateRef.current.questions, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
+    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
   }, [replace]);
 
   const derived = useMemo<Derived>(
@@ -266,6 +269,7 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
       streak: computeStreak(state, today),
       level: levelInfo(totalXp(state)),
       queues: revisionQueues(state.items, today),
+      questionQueues: questionQueues(state, today),
     }),
     [state, today],
   );
