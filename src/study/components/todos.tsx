@@ -29,7 +29,8 @@ import { addDays, formatDay, shortWeekday } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Button, Panel } from './ui';
 import { SystemTag } from './system';
-import { CommitInput, Tick } from './productivity';
+import { CommitInput, ProdStrip, Tick } from './productivity';
+import { useUI } from '../store/ui';
 
 // ── Drag and drop ────────────────────────────────────────────────────────
 
@@ -160,7 +161,87 @@ export function PlanFor({ onPick, label = 'Plan for…', exclude, className }: {
   );
 }
 
-// ── To-do tab ────────────────────────────────────────────────────────────
+/** The date a new to-do goes to: none, a day this week by name, or any date from a calendar. */
+function WhenPicker({ value, onChange }: { value: DayKey | ''; onChange: (d: DayKey | '') => void }) {
+  const { today } = useStore();
+  const [pick, setPick] = useState(false);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+  const name = (d: DayKey) => (d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : `${shortWeekday(d)} ${formatDay(d)}`);
+  if (pick) {
+    return (
+      <span className="flex items-center gap-1">
+        <input
+          type="date"
+          autoFocus
+          min={today}
+          value={value}
+          aria-label="Date for the new to-do"
+          className="st-input num h-9 w-[150px] px-2 text-xs"
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <IconBtn
+          label="Back to the list of days"
+          onClick={() => setPick(false)}
+        >
+          <X size={13} />
+        </IconBtn>
+      </span>
+    );
+  }
+  return (
+    <select
+      aria-label="When"
+      className="st-input h-9 w-[128px] shrink-0 px-1.5 text-xs"
+      value={value}
+      onChange={(e) => (e.target.value === 'pick' ? setPick(true) : onChange(e.target.value))}
+    >
+      <option value="">No date</option>
+      {days.map((d) => (
+        <option key={d} value={d}>
+          {name(d)}
+        </option>
+      ))}
+      {value && !days.includes(value) && <option value={value}>{`${shortWeekday(value)} ${formatDay(value)}`}</option>}
+      <option value="pick">Pick a date…</option>
+    </select>
+  );
+}
+
+// ── To-do page ────────────────────────────────────────────────────────────
+
+const OPEN_DAY_KEY = 'ascend.prod.openDay';
+
+/** The day the To-do page asked the Planner to open, once. */
+export function takeDayToOpen(): DayKey | undefined {
+  try {
+    const d = window.sessionStorage.getItem(OPEN_DAY_KEY);
+    window.sessionStorage.removeItem(OPEN_DAY_KEY);
+    return d ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Productivity → To-do, its own page below the Planner. */
+export function TodoPage() {
+  const { navigate } = useUI();
+  const { today } = useStore();
+  const openDay = (d: DayKey) => {
+    try {
+      window.sessionStorage.setItem(OPEN_DAY_KEY, d);
+    } catch {
+      /* the Planner opens on today instead */
+    }
+    navigate('productivity');
+    window.scrollTo({ top: 0 });
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <ProdStrip onQuest={() => openDay(today)} />
+      <TodoView openDay={openDay} />
+    </div>
+  );
+}
 
 /** Productivity → To-do: write things down as they come, Personal and Work, and give them a day. */
 export function TodoView({ openDay }: { openDay: (d: DayKey) => void }) {
@@ -172,7 +253,7 @@ export function TodoView({ openDay }: { openDay: (d: DayKey) => void }) {
         <SystemTag>TO-DO</SystemTag>
         <h2 className="mt-1.5 text-2xl font-semibold tracking-tight sm:text-3xl">Write it down before it slips</h2>
         <p className="mt-1 max-w-2xl text-xs text-ink-muted">
-          Jot down anything you remember during the day. Give it a date and it joins that day’s task list in the Day tab, where you rank the three main tasks and drag them onto an hour.
+          Jot down anything you remember during the day. Give it a date and it joins that day’s task list in the Planner, where you rank the three main tasks and drag them onto an hour.
         </p>
       </div>
       <div className="grid gap-5 md:grid-cols-2">
@@ -190,32 +271,33 @@ function TodoColumn({ area, label, scheduled, openDay }: { area: TodoArea; label
   const open = all.filter((t) => !t.done);
   const done = all.filter((t) => t.done);
   const [title, setTitle] = useState('');
-  const [when, setWhen] = useState<'' | 'today' | 'tomorrow'>('');
+  const [when, setWhen] = useState<DayKey | ''>('');
   const drop = useDropTarget(
     (d) => d.kind === 'todo',
     (d) => act((s) => placeTodo(s, d.id, area), { silent: true }),
   );
   const add = (e: FormEvent) => {
     e.preventDefault();
-    const date = when === 'today' ? today : when === 'tomorrow' ? addDays(today, 1) : undefined;
+    const date = when || undefined;
     const ok = act((s, c) => addTodo(s, { title, area, date }, c), { success: date ? `Added to ${formatDay(date, today).toLowerCase()}’s plan` : undefined, silent: !date });
-    if (ok) setTitle('');
+    if (ok) {
+      setTitle('');
+      setWhen('');
+    }
   };
   const days = [...new Set(scheduled.map((s) => s.day))];
   const openCount = open.length + scheduled.filter((s) => !s.task.done).length;
 
   return (
     <Panel title={label} action={<span className="num text-xs text-ink-muted">{openCount} open</span>}>
-      <form onSubmit={add} className="flex items-center gap-2">
-        <input className="st-input h-9 min-w-0 flex-1" placeholder={`Add a ${label.toLowerCase()} to-do`} aria-label={`New ${label.toLowerCase()} to-do`} value={title} onChange={(e) => setTitle(e.target.value)} />
-        <select aria-label="When" className="st-input h-9 w-[104px] shrink-0 px-1.5 text-xs" value={when} onChange={(e) => setWhen(e.target.value as typeof when)}>
-          <option value="">No date</option>
-          <option value="today">Today</option>
-          <option value="tomorrow">Tomorrow</option>
-        </select>
-        <Button type="submit" size="sm" variant="secondary" disabled={!title.trim()}>
-          Add
-        </Button>
+      <form onSubmit={add} className="flex flex-wrap items-center gap-2">
+        <input className="st-input h-9 min-w-0 flex-[1_1_180px]" placeholder={`Add a ${label.toLowerCase()} to-do`} aria-label={`New ${label.toLowerCase()} to-do`} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <span className="flex items-center gap-2">
+          <WhenPicker value={when} onChange={setWhen} />
+          <Button type="submit" size="sm" variant="secondary" disabled={!title.trim()}>
+            Add
+          </Button>
+        </span>
       </form>
 
       <section aria-label={`${label}: not planned yet`} className="mt-4">

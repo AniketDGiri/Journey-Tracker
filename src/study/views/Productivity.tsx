@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { ArrowRight, Award, Check, ChevronLeft, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { BLOCK_CATEGORIES, OUTCOMES, categoryOf, hourKey, type BlockCategory, type Outcome } from '../domain/productivity';
@@ -35,17 +35,17 @@ import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { SystemTag, SystemWindow } from '../components/system';
 import { CommitInput, CommitTextarea, ProdStrip, Tick, useProd } from '../components/productivity';
 import { LIFE_RANKS } from '../engine/life';
-import { AddFromTodos, DayTaskRow, HourTasks, TaskListEnd, TodoView, useHourDrop } from '../components/todos';
+import { AddFromTodos, DayTaskRow, HourTasks, TaskListEnd, takeDayToOpen, useHourDrop } from '../components/todos';
 import { carryOverTasks } from '../engine/todos';
 import { MAIN_TASKS } from '../domain/todos';
 
-type Tab = 'day' | 'todo' | 'week' | 'month' | 'status';
+type Tab = 'day' | 'week' | 'month' | 'status';
 const TAB_KEY = 'ascend.prod.tab';
 
 function readTab(): Tab {
   try {
     const t = window.localStorage.getItem(TAB_KEY);
-    return t === 'todo' || t === 'week' || t === 'month' || t === 'status' ? t : 'day';
+    return t === 'week' || t === 'month' || t === 'status' ? t : 'day';
   } catch {
     return 'day';
   }
@@ -72,6 +72,11 @@ export function Productivity() {
     setTab('day');
     window.scrollTo({ top: 0 });
   };
+  // Sent here from the To-do page to look at one day.
+  useEffect(() => {
+    const d = takeDayToOpen();
+    if (d) openDay(d);
+  }, []);
 
   return (
     <div className="flex flex-col gap-5">
@@ -83,7 +88,6 @@ export function Productivity() {
           onChange={setTab}
           options={[
             { value: 'day', label: 'Day' },
-            { value: 'todo', label: 'To-do' },
             { value: 'week', label: 'Week' },
             { value: 'month', label: 'Month' },
             { value: 'status', label: 'Status' },
@@ -92,7 +96,6 @@ export function Productivity() {
         <p className="text-xs text-ink-muted">Decide what matters, estimate it, put it on the clock, then check the day has room for it.</p>
       </div>
       {tab === 'day' && <DayView day={day} setDay={setDay} />}
-      {tab === 'todo' && <TodoView openDay={openDay} />}
       {tab === 'week' && <WeekView day={day} setDay={setDay} openDay={openDay} />}
       {tab === 'month' && <MonthView day={day} setDay={setDay} openDay={openDay} openWeek={(d) => (setDay(d), setTab('week'))} />}
       {tab === 'status' && <StatusView />}

@@ -29,6 +29,7 @@ import { Personal } from './views/Personal';
 import { LifeSystem } from './views/LifeSystem';
 import { Productivity } from './views/Productivity';
 import { ProdWatcher } from './components/productivity';
+import { TodoPage } from './components/todos';
 import { LifeStrip, LifeWatcher } from './components/life';
 import { SheetMirrorWatcher } from './components/SheetMirror';
 import { cn } from './lib/cn';
@@ -162,6 +163,7 @@ function Routes() {
   if (route === 'nutrition') return <WithLife><Nutrition /></WithLife>;
   // Planning the day, week and month doesn't depend on study onboarding either.
   if (route === 'productivity') return <Productivity />;
+  if (route === 'todo') return <TodoPage />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {
     case 'dsa':

@@ -11,6 +11,7 @@ import {
   Hourglass,
   LayoutGrid,
   ListChecks,
+  ListTodo,
   MoreHorizontal,
   Network,
   Pause,
@@ -49,6 +50,7 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
   { route: 'dashboard', label: 'Dashboard', icon: LayoutGrid, group: 'study' },
   { route: 'analytics', label: 'Analytics', icon: BarChart3, group: 'study' },
   { route: 'productivity', label: 'Planner', icon: ListChecks, group: 'productivity' },
+  { route: 'todo', label: 'To-do', icon: ListTodo, group: 'productivity' },
   { route: 'life', label: 'Daily Quest', icon: Crown, group: 'life' },
   { route: 'personal', label: 'Personal', icon: Home, group: 'life' },
   { route: 'time', label: 'Time', icon: Hourglass, group: 'life' },
@@ -217,7 +219,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
               {more && (
                 <div className="absolute right-0 top-11 z-30 max-h-[calc(100vh-4.5rem)] w-52 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-2xl [max-height:calc(100dvh-4.5rem)]" onClick={() => setMore(false)}>
                   {navItems
-                    .filter((n) => ['plan', 'sessions', 'dashboard', 'analytics', 'productivity', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
+                    .filter((n) => ['plan', 'sessions', 'dashboard', 'analytics', 'productivity', 'todo', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
                     .map(({ route: r, label, icon: Icon }) => (
                       <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
                         <Icon size={16} aria-hidden="true" /> {label}
