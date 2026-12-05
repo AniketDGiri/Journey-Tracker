@@ -36,6 +36,7 @@ import { CommitInput, CommitTextarea, ProdStrip, Tick, useProd } from '../compon
 import { LIFE_RANKS } from '../engine/life';
 import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen } from '../components/todos';
 import { DayTimeline } from '../components/timeline';
+import { StudyPlanTasks } from '../components/studyTasks';
 import { addTodo, carryOverTasks, taskStart } from '../engine/todos';
 import { MAIN_TASKS, type TodoArea } from '../domain/todos';
 
@@ -444,6 +445,7 @@ function TaskPanel({ day }: { day: DayKey }) {
         </Button>
       </form>
       <AddFromTodos day={day} />
+      <StudyPlanTasks day={day} />
       <div className="mt-4 border-t border-line pt-3">
         <div className="flex items-baseline justify-between text-sm">
           <span className="text-ink-soft">Work still to do</span>
