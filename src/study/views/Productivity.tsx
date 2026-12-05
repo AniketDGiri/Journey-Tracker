@@ -290,7 +290,7 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
 
           <Panel title="Time blocks" action={<span className="text-[11px] text-ink-muted">Drag a task from the list onto the timeline.</span>}>
             <DayTimeline day={day} />
-            <p className="mt-3 text-[11px] text-ink-muted">Click a free hour to add a block. Drag blocks and tasks to move them, or their bottom edge to change how long they take. Tick a block once it went as planned{game ? ` (+${PROD_XP.blockKept} XP an hour)` : ''}.</p>
+            <p className="mt-3 text-[11px] text-ink-muted">Click free time to add a block. Drag blocks and tasks to move them, or their bottom edge to change how long they take, in 15-minute steps. Ticking a block ticks the tasks inside it, and a block is ticked once all its tasks are done{game ? ` (+${PROD_XP.blockKept} XP an hour)` : ''}.</p>
           </Panel>
         </div>
 
