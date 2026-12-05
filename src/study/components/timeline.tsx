@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import { Check, GripVertical, Plus, Trash2, X } from 'lucide-react';
+import { Check, GripVertical, Plus, Trash2, X, Zap } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { BLOCK_CATEGORIES, type BlockCategory, type BlockEvent as Block, type PlanTask } from '../domain/productivity';
 import { MAIN_TASKS, clockTime, type TodoArea } from '../domain/todos';
 import { useStore } from '../store/AppStore';
 import { PROD_XP, clockHours, dayBlocks, dayPlan, updateTask } from '../engine/productivity';
 import { setTaskStart, taskMeta, taskStart } from '../engine/todos';
-import { addBlock, removeBlock, setBlockDone, tasksIn, updateBlock } from '../engine/timeline';
+import { addBlock, applyTemplate, deleteTemplate, removeBlock, restoreOfficeDay, saveTemplate, setBlockDone, tasksIn, templatesOf, updateBlock } from '../engine/timeline';
+import { OFFICE_DAY } from '../domain/templates';
 import { cn } from '../lib/cn';
 import { Button } from './ui';
 import { tickProps, useDropTarget } from './todos';
@@ -31,6 +32,7 @@ const CAT_STYLE: Record<BlockCategory, string> = {
   admin: 'border-ink-faint/60 bg-ink-faint/[0.12]',
   break: 'border-jade/50 bg-jade/[0.13]',
   personal: 'border-rose/50 bg-rose/[0.13]',
+  buffer: 'border-dashed border-ember-soft/60 bg-ember-soft/[0.06]',
 };
 const AREA_STYLE: Record<TodoArea | 'none', string> = {
   work: 'border-arc-soft/70 bg-arc-soft/[0.22]',
@@ -228,6 +230,7 @@ export function DayTimeline({ day }: { day: DayKey }) {
 
   return (
     <div>
+      <TemplateBar day={day} />
       <div className="mb-1 flex text-[10px] uppercase tracking-wider text-ink-faint">
         <span className="w-12 shrink-0" />
         <span className="w-[42%] pl-2">Blocks</span>
@@ -295,6 +298,98 @@ export function DayTimeline({ day }: { day: DayKey }) {
           {onClock.length - shown.length} task{onClock.length - shown.length === 1 ? ' is' : 's are'} on the clock outside the hours shown ({clockTime(dayStart)}–{clockTime(dayEnd)}). Widen the day in Status → settings, or take
           {onClock.length - shown.length === 1 ? ' it' : ' them'} off in the To-do page.
         </p>
+      )}
+    </div>
+  );
+}
+
+// ── Day templates ────────────────────────────────────────────────────────
+
+/** Lay a saved layout on the day in one click, or save this day's blocks as one. */
+function TemplateBar({ day }: { day: DayKey }) {
+  const { state, act } = useStore();
+  const list = templatesOf(state);
+  const has = dayBlocks(state, day).length > 0;
+  const [id, setId] = useState(list[0]?.id ?? '');
+  const [mode, setMode] = useState<'idle' | 'save' | 'manage'>('idle');
+  const [name, setName] = useState('');
+  const chosen = list.find((t) => t.id === id) ?? list[0];
+  const apply = (how: 'fill' | 'replace') => {
+    if (!chosen) return;
+    const dry = applyTemplate(state, day, chosen.id, how, { today: day, now: '' });
+    act((s, c) => applyTemplate(s, day, chosen.id, how, c).state, {
+      success: dry.skipped ? `Added ${dry.added} blocks · ${dry.skipped} skipped (that time already had a block)` : `${chosen.name} laid on the day`,
+    });
+  };
+  return (
+    <div className="mb-3 rounded-lg border border-line bg-surface-2/40 p-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">Template</span>
+        {list.length ? (
+          <select aria-label="Day template" className="st-input h-8 min-w-0 flex-[1_1_140px] px-2 text-xs" value={chosen?.id ?? ''} onChange={(e) => setId(e.target.value)}>
+            {list.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} · {t.blocks.length} blocks
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="flex-1 text-xs text-ink-faint">No templates saved</span>
+        )}
+        {chosen && (
+          <Button size="sm" variant="secondary" onClick={() => apply('fill')} title={has ? 'Add the template’s blocks around the ones this day already has' : 'Fill the day with this template'}>
+            {has ? 'Fill free time' : 'Apply'}
+          </Button>
+        )}
+        {chosen && has && (
+          <Button size="sm" variant="ghost" onClick={() => apply('replace')} title="Clear this day’s blocks and use the template">
+            Replace
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={() => setMode(mode === 'idle' ? 'save' : 'idle')} disabled={!has} title="Save this day’s blocks as a template">
+          Save as…
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setMode(mode === 'manage' ? 'idle' : 'manage')} aria-label="Manage templates" title="Manage templates">
+          ⋯
+        </Button>
+      </div>
+      {mode === 'save' && (
+        <form
+          className="mt-2 flex flex-wrap items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (act((s) => saveTemplate(s, day, name), { success: `Saved template “${name.trim()}”` })) {
+              setName('');
+              setMode('idle');
+            }
+          }}
+        >
+          <input autoFocus className="st-input h-8 min-w-0 flex-[1_1_160px] text-xs" placeholder="Template name, e.g. Weekend" aria-label="Template name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Button type="submit" size="sm" variant="primary" disabled={!name.trim()}>
+            Save
+          </Button>
+          <span className="text-[10px] text-ink-faint">Same name replaces that template.</span>
+        </form>
+      )}
+      {mode === 'manage' && (
+        <ul className="mt-2 flex flex-col gap-1">
+          {list.map((t) => (
+            <li key={t.id} className="flex items-center gap-2 text-xs">
+              <span className="min-w-0 flex-1 truncate">{t.name}</span>
+              <span className="num text-ink-faint">{t.blocks.length} blocks</span>
+              <button type="button" className="rounded p-1 text-ink-faint hover:text-rose" aria-label={`Delete template ${t.name}`} onClick={() => act((s) => deleteTemplate(s, t.id), { success: 'Template deleted' })}>
+                <Trash2 size={12} />
+              </button>
+            </li>
+          ))}
+          {!list.some((t) => t.id === OFFICE_DAY.id) && (
+            <li>
+              <Button size="xs" variant="ghost" onClick={() => act((s) => restoreOfficeDay(s), { success: 'Office day is back' })}>
+                Restore “{OFFICE_DAY.name}”
+              </Button>
+            </li>
+          )}
+        </ul>
       )}
     </div>
   );
@@ -492,6 +587,7 @@ function TaskEvent({ day, p, dayStart, dayEnd }: { day: DayKey; p: Placed; daySt
             {p.rank + 1}
           </span>
         )}
+        {taskMeta(state, task.id).adhoc && <Zap size={10} className="shrink-0 text-ember-soft" aria-label="Ad-hoc" />}
         <span className={cn('min-w-0 flex-1 truncate font-medium', task.done && 'line-through')}>{task.title}</span>
         <button
           type="button"

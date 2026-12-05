@@ -17,7 +17,9 @@ export type Sheet =
   | { type: 'topic'; domain: Domain; topicId?: string }
   | { type: 'plan'; itemId: string; subItemId?: string; goalId?: string; questionId?: undefined }
   | { type: 'plan'; questionId: string; goalId?: string; itemId?: undefined; subItemId?: undefined }
-  | { type: 'workout-log'; phaseId: string; workoutId: string };
+  | { type: 'workout-log'; phaseId: string; workoutId: string }
+  /** Quick capture of a to-do from any page. */
+  | { type: 'capture' };
 
 interface UI {
   route: Route;

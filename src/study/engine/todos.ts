@@ -30,6 +30,7 @@ function setMeta(t: TodoState, id: string, patch: Partial<TaskMeta> | null): Tod
     if (next.hour === undefined) delete next.hour;
     if (next.start === undefined) delete next.start;
     if (next.goal === undefined) delete next.goal;
+    if (!next.adhoc) delete next.adhoc;
     if (next.area === undefined) delete next.area;
     if (Object.keys(next).length) meta[id] = next;
     else delete meta[id];
@@ -52,10 +53,10 @@ function move<T>(list: T[], from: number, to: number): T[] {
 
 // ── Inbox ────────────────────────────────────────────────────────────────
 
-export function addTodo(state: AppState, input: { title: string; area: TodoArea; date?: DayKey; min?: number }, ctx: Ctx): AppState {
+export function addTodo(state: AppState, input: { title: string; area: TodoArea; date?: DayKey; min?: number; adhoc?: boolean }, ctx: Ctx): AppState {
   const title = clip(input.title);
   if (!title) throw new ActionError('Write the to-do first.');
-  const todo: Todo = { id: uid('todo'), title, area: input.area, createdAt: ctx.now };
+  const todo: Todo = { id: uid('todo'), title, area: input.area, createdAt: ctx.now, ...(input.adhoc ? { adhoc: true } : {}) };
   const next = withTodos(state, (t) => ({ ...t, inbox: [...t.inbox, todo] }));
   return input.date ? scheduleTodo(next, todo.id, input.date, ctx, input.min) : next;
 }
@@ -115,7 +116,7 @@ export function scheduleTodo(state: AppState, id: string, day: DayKey, ctx: Ctx,
   if (!(Number.isFinite(min) && min >= 0 && min <= 960)) throw new ActionError('Estimate between 0 and 960 minutes.');
   const task: PlanTask = { id: todo.id, title: todo.title, min: Math.round(min), done: !!todo.done, ...(todo.done ? { doneAt: todo.doneAt ?? ctx.today } : {}) };
   const next = editDay(state, day, ctx, (d) => ({ ...d, tasks: [...d.tasks, task] }));
-  return withTodos(next, (t) => setMeta({ ...t, inbox: t.inbox.filter((x) => x.id !== id) }, id, { area: todo.area }));
+  return withTodos(next, (t) => setMeta({ ...t, inbox: t.inbox.filter((x) => x.id !== id) }, id, { area: todo.area, adhoc: todo.adhoc }));
 }
 
 // ── Tasks in a day's plan ────────────────────────────────────────────────
@@ -238,7 +239,7 @@ export function unscheduleTask(state: AppState, day: DayKey, id: string, ctx: Ct
   const area = taskMeta(state, id).area ?? 'work';
   let next = releaseHour(state, day, task, ctx);
   next = editDay(next, day, ctx, (d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== id) }));
-  const todo: Todo = { id, title: task.title, area, createdAt: ctx.now, ...(task.done ? { done: true, doneAt: task.doneAt ?? ctx.today } : {}) };
+  const todo: Todo = { id, title: task.title, area, createdAt: ctx.now, ...(task.done ? { done: true, doneAt: task.doneAt ?? ctx.today } : {}), ...(taskMeta(state, id).adhoc ? { adhoc: true } : {}) };
   return withTodos(next, (t) => setMeta({ ...t, inbox: [...t.inbox, todo] }, id, null));
 }
 
@@ -256,6 +257,34 @@ export function copyArea(state: AppState, pairs: [from: string, to: string][]): 
   return withTodos(state, (s) =>
     pairs.reduce((acc, [a, b]) => (s.meta[a]?.area || s.meta[a]?.goal ? setMeta(acc, b, { area: s.meta[a].area, goal: s.meta[a].goal }) : acc), s),
   );
+}
+
+// ── Ad-hoc work ──────────────────────────────────────────────────────────
+
+export function setTaskAdhoc(state: AppState, day: DayKey, id: string, adhoc: boolean): AppState {
+  findTask(state, day, id);
+  return withTodos(state, (t) => setMeta(t, id, { adhoc }));
+}
+
+/** Tasks on a day that came up unplanned, and their estimated minutes. */
+export function adhocOn(state: AppState, day: DayKey): { count: number; min: number; titles: string[] } {
+  const meta = todosOf(state).meta;
+  const list = dayPlan(state, day).tasks.filter((t) => meta[t.id]?.adhoc);
+  return { count: list.length, min: list.reduce((n, t) => n + t.min, 0), titles: list.map((t) => t.title) };
+}
+
+// ── Re-planning the rest of the day ──────────────────────────────────────
+
+/** Unfinished tasks below the top three: what "move the rest to tomorrow" would move. */
+export function replanCandidates(state: AppState, day: DayKey): PlanTask[] {
+  return dayPlan(state, day).tasks.filter((t, i) => i >= 3 && !t.done);
+}
+
+/** Moves every unfinished task below the top three to `to` (tomorrow), keeping their order. */
+export function replanRest(state: AppState, day: DayKey, to: DayKey, ctx: Ctx): AppState {
+  const moving = replanCandidates(state, day);
+  if (!moving.length) throw new ActionError('Nothing below the top three is left to move.');
+  return moving.reduce((s, t) => moveTaskToDay(s, day, t.id, to, ctx), state);
 }
 
 // ── Study goals as tasks ─────────────────────────────────────────────────

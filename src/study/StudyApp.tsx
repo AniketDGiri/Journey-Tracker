@@ -19,6 +19,7 @@ import { LogSheet } from './components/sheets/LogSheet';
 import { ItemSheet } from './components/sheets/ItemSheet';
 import { FinishSessionSheet, StartSessionSheet } from './components/sheets/SessionSheets';
 import { FocusSheet } from './components/sheets/FocusSheet';
+import { CaptureSheet } from './components/sheets/CaptureSheet';
 import { BossSheet } from './components/sheets/BossSheet';
 import { TopicSheet } from './components/sheets/TopicSheet';
 import { PlanSheet } from './components/sheets/PlanSheet';
@@ -66,6 +67,8 @@ function Sheets() {
       return <TopicSheet domain={sheet.domain} topicId={sheet.topicId} />;
     case 'plan':
       return <PlanSheet key={`${sheet.questionId ?? sheet.itemId}-${sheet.subItemId}-${sheet.goalId}`} itemId={sheet.itemId} subItemId={sheet.subItemId} goalId={sheet.goalId} questionId={sheet.questionId} />;
+    case 'capture':
+      return <CaptureSheet />;
     case 'workout-log':
       return <WorkoutLogSheet key={sheet.workoutId} phaseId={sheet.phaseId} workoutId={sheet.workoutId} />;
   }

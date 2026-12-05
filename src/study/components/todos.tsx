@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, Clock, GripVertical, Inbox, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, Clock, GripVertical, Inbox, Trash2, Undo2, X, Zap } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { MAIN_TASKS, TODO_AREAS, clockTime, type Todo, type TodoArea } from '../domain/todos';
 import { hourKey, type PlanTask } from '../domain/productivity';
@@ -20,6 +20,7 @@ import {
   reorderTask,
   scheduleTodo,
   scheduledTodos,
+  setTaskAdhoc,
   setTaskArea,
   setTaskHour,
   taskMeta,
@@ -365,6 +366,7 @@ function InboxRow({ todo }: { todo: Todo }) {
     <li data-drag-row {...drop.props} className={cn('flex items-center gap-1.5 rounded-md bg-surface py-0.5', drop.over && DROP_LINE)}>
       <Grip item={{ kind: 'todo', id: todo.id, title: todo.title }} label="Drag to reorder, or to the other column" />
       <Tick size="sm" done={false} label={`${todo.title}: done`} onClick={() => act((s, c) => updateTodo(s, todo.id, { done: true }, c), { silent: true })} />
+      {todo.adhoc && <Zap size={11} className="shrink-0 text-ember-soft" aria-label="Ad-hoc" />}
       <CommitInput value={todo.title} aria-label="To-do" className="h-8 min-w-0 flex-1" onCommit={(v) => act((s, c) => updateTodo(s, todo.id, { title: v }, c), { silent: true })} />
       <PlanFor onPick={(d) => act((s, c) => scheduleTodo(s, todo.id, d, c), { success: `Planned for ${formatDay(d, today).toLowerCase()}` })} />
       <IconBtn label={`Move to ${other === 'work' ? 'Work' : 'Personal'}`} onClick={() => act((s, c) => updateTodo(s, todo.id, { area: other }, c), { silent: true })}>
@@ -380,6 +382,7 @@ function InboxRow({ todo }: { todo: Todo }) {
 function PlannedRow({ item, openDay }: { item: ScheduledTodo; openDay: (d: DayKey) => void }) {
   const { act, state, today } = useStore();
   const { day, task, start } = item;
+  const meta = taskMeta(state, task.id);
   const game = state.settings.gamification;
   return (
     <li className="flex items-center gap-1.5">
@@ -397,6 +400,7 @@ function PlannedRow({ item, openDay }: { item: ScheduledTodo; openDay: (d: DayKe
       >
         {task.title}
       </button>
+      {meta.adhoc && <Zap size={11} className="shrink-0 text-ember-soft" aria-label="Ad-hoc" />}
       {start !== undefined && (
         <span className="num flex shrink-0 items-center gap-1 text-[11px] text-arc-soft">
           <Clock size={11} aria-hidden="true" />
@@ -492,6 +496,16 @@ export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; ta
           {meta.area === 'work' ? 'Work' : meta.area === 'personal' ? 'Personal' : '+ Area'}
         </button>
         )}
+        <button
+          type="button"
+          onClick={() => act((s) => setTaskAdhoc(s, day, task.id, !meta.adhoc), silent)}
+          aria-pressed={!!meta.adhoc}
+          aria-label={meta.adhoc ? `${task.title}: ad-hoc (click to unmark)` : `Mark ${task.title} as ad-hoc`}
+          title={meta.adhoc ? 'Ad-hoc: it came up unplanned' : 'Mark as ad-hoc (came up unplanned)'}
+          className={cn('grid h-6 w-6 place-items-center rounded-full border', meta.adhoc ? 'border-ember-soft/60 bg-ember-soft/10 text-ember-soft' : 'border-dashed border-line-strong text-ink-faint hover:text-ink')}
+        >
+          <Zap size={11} />
+        </button>
         <select
           aria-label={`${task.title}: time`}
           value=""

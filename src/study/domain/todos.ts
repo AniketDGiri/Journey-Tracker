@@ -24,6 +24,8 @@ export interface Todo {
   createdAt: Iso;
   done?: boolean;
   doneAt?: DayKey;
+  /** It came up unplanned (an interruption), not from the plan. */
+  adhoc?: boolean;
 }
 
 /** What the to-do list knows about a task in a day's plan (the task itself lives in the plan). */
@@ -39,6 +41,8 @@ export interface TaskMeta {
   start?: number;
   /** A study goal (Week Plan) this task stands for: done when that goal is done, and ticking it ticks the goal. */
   goal?: string;
+  /** It came up unplanned during the day (counted per day and week). */
+  adhoc?: boolean;
 }
 
 /** When a task starts on the clock, in minutes from midnight (older entries have only the hour). */

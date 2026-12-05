@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanProductivity, cleanQuestionReviews, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
+import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
 import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
 
 /**
@@ -126,6 +126,7 @@ export class FirestoreAdapter implements StorageAdapter {
       if (state.questionReviews) window.localStorage.setItem(this.questionsKey + '.reviews', JSON.stringify(state.questionReviews));
       if (state.todos) window.localStorage.setItem(this.todosKey, JSON.stringify(state.todos));
       if (state.timeBlocks) window.localStorage.setItem(this.todosKey + '.blocks', JSON.stringify(state.timeBlocks));
+      if (state.plannerPrefs) window.localStorage.setItem(this.todosKey + '.prefs', JSON.stringify(state.plannerPrefs));
     } catch {
       /* storage full or blocked: the server copy is still there */
     }
@@ -152,6 +153,15 @@ export class FirestoreAdapter implements StorageAdapter {
   /** The to-do inbox, kept the same way as the plans. */
   private get todosKey() {
     return `ascend.todos.${this.uid}`;
+  }
+
+  private savedPlannerPrefs(): AppState['plannerPrefs'] {
+    try {
+      const raw = window.localStorage.getItem(this.todosKey + '.prefs');
+      return raw ? cleanPlannerPrefs(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private savedTimeBlocks(): AppState['timeBlocks'] {
@@ -322,6 +332,15 @@ export class FirestoreAdapter implements StorageAdapter {
         state = { ...state, timeBlocks };
         changed = true;
         this.notice = 'Restored your time blocks, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
+    if (state && !state.plannerPrefs) {
+      const plannerPrefs = this.savedPlannerPrefs();
+      if (plannerPrefs) {
+        state = { ...state, plannerPrefs };
+        changed = true;
+        this.notice = 'Restored your day templates, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 

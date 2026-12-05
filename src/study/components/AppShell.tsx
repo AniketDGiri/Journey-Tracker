@@ -11,6 +11,7 @@ import {
   Hourglass,
   LayoutGrid,
   ListChecks,
+  ListPlus,
   ListTodo,
   MoreHorizontal,
   Network,
@@ -131,7 +132,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
   const [more, setMore] = useState(false);
   const due = derived.queues.overdue.length + derived.queues.today.length;
 
-  // Lightweight shortcuts: N = log progress, R = revision focus.
+  // Lightweight shortcuts: N = log progress, R = revision focus, T = quick to-do.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -142,6 +143,9 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
       } else if (e.key === 'r') {
         e.preventDefault();
         open({ type: 'focus' });
+      } else if (e.key === 't') {
+        e.preventDefault();
+        open({ type: 'capture' });
       }
     };
     window.addEventListener('keydown', on);
@@ -190,7 +194,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
         <div className="mt-auto flex shrink-0 flex-col gap-3">
           <PlayerMini />
           <p className="px-1 text-[11px] text-ink-faint [@media(max-height:760px)]:hidden">
-            <kbd className="rounded border border-line px-1">N</kbd> log progress · <kbd className="rounded border border-line px-1">R</kbd> revise
+            <kbd className="rounded border border-line px-1">N</kbd> log · <kbd className="rounded border border-line px-1">R</kbd> revise · <kbd className="rounded border border-line px-1">T</kbd> to-do
           </p>
         </div>
       </aside>
@@ -211,6 +215,10 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
                 <Plus size={14} aria-hidden="true" /> Log
               </Button>
             )}
+            <Button variant="ghost" size="sm" onClick={() => open({ type: 'capture' })} aria-keyshortcuts="t" title="Quick to-do (T)" aria-label="Quick to-do">
+              <ListPlus size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">To-do</span>
+            </Button>
             {actions}
             <div className="relative lg:hidden">
               <Button variant="ghost" size="icon" aria-label="More pages" aria-expanded={more} onClick={() => setMore((m) => !m)}>

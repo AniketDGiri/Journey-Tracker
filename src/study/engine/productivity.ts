@@ -278,7 +278,7 @@ export interface DayBudget {
 
 export function dayBudget(state: AppState, day: DayKey): DayBudget {
   const plan = dayPlan(state, day);
-  const byCategory: Record<BlockCategory, number> = { deep: 0, meetings: 0, learning: 0, admin: 0, break: 0, personal: 0 };
+  const byCategory: Record<BlockCategory, number> = { deep: 0, meetings: 0, learning: 0, admin: 0, break: 0, personal: 0, buffer: 0 };
   // Quarter hours with a purpose: an hour's block fills its four; a task on the clock fills the
   // ones it covers that no block has (work counts as deep work, personal as personal).
   const slots = new Map<number, BlockCategory>();
@@ -293,7 +293,8 @@ export function dayBudget(state: AppState, day: DayKey): DayBudget {
     const start = m?.start ?? (m?.hour !== undefined ? m.hour * 60 : undefined);
     if (start === undefined || !t.min) continue;
     const cat: BlockCategory = m?.area === 'personal' ? 'personal' : 'deep';
-    for (let q = Math.floor(start / 15); q < Math.ceil((start + t.min) / 15) && q < 96; q++) if (!slots.has(q)) slots.set(q, cat);
+    // A task dropped into a buffer uses that time for real work.
+    for (let q = Math.floor(start / 15); q < Math.ceil((start + t.min) / 15) && q < 96; q++) if (!slots.has(q) || slots.get(q) === 'buffer') slots.set(q, cat);
   }
   for (const c of slots.values()) byCategory[c] += 0.25;
   const scheduled = slots.size / 4;

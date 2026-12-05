@@ -2,7 +2,8 @@ import type { AppState, DayKey, Domain } from '../domain/types';
 import type { BlockCategory, BlockEvent } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
-import { dayBlocks, dayPlan, updateTask, writeDayBlocks } from './productivity';
+import { dayBlocks, dayPlan, prodOf, setProductivitySettings, updateTask, writeDayBlocks } from './productivity';
+import { OFFICE_DAY, type DayTemplate } from '../domain/templates';
 import { taskMeta, taskStart } from './todos';
 import { toggleSubItem } from './actions';
 import { setAnswered } from './questions';
@@ -58,6 +59,56 @@ export function updateBlock(state: AppState, day: DayKey, id: string, patch: { t
 export function removeBlock(state: AppState, day: DayKey, id: string, ctx: Ctx): AppState {
   find(state, day, id);
   return writeDayBlocks(state, day, dayBlocks(state, day).filter((b) => b.id !== id), ctx);
+}
+
+// ── Day templates ────────────────────────────────────────────────────────
+
+/** Saved templates; before any is saved, the built-in Office day. */
+export const templatesOf = (state: AppState): DayTemplate[] => state.plannerPrefs?.templates ?? [OFFICE_DAY];
+
+/**
+ * Lays a template's blocks on a day. 'fill' adds the ones that fit around the day's own blocks;
+ * 'replace' clears the day's blocks first. The clock is widened if the template needs it.
+ */
+export function applyTemplate(state: AppState, day: DayKey, id: string, mode: 'fill' | 'replace', ctx: Ctx): { state: AppState; added: number; skipped: number } {
+  const tpl = templatesOf(state).find((t) => t.id === id);
+  if (!tpl) throw new ActionError('That template no longer exists.');
+  const own = mode === 'replace' ? [] : dayBlocks(state, day);
+  const list = [...own];
+  let skipped = 0;
+  for (const b of tpl.blocks) {
+    if (list.some((x) => x.start < b.end && x.end > b.start)) skipped++;
+    else list.push({ id: uid('blk'), start: b.start, end: b.end, text: b.text, cat: b.cat });
+  }
+  let next = writeDayBlocks(state, day, list, ctx);
+  const p = prodOf(next);
+  const first = Math.min(...tpl.blocks.map((b) => Math.floor(b.start / 60)), p.startHour);
+  const last = Math.max(...tpl.blocks.map((b) => Math.ceil(b.end / 60) - 1), p.endHour);
+  if (first < p.startHour || last > p.endHour) next = setProductivitySettings(next, { startHour: first, endHour: Math.min(23, last) });
+  return { state: next, added: tpl.blocks.length - skipped, skipped };
+}
+
+/** Saves a day's blocks as a template (one with the same name is replaced). */
+export function saveTemplate(state: AppState, day: DayKey, name: string): AppState {
+  const n = name.trim().slice(0, 60);
+  if (!n) throw new ActionError('Name the template.');
+  const blocks = dayBlocks(state, day).map(({ start, end, text, cat }) => ({ start, end, text, cat }));
+  if (!blocks.length) throw new ActionError('This day has no blocks to save.');
+  const list = templatesOf(state);
+  const same = list.find((t) => t.name.toLowerCase() === n.toLowerCase());
+  const tpl: DayTemplate = { id: same?.id ?? uid('tpl'), name: n, blocks };
+  return { ...state, plannerPrefs: { ...state.plannerPrefs, templates: same ? list.map((t) => (t.id === same.id ? tpl : t)) : [...list, tpl] } };
+}
+
+export function deleteTemplate(state: AppState, id: string): AppState {
+  return { ...state, plannerPrefs: { ...state.plannerPrefs, templates: templatesOf(state).filter((t) => t.id !== id) } };
+}
+
+/** Puts the built-in Office day back in the list. */
+export function restoreOfficeDay(state: AppState): AppState {
+  const list = templatesOf(state);
+  if (list.some((t) => t.id === OFFICE_DAY.id)) return state;
+  return { ...state, plannerPrefs: { ...state.plannerPrefs, templates: [OFFICE_DAY, ...list] } };
 }
 
 // ── Ticking: a block and the tasks inside it go together ─────────────────

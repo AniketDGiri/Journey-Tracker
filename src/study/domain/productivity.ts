@@ -6,7 +6,7 @@ import type { DayKey, Iso } from './types';
  * interview-prep XP and from the Life System.
  */
 
-export type BlockCategory = 'deep' | 'meetings' | 'learning' | 'admin' | 'break' | 'personal';
+export type BlockCategory = 'deep' | 'meetings' | 'learning' | 'admin' | 'break' | 'personal' | 'buffer';
 
 export const BLOCK_CATEGORIES: { id: BlockCategory; label: string; dot: string }[] = [
   { id: 'deep', label: 'Deep work', dot: 'bg-violet-soft' },
@@ -15,6 +15,8 @@ export const BLOCK_CATEGORIES: { id: BlockCategory; label: string; dot: string }
   { id: 'admin', label: 'Admin', dot: 'bg-ink-faint' },
   { id: 'break', label: 'Break / meal', dot: 'bg-jade' },
   { id: 'personal', label: 'Personal', dot: 'bg-rose' },
+  // Time kept free for ad-hoc work: planned, but not focus time until a task goes in it.
+  { id: 'buffer', label: 'Buffer / ad-hoc', dot: 'bg-ember-soft' },
 ];
 
 export const categoryOf = (id: string) => BLOCK_CATEGORIES.find((c) => c.id === id) ?? BLOCK_CATEGORIES[0];

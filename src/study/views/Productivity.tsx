@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, Award, Check, ChevronLeft, Clock, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Award, CalendarClock, Check, ChevronLeft, Clock, Zap, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { BLOCK_CATEGORIES, OUTCOMES, type Outcome } from '../domain/productivity';
 import { useStore } from '../store/AppStore';
@@ -37,7 +37,7 @@ import { LIFE_RANKS } from '../engine/life';
 import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen } from '../components/todos';
 import { DayTimeline } from '../components/timeline';
 import { StudyPlanTasks } from '../components/studyTasks';
-import { addTodo, carryOverTasks, taskStart } from '../engine/todos';
+import { addTodo, adhocOn, carryOverTasks, replanCandidates, replanRest, taskStart } from '../engine/todos';
 import { MAIN_TASKS, type TodoArea } from '../domain/todos';
 
 type Tab = 'day' | 'week' | 'month' | 'status';
@@ -309,6 +309,11 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
       </div>
 
       <Panel title="Evening review">
+        {adhocOn(state, day).count > 0 && (
+          <p className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-ember-soft">
+            <Zap size={12} aria-hidden="true" /> Came up today: {adhocOn(state, day).titles.join(' · ')}
+          </p>
+        )}
         <ReviewFields
           fields={[
             { key: 'moved', label: 'What moved forward today?', placeholder: 'One concrete result' },
@@ -332,11 +337,13 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
 function BudgetPanel({ day }: { day: DayKey }) {
   const { state, act } = useStore();
   const b = dayBudget(state, day);
-  const over = b.scheduled > b.hours;
+  // Meals, breaks and personal time are on the timeline too, but the budget is for work and study.
+  const work = b.scheduled - b.byCategory.break - b.byCategory.personal;
+  const over = work > b.hours;
   return (
     <Panel title="Time budget">
       <label className="flex items-center justify-between gap-3">
-        <span className="text-sm text-ink-soft">Hours I can realistically use</span>
+        <span className="text-sm text-ink-soft">Work + study hours I can realistically use</span>
         <CommitInput
           type="number"
           inputMode="decimal"
@@ -350,13 +357,13 @@ function BudgetPanel({ day }: { day: DayKey }) {
         />
       </label>
       <div className="mt-4 flex items-baseline justify-between text-sm">
-        <span className="text-ink-soft">Scheduled</span>
+        <span className="text-ink-soft" title="Everything on the timeline except breaks, meals and personal time">Work + study planned</span>
         <span className={cn('num font-semibold', over && 'text-ember-soft')}>
-          {hoursLabel(b.scheduled)} of {b.hours} h
+          {hoursLabel(work)} of {b.hours} h
         </span>
       </div>
-      <Bar value={b.hours ? b.scheduled / b.hours : 0} tone={over ? 'ember' : 'violet'} className="mt-1.5" label="Hours scheduled" />
-      {over && <p className="mt-1.5 text-[11px] text-ember-soft">{hoursLabel(b.scheduled - b.hours)} more on the clock than you said you can use.</p>}
+      <Bar value={b.hours ? work / b.hours : 0} tone={over ? 'ember' : 'violet'} className="mt-1.5" label="Hours scheduled" />
+      {over && <p className="mt-1.5 text-[11px] text-ember-soft">{hoursLabel(work - b.hours)} more work planned than you said you can use.</p>}
       <ul className="mt-4 flex flex-col gap-2.5">
         {BLOCK_CATEGORIES.map((c) => (
           <li key={c.id}>
@@ -373,12 +380,15 @@ function BudgetPanel({ day }: { day: DayKey }) {
           </li>
         ))}
       </ul>
+      <p className="mt-3 text-[11px] text-ink-muted">
+        Whole day on the timeline: {hoursLabel(b.scheduled)} (breaks {hoursLabel(b.byCategory.break)}, personal {hoursLabel(b.byCategory.personal)}).
+      </p>
     </Panel>
   );
 }
 
 function TaskPanel({ day }: { day: DayKey }) {
-  const { state, act } = useStore();
+  const { state, act, today } = useStore();
   const plan = dayPlan(state, day);
   const b = dayBudget(state, day);
   // Tasks put on the clock move to Time blocks; the list keeps the rest, in rank order.
@@ -388,8 +398,12 @@ function TaskPanel({ day }: { day: DayKey }) {
   const [min, setMin] = useState('30');
   const done = plan.tasks.filter((t) => t.done).length;
   const [area, setArea] = useState<TodoArea>('work');
+  const [adhoc, setAdhoc] = useState(false);
+  const [confirmMove, setConfirmMove] = useState(false);
+  const rest = replanCandidates(state, day);
+  const adh = adhocOn(state, day);
   const add = () => {
-    const ok = act((s, c) => addTodo(s, { title, area, date: day, min: Number(min) || 0 }, c), { silent: true });
+    const ok = act((s, c) => addTodo(s, { title, area, date: day, min: Number(min) || 0, adhoc }, c), { silent: true });
     if (ok) setTitle('');
   };
   const fit = (() => {
@@ -443,7 +457,45 @@ function TaskPanel({ day }: { day: DayKey }) {
         <Button type="submit" size="icon" variant="secondary" aria-label="Add task" disabled={!title.trim()}>
           <Plus size={15} />
         </Button>
+        <label className="flex basis-full items-center gap-1.5 text-[11px] text-ink-muted" title="It came up unplanned (an interruption)">
+          <input type="checkbox" className="h-3.5 w-3.5 accent-violet" checked={adhoc} onChange={(e) => setAdhoc(e.target.checked)} />
+          <Zap size={11} className="text-ember-soft" aria-hidden="true" /> Ad-hoc: it came up today
+        </label>
       </form>
+      {(adh.count > 0 || rest.length > 0) && (
+        <div className="mt-3 flex flex-col gap-2 rounded-lg border border-line bg-surface-2/40 px-3 py-2 text-xs">
+          {adh.count > 0 && (
+            <p className="flex items-center gap-1.5 text-ember-soft">
+              <Zap size={12} aria-hidden="true" /> {adh.count} ad-hoc task{adh.count === 1 ? '' : 's'} today ({hoursText(adh.min)})
+            </p>
+          )}
+          {rest.length > 0 &&
+            (confirmMove ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-ink-soft">
+                  Move {rest.length} unfinished task{rest.length === 1 ? '' : 's'} below the top 3 to {formatDay(addDays(day, 1), today).toLowerCase()}?
+                </span>
+                <Button
+                  size="xs"
+                  variant="primary"
+                  onClick={() => {
+                    act((s, c) => replanRest(s, day, addDays(day, 1), c), { success: `Moved ${rest.length} task${rest.length === 1 ? '' : 's'} to ${formatDay(addDays(day, 1), today).toLowerCase()}` });
+                    setConfirmMove(false);
+                  }}
+                >
+                  Move
+                </Button>
+                <Button size="xs" variant="ghost" onClick={() => setConfirmMove(false)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <button type="button" className="flex items-center gap-1.5 text-left text-ink-soft hover:text-violet-soft" onClick={() => setConfirmMove(true)}>
+                <CalendarClock size={12} aria-hidden="true" /> Re-plan the rest of the day: move {rest.length} unfinished task{rest.length === 1 ? '' : 's'} below the top 3 to tomorrow
+              </button>
+            ))}
+        </div>
+      )}
       <AddFromTodos day={day} />
       <StudyPlanTasks day={day} />
       <div className="mt-4 border-t border-line pt-3">
@@ -515,6 +567,7 @@ function DayChip({ day, onOpen }: { day: DayKey; onOpen: () => void }) {
           <p className={cn('truncate text-sm', main?.text ? (main.done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink') : 'text-ink-faint')}>{main?.text || 'No Main Quest'}</p>
           <p className="num text-[11px] text-ink-muted">
             {plan.tasks.filter((t) => t.done).length}/{plan.tasks.length} tasks · {hoursLabel(b.scheduled)} blocked
+            {adhocOn(state, day).count > 0 && <span className="text-ember-soft"> · ⚡{adhocOn(state, day).count} ad-hoc</span>}
           </p>
         </div>
         {q.perfect ? <Badge tone="jade">Perfect</Badge> : q.cleared ? <Badge tone="arc">Cleared</Badge> : missed && q.planned ? <Badge tone="rose">Missed</Badge> : null}
@@ -563,7 +616,15 @@ function WeekView({ day, setDay, openDay }: { day: DayKey; setDay: (d: DayKey) =
             />
           </Panel>
         </div>
-        <Panel title={`Days · ${raid.clearedDays} of ${WEEK_DAYS_TO_CLEAR} cleared`} className="lg:col-span-5">
+        <Panel
+          title={`Days · ${raid.clearedDays} of ${WEEK_DAYS_TO_CLEAR} cleared`}
+          className="lg:col-span-5"
+          action={(() => {
+            const w = daysBetween(start, addDays(start, 6)).map((d) => adhocOn(state, d));
+            const n = w.reduce((a, x) => a + x.count, 0);
+            return n ? <span className="num text-[11px] text-ember-soft" title="Tasks that came up unplanned this week">⚡ {n} ad-hoc · {hoursText(w.reduce((a, x) => a + x.min, 0))}</span> : undefined;
+          })()}
+        >
           <ul className="flex flex-col gap-2">
             {daysBetween(start, addDays(start, 6)).map((d) => (
               <DayChip key={d} day={d} onOpen={() => openDay(d)} />

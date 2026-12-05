@@ -148,6 +148,7 @@ export function migrate(raw: unknown): AppState {
     questionReviews: cleanQuestionReviews(payload.questionReviews),
     todos: cleanTodos(payload.todos),
     timeBlocks: cleanTimeBlocks(payload.timeBlocks),
+    plannerPrefs: cleanPlannerPrefs(payload.plannerPrefs),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -299,6 +300,22 @@ const DOMS = ['dsa', 'hld', 'lld'];
 const QUALITIES = ['success', 'partial', 'fail'];
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
+/** Saved day templates, or nothing if never used (see store/sync `keepAdded`). */
+export function cleanPlannerPrefs(v: unknown): AppState['plannerPrefs'] {
+  if (!isObj(v)) return undefined;
+  const minute = (x: unknown, lo: number, hi: number) => typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi;
+  const templates = (Array.isArray(v.templates) ? v.templates : [])
+    .filter((t): t is Record<string, unknown> => isObj(t) && typeof t.id === 'string' && typeof t.name === 'string')
+    .map((t) => ({
+      id: t.id as string,
+      name: t.name as string,
+      blocks: (Array.isArray(t.blocks) ? t.blocks : [])
+        .filter((b): b is Record<string, unknown> => isObj(b) && typeof b.text === 'string' && minute(b.start, 0, 1439) && minute(b.end, 1, 1440) && (b.end as number) > (b.start as number))
+        .map((b) => ({ start: b.start as number, end: b.end as number, text: b.text as string, cat: BLOCK_CATEGORIES.some((c) => c.id === b.cat) ? (b.cat as BlockCategory) : 'deep' })),
+    }));
+  return { templates };
+}
+
 /** Minute-exact time blocks by day, or nothing if never used (see store/sync `keepAdded`). */
 export function cleanTimeBlocks(v: unknown): AppState['timeBlocks'] {
   if (!isObj(v)) return undefined;
@@ -332,6 +349,7 @@ export function cleanTodos(v: unknown): TodoState | undefined {
       area: areaOf(t.area) ?? 'work',
       createdAt: str(t.createdAt),
       ...(t.done === true ? { done: true, ...(isDayKey(t.doneAt) ? { doneAt: t.doneAt as string } : {}) } : {}),
+      ...(t.adhoc === true ? { adhoc: true } : {}),
     }));
   const meta: Record<string, TaskMeta> = {};
   if (isObj(v.meta)) {
@@ -341,8 +359,9 @@ export function cleanTodos(v: unknown): TodoState | undefined {
       const hour = typeof m.hour === 'number' && Number.isInteger(m.hour) && m.hour >= 0 && m.hour <= 23 ? m.hour : undefined;
       const start = typeof m.start === 'number' && Number.isInteger(m.start) && m.start >= 0 && m.start < 1440 ? m.start : undefined;
       const goal = typeof m.goal === 'string' && m.goal ? m.goal : undefined;
-      if (area || hour !== undefined || start !== undefined || goal)
-        meta[id] = { ...(area ? { area } : {}), ...(hour !== undefined ? { hour } : {}), ...(start !== undefined ? { start } : {}), ...(goal ? { goal } : {}) };
+      const adhoc = m.adhoc === true;
+      if (area || hour !== undefined || start !== undefined || goal || adhoc)
+        meta[id] = { ...(area ? { area } : {}), ...(hour !== undefined ? { hour } : {}), ...(start !== undefined ? { start } : {}), ...(goal ? { goal } : {}), ...(adhoc ? { adhoc: true } : {}) };
     }
   }
   return { inbox, meta };

@@ -5,6 +5,7 @@ import type { NutritionState } from './nutrition';
 import type { BlockEvent, ProductivityState } from './productivity';
 import type { Question } from './questions';
 import type { TodoState } from './todos';
+import type { PlannerPrefs } from './templates';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -326,6 +327,8 @@ export interface AppState {
    * uses its hourly blocks in `productivity`. Its own field so an older copy of the app can't strip it.
    */
   timeBlocks?: Record<DayKey, BlockEvent[]>;
+  /** Planner preferences such as saved day templates. Absent until first used. */
+  plannerPrefs?: PlannerPrefs;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**
