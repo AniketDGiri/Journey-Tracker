@@ -7,6 +7,8 @@ import { useStore } from '../store/AppStore';
 import { PROD_XP, clockHours, dayPlan, removeTask, updateTask } from '../engine/productivity';
 import {
   addTodo,
+  linkStudyGoal,
+  taskForGoal,
   outcomesToTasks,
   placeTaskAt,
   clearDoneTodos,
@@ -28,7 +30,10 @@ import {
 } from '../engine/todos';
 import { addDays, formatDay, shortWeekday } from '../lib/date';
 import { cn } from '../lib/cn';
-import { setTaskDone } from '../engine/timeline';
+import { setTaskDone, studyLink } from '../engine/timeline';
+import { evaluateGoals } from '../engine/plan';
+import { studyTasksFor } from './studyTasks';
+import { DomainTag } from './bits';
 import { Button, Panel } from './ui';
 import { SystemTag } from './system';
 import { CommitInput, ProdStrip, Tick } from './productivity';
@@ -406,6 +411,27 @@ function PlannedRow({ item, openDay }: { item: ScheduledTodo; openDay: (d: DayKe
   );
 }
 
+// ── Ticking a task (plain, or standing for a study goal) ─────────────────
+
+type Store = ReturnType<typeof useStore>;
+
+/**
+ * What a task's tick box does. A plain task (or a study question or step) is ticked; a whole study
+ * item is done by logging work on it, so its box opens the log sheet.
+ */
+export function tickProps(store: Store, open: ReturnType<typeof useUI>['open'], day: DayKey, task: PlanTask, success: string) {
+  const link = studyLink(store.state, task.id);
+  if (link?.kind === 'item') {
+    if (task.done) return { onClick: () => {}, disabled: true, label: `${task.title}: done (work logged)` };
+    return { onClick: () => open({ type: 'log', domain: link.domain, itemId: link.itemId }), disabled: false, label: `${task.title}: log work to complete` };
+  }
+  return {
+    onClick: () => store.act((s, c) => setTaskDone(s, day, task.id, !task.done, c), { silent: task.done, success }),
+    disabled: false,
+    label: task.done ? `${task.title}: not done` : `${task.title}: done`,
+  };
+}
+
 // ── The Day planner's task list ──────────────────────────────────────────
 
 const AREA_TAG: Record<TodoArea, string> = { personal: 'border-rose/40 text-rose', work: 'border-arc-soft/50 text-arc-soft' };
@@ -416,7 +442,10 @@ const AREA_TAG: Record<TodoArea, string> = { personal: 'border-rose/40 text-rose
  * (tasks already on the clock are not listed, so the arrows step over them).
  */
 export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; task: PlanTask; index: number; above?: string; below?: { id: string; next: string | null } }) {
-  const { state, act } = useStore();
+  const store = useStore();
+  const { state, act } = store;
+  const { open } = useUI();
+  const link = studyLink(state, task.id);
   const meta = taskMeta(state, task.id);
   const main = index < MAIN_TASKS;
   const silent = { silent: true } as const;
@@ -437,12 +466,7 @@ export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; ta
         >
           {index + 1}
         </span>
-        <Tick
-          size="sm"
-          done={task.done}
-          label={task.done ? `${task.title}: not done` : `${task.title}: done`}
-          onClick={() => act((s, c) => setTaskDone(s, day, task.id, !task.done, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
-        />
+        <Tick size="sm" done={task.done} {...tickProps(store, open, day, task, game ? `Task done · +${PROD_XP.task} XP` : 'Task done')} />
         <CommitInput
           value={task.title}
           aria-label="Task"
@@ -454,6 +478,11 @@ export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; ta
         </IconBtn>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-[22px]">
+        {link ? (
+          <span className="flex h-6 items-center" title="From your study plan (Week Plan): ticking it ticks it there" aria-label="From your study plan">
+            {link.domain ? <DomainTag domain={link.domain} /> : <span className="text-[10px] text-violet-soft">Study</span>}
+          </span>
+        ) : (
         <button
           type="button"
           onClick={() => act((s) => setTaskArea(s, day, task.id, nextArea[meta.area ?? 'none']), silent)}
@@ -462,6 +491,7 @@ export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; ta
         >
           {meta.area === 'work' ? 'Work' : meta.area === 'personal' ? 'Personal' : '+ Area'}
         </button>
+        )}
         <select
           aria-label={`${task.title}: time`}
           value=""
@@ -519,7 +549,10 @@ const TOP_HINTS = ['Main Quest: the task that must happen today', 'Second most i
  * first three of the task list, so picking one here moves it up there, and ticking one ticks the task.
  */
 export function TopTasks({ day }: { day: DayKey }) {
-  const { state, act } = useStore();
+  const store = useStore();
+  const { state, act, today } = store;
+  const { open } = useUI();
+  const study = studyTasksFor(evaluateGoals(state, today), day).filter((v) => !taskForGoal(state, day, v.goal.id) && v.status !== 'done');
   const plan = dayPlan(state, day);
   const tasks = plan.tasks;
   const game = state.settings.gamification;
@@ -547,9 +580,14 @@ export function TopTasks({ day }: { day: DayKey }) {
               <select
                 aria-label={`Top task ${i + 1}`}
                 value={t?.id ?? ''}
-                disabled={!tasks.length}
+                disabled={!tasks.length && !study.length}
                 className={cn('st-input h-10 min-w-0 flex-1 px-2.5 text-sm', !t && 'text-ink-faint', t?.done && 'text-ink-muted')}
-                onChange={(e) => e.target.value && act((s, c) => placeTaskAt(s, day, e.target.value, i, c), { silent: true })}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (!v) return;
+                  if (v.startsWith('goal:')) act((s, c) => linkStudyGoal(s, day, v.slice(5), c, Math.min(i, tasks.length)), { success: 'Added from your study plan' });
+                  else act((s, c) => placeTaskAt(s, day, v, i, c), { silent: true });
+                }}
               >
                 {!t && <option value="">{TOP_HINTS[i]}</option>}
                 {tasks.map((x, k) => (
@@ -558,26 +596,36 @@ export function TopTasks({ day }: { day: DayKey }) {
                     {x.title}
                   </option>
                 ))}
+                {study.length > 0 && (
+                  <optgroup label="From your study plan">
+                    {study.map((v) => (
+                      <option key={v.goal.id} value={`goal:${v.goal.id}`}>
+                        {v.domain ? `${v.domain.toUpperCase()} · ` : ''}
+                        {v.title}
+                        {v.parent ? ` · ${v.parent}` : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               {area && <span className={cn('hidden h-6 shrink-0 items-center rounded-full border px-2 text-[10px] font-medium sm:flex', AREA_TAG[area])}>{area === 'work' ? 'Work' : 'Personal'}</span>}
-              <Tick
-                done={!!t?.done}
-                disabled={!t}
-                label={t ? (t.done ? `${t.title}: not done` : `${t.title}: done`) : `Pick top task ${i + 1} first`}
-                onClick={() => t && act((s, c) => setTaskDone(s, day, t.id, !t.done, c), { silent: t.done, success: `${i === 0 ? 'Main Quest complete' : 'Top task done'}${game ? ` · +${PROD_XP.outcome + PROD_XP.task} XP` : ''}` })}
-              />
+              {t ? (
+                <Tick done={t.done} {...tickProps(store, open, day, t, `${i === 0 ? 'Main Quest complete' : 'Top task done'}${game ? ` · +${PROD_XP.outcome + PROD_XP.task} XP` : ''}`)} />
+              ) : (
+                <Tick done={false} disabled label={`Pick top task ${i + 1} first`} onClick={() => {}} />
+              )}
             </li>
           );
         })}
       </ol>
       {tasks.length === 0 ? (
         <div className="mt-3">
-          <p className="text-xs text-ink-muted">No tasks on this day yet. Plan to-dos for it from the To-do page, or pull them in here:</p>
+          <p className="text-xs text-ink-muted">No tasks on this day yet. Pick from your study plan above, plan to-dos for it from the To-do page, or pull them in here:</p>
           <AddFromTodos day={day} />
         </div>
       ) : (
         <p className="mt-3 text-[11px] text-ink-muted">
-          Picked from this day’s tasks. They’re the first three in the task list: picking one here moves it up there, and dragging there changes them here.
+          Picked from this day’s tasks and your study plan for it. They’re the first three in the task list: picking one here moves it up there, and dragging there changes them here.
         </p>
       )}
     </div>

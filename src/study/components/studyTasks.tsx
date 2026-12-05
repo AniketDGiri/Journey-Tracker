@@ -1,4 +1,5 @@
-import { BookOpen, Check, NotebookPen } from 'lucide-react';
+import { BookOpen, Check, ListPlus, NotebookPen } from 'lucide-react';
+import { linkStudyGoal, taskForGoal } from '../engine/todos';
 import type { DayKey } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
@@ -29,7 +30,8 @@ export function studyTasksFor(views: GoalView[], day: DayKey): GoalView[] {
 
 export function StudyPlanTasks({ day }: { day: DayKey }) {
   const { state, today } = useStore();
-  const list = studyTasksFor(evaluateGoals(state, today), day);
+  // Goals already among this day's tasks are shown (and ranked) in the task list instead.
+  const list = studyTasksFor(evaluateGoals(state, today), day).filter((v) => !taskForGoal(state, day, v.goal.id));
   if (!list.length) return null;
   const done = list.filter((v) => v.status === 'done').length;
   return (
@@ -42,15 +44,15 @@ export function StudyPlanTasks({ day }: { day: DayKey }) {
       </h4>
       <ul className="mt-1.5 flex flex-col gap-1">
         {list.map((v) => (
-          <StudyRow key={v.goal.id} view={v} />
+          <StudyRow key={v.goal.id} view={v} day={day} />
         ))}
       </ul>
-      <p className="mt-1.5 text-[10px] text-ink-faint">Planned in Week Plan. Ticking here ticks it there too.</p>
+      <p className="mt-1.5 text-[10px] text-ink-faint">Planned in Week Plan. Ticking here ticks it there too. Add one to your tasks to rank it, make it a top task or put it on the clock.</p>
     </section>
   );
 }
 
-function StudyRow({ view }: { view: GoalView }) {
+function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
   const { act, today } = useStore();
   const { open } = useUI();
   const openQuestions = useOpenQuestions();
@@ -124,6 +126,17 @@ function StudyRow({ view }: { view: GoalView }) {
           {status === 'missed' && <span className="text-ember-soft">Not done</span>}
         </span>
       </button>
+      {!done && (
+        <button
+          type="button"
+          onClick={() => act((s, c) => linkStudyGoal(s, day, goal.id, c), { success: 'Added to your tasks' })}
+          aria-label={`Add ${view.title} to your tasks`}
+          title="Add to your tasks (rank it, make it a top task, put it on the clock)"
+          className="shrink-0 rounded-md p-1 text-ink-faint hover:bg-surface-3 hover:text-ink"
+        >
+          <ListPlus size={14} />
+        </button>
+      )}
     </li>
   );
 }

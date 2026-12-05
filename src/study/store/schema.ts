@@ -340,7 +340,9 @@ export function cleanTodos(v: unknown): TodoState | undefined {
       const area = areaOf(m.area);
       const hour = typeof m.hour === 'number' && Number.isInteger(m.hour) && m.hour >= 0 && m.hour <= 23 ? m.hour : undefined;
       const start = typeof m.start === 'number' && Number.isInteger(m.start) && m.start >= 0 && m.start < 1440 ? m.start : undefined;
-      if (area || hour !== undefined || start !== undefined) meta[id] = { ...(area ? { area } : {}), ...(hour !== undefined ? { hour } : {}), ...(start !== undefined ? { start } : {}) };
+      const goal = typeof m.goal === 'string' && m.goal ? m.goal : undefined;
+      if (area || hour !== undefined || start !== undefined || goal)
+        meta[id] = { ...(area ? { area } : {}), ...(hour !== undefined ? { hour } : {}), ...(start !== undefined ? { start } : {}), ...(goal ? { goal } : {}) };
     }
   }
   return { inbox, meta };

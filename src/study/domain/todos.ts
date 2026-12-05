@@ -37,6 +37,8 @@ export interface TaskMeta {
   hour?: number;
   /** When it starts on the clock, in minutes from midnight (its length is the task's estimate). */
   start?: number;
+  /** A study goal (Week Plan) this task stands for: done when that goal is done, and ticking it ticks the goal. */
+  goal?: string;
 }
 
 /** When a task starts on the clock, in minutes from midnight (older entries have only the hour). */

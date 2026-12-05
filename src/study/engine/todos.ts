@@ -3,6 +3,7 @@ import { emptyTodos, startOf, type TaskMeta, type Todo, type TodoArea, type Todo
 import { emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
+import { evaluateGoals } from './plan';
 import { carryOver, dayBlocks, dayPlan, prodOf, setOutcome, updateTask, writeDayBlocks } from './productivity';
 
 /**
@@ -28,6 +29,7 @@ function setMeta(t: TodoState, id: string, patch: Partial<TaskMeta> | null): Tod
     const next: TaskMeta = { ...meta[id], ...patch };
     if (next.hour === undefined) delete next.hour;
     if (next.start === undefined) delete next.start;
+    if (next.goal === undefined) delete next.goal;
     if (next.area === undefined) delete next.area;
     if (Object.keys(next).length) meta[id] = next;
     else delete meta[id];
@@ -250,8 +252,37 @@ export function forgetTask(state: AppState, day: DayKey, id: string, ctx: Ctx): 
 /** Tasks carried over to a new id keep their area (not their hour: that was the old day's). */
 export function copyArea(state: AppState, pairs: [from: string, to: string][]): AppState {
   const t = todosOf(state);
-  if (!pairs.some(([a]) => t.meta[a]?.area)) return state;
-  return withTodos(state, (s) => pairs.reduce((acc, [a, b]) => (s.meta[a]?.area ? setMeta(acc, b, { area: s.meta[a].area }) : acc), s));
+  if (!pairs.some(([a]) => t.meta[a]?.area || t.meta[a]?.goal)) return state;
+  return withTodos(state, (s) =>
+    pairs.reduce((acc, [a, b]) => (s.meta[a]?.area || s.meta[a]?.goal ? setMeta(acc, b, { area: s.meta[a].area, goal: s.meta[a].goal }) : acc), s),
+  );
+}
+
+// ── Study goals as tasks ─────────────────────────────────────────────────
+
+/** The task on `day` that stands for study goal `goalId`, if any. */
+export function taskForGoal(state: AppState, day: DayKey, goalId: string): PlanTask | undefined {
+  const meta = todosOf(state).meta;
+  return dayPlan(state, day).tasks.find((t) => meta[t.id]?.goal === goalId);
+}
+
+/**
+ * Makes a study goal (Week Plan) one of the day's tasks, so it can be ranked, made a top task and
+ * put on the clock. Its done-ness stays the goal's (see dayPlan). `at` places it in the ranking.
+ */
+export function linkStudyGoal(state: AppState, day: DayKey, goalId: string, ctx: Ctx, at?: number): AppState {
+  let next = state;
+  let task = taskForGoal(state, day, goalId);
+  if (!task) {
+    const view = evaluateGoals(state, ctx.today).find((v) => v.goal.id === goalId);
+    if (!view) throw new ActionError('That study goal is no longer planned.');
+    const title = clip(view.parent ? `${view.title} · ${view.parent}` : view.title);
+    task = { id: uid('task'), title, min: 30, done: false };
+    const t = task;
+    next = editDay(next, day, ctx, (d) => ({ ...d, tasks: [...d.tasks, t] }));
+    next = withTodos(next, (s) => setMeta(s, t.id, { goal: goalId }));
+  }
+  return at === undefined ? next : placeTaskAt(next, day, task.id, at, ctx);
 }
 
 /** Unfinished tasks of one day copied onto another, keeping their Personal/Work area. */

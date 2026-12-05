@@ -1,9 +1,12 @@
-import type { AppState, DayKey } from '../domain/types';
+import type { AppState, DayKey, Domain } from '../domain/types';
 import type { BlockCategory, BlockEvent } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
 import { dayBlocks, dayPlan, updateTask, writeDayBlocks } from './productivity';
-import { taskStart } from './todos';
+import { taskMeta, taskStart } from './todos';
+import { toggleSubItem } from './actions';
+import { setAnswered } from './questions';
+import { evaluateGoals } from './plan';
 
 /**
  * The day as a calendar: time blocks to the minute (moved and resized in quarter hours), and the
@@ -91,10 +94,41 @@ function setDoneFlags(state: AppState, day: DayKey, ids: Set<string>, done: bool
 }
 
 /** Ticks a block, and every task on the clock inside it (unticking unticks them too). */
+/** How a task linked to a study goal is ticked: a question is answered, a step ticked; a whole item needs work logged. */
+export function studyLink(state: AppState, taskId: string): { kind: 'question' | 'step' | 'item'; itemId?: string; domain?: Domain; title: string } | undefined {
+  const goalId = taskMeta(state, taskId).goal;
+  if (!goalId) return undefined;
+  const v = evaluateGoals(state, '9999-12-31').find((x) => x.goal.id === goalId);
+  if (!v) return undefined;
+  if (v.goal.questionId) return { kind: 'question', title: v.title, domain: v.domain };
+  if (v.goal.subItemId) return { kind: 'step', itemId: v.goal.itemId, domain: v.domain, title: v.title };
+  return { kind: 'item', itemId: v.goal.itemId, domain: v.domain, title: v.title };
+}
+
+/** Applies a tick to the study goal behind a task (nothing for a plain task). */
+function tickStudy(state: AppState, taskId: string, done: boolean, ctx: Ctx): AppState {
+  const goalId = taskMeta(state, taskId).goal;
+  if (!goalId) return state;
+  const v = evaluateGoals(state, ctx.today).find((x) => x.goal.id === goalId);
+  if (!v) return state;
+  if ((v.status === 'done') === done) return state;
+  if (v.goal.questionId) return setAnswered(state, v.goal.questionId, done, ctx);
+  if (v.goal.subItemId && v.subItem) return toggleSubItem(state, v.goal.itemId, v.goal.subItemId, ctx);
+  throw new ActionError(done ? `Log work on “${v.title}” to complete it.` : `“${v.title}” is done because work was logged on it.`);
+}
+
 export function setBlockDone(state: AppState, day: DayKey, id: string, done: boolean, ctx: Ctx): AppState {
   const b = find(state, day, id);
   let next = setDoneFlags(state, day, new Set([id]), done, ctx);
-  for (const t of tasksIn(next, day, b)) if (t.done !== done) next = updateTask(next, day, t.id, { done }, ctx);
+  for (const t of tasksIn(next, day, b)) {
+    if (t.done === done) continue;
+    try {
+      next = tickStudy(next, t.id, done, ctx);
+    } catch {
+      continue; // a whole study item is only done by logging work on it
+    }
+    next = updateTask(next, day, t.id, { done }, ctx);
+  }
   return next;
 }
 
@@ -103,7 +137,8 @@ export function setBlockDone(state: AppState, day: DayKey, id: string, done: boo
  * unticking the task unticks the block.
  */
 export function setTaskDone(state: AppState, day: DayKey, id: string, done: boolean, ctx: Ctx): AppState {
-  let next = updateTask(state, day, id, { done }, ctx);
+  let next = tickStudy(state, id, done, ctx);
+  next = updateTask(next, day, id, { done }, ctx);
   const around = blocksAround(next, day, id);
   if (!around.length) return next;
   const ids = new Set(around.filter((b) => !done || tasksIn(next, day, b).every((t) => t.done)).map((b) => b.id));

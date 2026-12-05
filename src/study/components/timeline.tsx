@@ -6,10 +6,11 @@ import { MAIN_TASKS, clockTime, type TodoArea } from '../domain/todos';
 import { useStore } from '../store/AppStore';
 import { PROD_XP, clockHours, dayBlocks, dayPlan, updateTask } from '../engine/productivity';
 import { setTaskStart, taskMeta, taskStart } from '../engine/todos';
-import { addBlock, removeBlock, setBlockDone, setTaskDone, tasksIn, updateBlock } from '../engine/timeline';
+import { addBlock, removeBlock, setBlockDone, tasksIn, updateBlock } from '../engine/timeline';
 import { cn } from '../lib/cn';
 import { Button } from './ui';
-import { useDropTarget } from './todos';
+import { tickProps, useDropTarget } from './todos';
+import { useUI } from '../store/ui';
 
 /**
  * The day as a calendar: blocks (the purpose of each hour) on the left, tasks on the clock on the
@@ -441,7 +442,9 @@ function BlockEditor({ day, editing, top, onClose }: { day: DayKey; editing: Edi
 // ── A task ───────────────────────────────────────────────────────────────
 
 function TaskEvent({ day, p, dayStart, dayEnd }: { day: DayKey; p: Placed; dayStart: number; dayEnd: number }) {
-  const { state, act } = useStore();
+  const store = useStore();
+  const { state, act } = store;
+  const { open } = useUI();
   const { task } = p;
   const area = taskMeta(state, task.id).area ?? 'none';
   const game = state.settings.gamification;
@@ -483,11 +486,7 @@ function TaskEvent({ day, p, dayStart, dayEnd }: { day: DayKey; p: Placed; daySt
         <span {...handlers('move')} className="-ml-0.5 shrink-0 touch-none text-ink-faint [@media(hover:hover)]:hidden" aria-hidden="true">
           <GripVertical size={12} />
         </span>
-        <MiniTick
-          done={task.done}
-          label={task.done ? `${task.title}: not done` : `${task.title}: done`}
-          onClick={() => act((s, c) => setTaskDone(s, day, task.id, !task.done, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
-        />
+        <MiniTick done={task.done} {...tickProps(store, open, day, task, game ? `Task done · +${PROD_XP.task} XP` : 'Task done')} />
         {p.rank < MAIN_TASKS && (
           <span className="num grid h-4 w-4 shrink-0 place-items-center rounded-full bg-violet text-[9px] font-semibold text-white" title={`Main task ${p.rank + 1}`}>
             {p.rank + 1}

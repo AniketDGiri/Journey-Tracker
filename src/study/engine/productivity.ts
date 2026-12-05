@@ -20,6 +20,7 @@ import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
 import { levelInfo, type LevelInfo } from './progression';
 import { LIFE_RANKS, lifeRank } from './life';
+import { evaluateGoals } from './plan';
 
 /**
  * The Productivity System. Plans are written by hand; XP, rank, streak and quests are all
@@ -29,7 +30,38 @@ import { LIFE_RANKS, lifeRank } from './life';
 // ── Reading ──────────────────────────────────────────────────────────────
 
 export const prodOf = (state: AppState): ProductivityState => state.productivity ?? emptyProductivity();
-export const dayPlan = (state: AppState, day: DayKey): DayPlan => prodOf(state).days[day] ?? emptyDayPlan();
+/** Study goal id → the day it was done (null: not done). Cached per state. */
+const goalDoneCache = new WeakMap<AppState, Map<string, DayKey | null>>();
+function goalsDone(state: AppState): Map<string, DayKey | null> {
+  let m = goalDoneCache.get(state);
+  if (!m) {
+    // When a goal was done doesn't depend on "today"; any day works for the evaluation.
+    m = new Map(evaluateGoals(state, '9999-12-31').map((v) => [v.goal.id, v.completedOn ?? null]));
+    goalDoneCache.set(state, m);
+  }
+  return m;
+}
+
+/**
+ * A day's plan. A task that stands for a study goal (Week Plan) reads its done-ness from the goal,
+ * so ticking it in the study section shows here too, and the other way round.
+ */
+export function dayPlan(state: AppState, day: DayKey): DayPlan {
+  const plan = prodOf(state).days[day] ?? emptyDayPlan();
+  const meta = state.todos?.meta;
+  if (!meta || !plan.tasks.some((t) => meta[t.id]?.goal)) return plan;
+  const done = goalsDone(state);
+  return {
+    ...plan,
+    tasks: plan.tasks.map((t): PlanTask => {
+      const g = meta[t.id]?.goal;
+      if (!g || !done.has(g)) return t;
+      const on = done.get(g);
+      const { doneAt: _a, ...rest } = t;
+      return on ? { ...rest, done: true, doneAt: on } : { ...rest, done: false };
+    }),
+  };
+}
 export const weekPlan = (state: AppState, day: DayKey): PeriodPlan => prodOf(state).weeks[startOfWeek(day)] ?? emptyPeriodPlan();
 export const monthPlan = (state: AppState, day: DayKey): PeriodPlan => prodOf(state).months[startOfMonth(day)] ?? emptyPeriodPlan();
 
@@ -440,7 +472,8 @@ export function prodSummary(state: AppState, today: DayKey): ProdSummary {
 
   // Everything planned counts, future days included: ticking work done ahead is real work.
   let dayXp = 0;
-  for (const [day, plan] of Object.entries(p.days)) {
+  for (const day of Object.keys(p.days)) {
+    const plan = dayPlan(state, day);
     const q = prodDayQuest(state, day);
     dayXp += (q.cleared ? PROD_XP.questCleared : 0) + (q.perfect ? PROD_XP.questPerfect : 0);
     dayXp += dayOutcomes(state, day).filter((o) => o.done).length * PROD_XP.outcome;
@@ -527,7 +560,7 @@ export interface ProdAchievementResult {
   earned: boolean;
 }
 
-const allDays = (c: ProdCtx) => Object.values(prodOf(c.state).days);
+const allDays = (c: ProdCtx) => Object.keys(prodOf(c.state).days).map((day) => dayPlan(c.state, day));
 const mainQuests = (c: ProdCtx) => Object.keys(prodOf(c.state).days).filter((day) => dayOutcomes(c.state, day)[0]?.done).length;
 const tasksDone = (c: ProdCtx) => allDays(c).reduce((n, d) => n + d.tasks.filter((t) => t.done).length, 0);
 const deepKept = (c: ProdCtx) => Math.floor(Object.keys(prodOf(c.state).days).reduce((n, day) => n + keptMinutes(c.state, day).deep, 0) / 60);
