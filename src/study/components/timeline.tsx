@@ -1,0 +1,469 @@
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { Check, GripVertical, Plus, Trash2, X } from 'lucide-react';
+import type { DayKey } from '../domain/types';
+import { BLOCK_CATEGORIES, type BlockCategory, type PlanTask } from '../domain/productivity';
+import { MAIN_TASKS, clockTime, type TodoArea } from '../domain/todos';
+import { useStore } from '../store/AppStore';
+import { PROD_XP, clockHours, dayPlan, updateTask } from '../engine/productivity';
+import { setTaskStart, taskMeta, taskStart } from '../engine/todos';
+import { addGroup, blockGroups, moveGroup, removeGroup, resizeGroup, setGroup, type BlockGroup } from '../engine/timeline';
+import { cn } from '../lib/cn';
+import { Button } from './ui';
+import { useDropTarget } from './todos';
+
+/**
+ * The day as a calendar: blocks (the purpose of each hour) on the left, tasks on the clock on the
+ * right, each as tall as it lasts. Drag to move, drag the bottom edge to resize.
+ */
+
+/** Pixels per minute: an hour is 60 px tall. */
+const PPM = 1;
+/** Tasks move and resize in quarter hours; blocks in whole hours. */
+const SNAP = 15;
+const snap = (m: number) => Math.round(m / SNAP) * SNAP;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+const CAT_STYLE: Record<BlockCategory, string> = {
+  deep: 'border-violet-soft/50 bg-violet-soft/[0.13]',
+  meetings: 'border-ember/50 bg-ember/[0.13]',
+  learning: 'border-arc-soft/50 bg-arc-soft/[0.13]',
+  admin: 'border-ink-faint/60 bg-ink-faint/[0.12]',
+  break: 'border-jade/50 bg-jade/[0.13]',
+  personal: 'border-rose/50 bg-rose/[0.13]',
+};
+const AREA_STYLE: Record<TodoArea | 'none', string> = {
+  work: 'border-arc-soft/70 bg-arc-soft/[0.22]',
+  personal: 'border-rose/70 bg-rose/[0.2]',
+  none: 'border-violet/70 bg-violet/[0.22]',
+};
+
+// ── Dragging with the pointer (mouse, pen and touch) ─────────────────────
+
+type Mode = 'move' | 'resize';
+
+/**
+ * Drag to move or resize. With a mouse the whole event moves; on touch only its grip does, so the
+ * timeline still scrolls under a finger. A click (no movement) is left to `onClick`.
+ */
+function useAdjust(onEnd: (dy: number, mode: Mode) => void) {
+  const [drag, setDrag] = useState<{ mode: Mode; dy: number } | null>(null);
+  const cur = useRef<{ y: number; mode: Mode; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  const begin = (mode: Mode, anyPointer: boolean) => (e: RPointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || (!anyPointer && e.pointerType === 'touch')) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    cur.current = { y: e.clientY, mode, moved: false };
+  };
+  const handlers = (mode: Mode, anyPointer = true) => ({
+    onPointerDown: begin(mode, anyPointer),
+    onPointerMove: (e: RPointerEvent<HTMLElement>) => {
+      const c = cur.current;
+      if (!c) return;
+      const dy = e.clientY - c.y;
+      if (Math.abs(dy) > 3) c.moved = true;
+      if (c.moved) setDrag({ mode: c.mode, dy });
+    },
+    onPointerUp: (e: RPointerEvent<HTMLElement>) => {
+      const c = cur.current;
+      cur.current = null;
+      setDrag(null);
+      if (!c?.moved) return;
+      dragged.current = true;
+      window.setTimeout(() => (dragged.current = false), 0);
+      onEnd(e.clientY - c.y, c.mode);
+    },
+    onPointerCancel: () => {
+      cur.current = null;
+      setDrag(null);
+    },
+  });
+  /** Was the click that just happened the end of a drag? */
+  const wasDrag = () => dragged.current;
+  return { drag, handlers, wasDrag };
+}
+
+/** Keeps a button inside an event from starting a drag. */
+const stop = { onPointerDown: (e: RPointerEvent) => e.stopPropagation() };
+
+function MiniTick({ done, label, onClick, disabled }: { done: boolean; label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={done}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      {...stop}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className={cn(
+        'grid h-4 w-4 shrink-0 place-items-center rounded border disabled:opacity-30',
+        done ? 'border-jade/70 bg-jade/20 text-jade' : 'border-line-strong bg-surface/60 text-transparent hover:border-violet/60',
+      )}
+    >
+      <Check size={10} />
+    </button>
+  );
+}
+
+function ResizeHandle({ props, label }: { props: ReturnType<ReturnType<typeof useAdjust>['handlers']>; label: string }) {
+  return (
+    <span {...props} title={label} aria-hidden="true" className="group/rs absolute inset-x-0 bottom-0 flex h-2.5 cursor-ns-resize touch-none items-end justify-center">
+      <span className="mb-0.5 h-1 w-8 rounded-full bg-ink-faint/50 opacity-0 transition-opacity group-hover/rs:opacity-100 [@media(hover:none)]:opacity-70" />
+    </span>
+  );
+}
+
+// ── The timeline ─────────────────────────────────────────────────────────
+
+interface Placed {
+  task: PlanTask;
+  rank: number;
+  start: number;
+  end: number;
+  col: number;
+  cols: number;
+}
+
+/** Side-by-side columns for tasks whose times overlap, like a calendar. */
+function layout(items: { task: PlanTask; rank: number; start: number }[]): Placed[] {
+  const sorted = items.map((x) => ({ ...x, end: x.start + Math.max(SNAP, x.task.min) })).sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: Placed[] = [];
+  let cluster: Placed[] = [];
+  let clusterEnd = -1;
+  const close = () => {
+    const cols = Math.max(1, ...cluster.map((p) => p.col + 1));
+    cluster.forEach((p) => (p.cols = cols));
+    cluster = [];
+  };
+  for (const x of sorted) {
+    if (x.start >= clusterEnd) close();
+    const ends: number[] = [];
+    cluster.forEach((p) => (ends[p.col] = Math.max(ends[p.col] ?? 0, p.end)));
+    let col = ends.findIndex((e) => e <= x.start);
+    if (col < 0) col = ends.length;
+    const p: Placed = { ...x, col, cols: 1 };
+    cluster.push(p);
+    out.push(p);
+    clusterEnd = Math.max(clusterEnd, x.end);
+  }
+  close();
+  return out;
+}
+
+function useNow(on: boolean): number {
+  const at = () => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  };
+  const [now, setNow] = useState(at);
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setInterval(() => setNow(at()), 60_000);
+    return () => window.clearInterval(t);
+  }, [on]);
+  return now;
+}
+
+type Editing = { from: number; to: number; group?: BlockGroup };
+
+export function DayTimeline({ day }: { day: DayKey }) {
+  const { state, act, today } = useStore();
+  const hours = clockHours(state);
+  const startH = hours[0];
+  const endH = hours[hours.length - 1] + 1;
+  const dayStart = startH * 60;
+  const dayEnd = endH * 60;
+  const plan = dayPlan(state, day);
+  const groups = blockGroups(state, day).filter((g) => g.to > startH && g.from < endH);
+  const onClock = plan.tasks.map((task, rank) => ({ task, rank, start: taskStart(state, task.id) })).filter((x): x is { task: PlanTask; rank: number; start: number } => x.start !== undefined);
+  const shown = onClock.filter((x) => x.start >= dayStart && x.start < dayEnd);
+  const placed = layout(shown);
+  const free = hours.filter((h) => !groups.some((g) => h >= g.from && h < g.to));
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const col = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const isToday = day === today;
+  const now = useNow(isToday);
+  const y = (min: number) => (min - dayStart) * PPM;
+
+  // Open on the morning's first plan, or on now for today.
+  useEffect(() => {
+    const first = isToday ? now - 60 : Math.min(...groups.map((g) => g.from * 60), ...shown.map((x) => x.start), dayStart + 180) - 30;
+    scroller.current?.scrollTo({ top: Math.max(0, y(first)) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
+
+  const drop = useDropTarget(
+    (d) => d.kind === 'task' && d.day === day,
+    (d, e) => {
+      const rect = col.current?.getBoundingClientRect();
+      if (!rect) return;
+      const at = clamp(Math.floor((e.clientY - rect.top) / PPM / SNAP) * SNAP + dayStart, dayStart, dayEnd - SNAP);
+      act((s, c) => setTaskStart(s, day, d.id, at, c), { success: `${d.title} at ${clockTime(at)}` });
+    },
+  );
+
+  return (
+    <div>
+      <div className="mb-1 flex text-[10px] uppercase tracking-wider text-ink-faint">
+        <span className="w-12 shrink-0" />
+        <span className="w-[42%] pl-2">Blocks</span>
+        <span className="flex-1 pl-2">Tasks</span>
+      </div>
+      <div ref={scroller} className="max-h-[640px] overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface-2/30">
+        <div className="relative flex" style={{ height: (dayEnd - dayStart) * PPM + 8 }}>
+          {/* Hour labels */}
+          <div className="relative w-12 shrink-0" aria-hidden="true">
+            {hours.map((h) => (
+              <span key={h} className="num absolute right-2 -translate-y-1/2 text-[10px] text-ink-muted" style={{ top: y(h * 60) + (h === startH ? 7 : 0) }}>
+                {clockTime(h * 60)}
+              </span>
+            ))}
+          </div>
+          <div ref={col} {...drop.props} className={cn('relative flex-1 border-l border-line', drop.over && 'bg-violet/[0.05] ring-1 ring-inset ring-violet/40')}>
+            {/* Grid */}
+            {hours.map((h) => (
+              <div key={h} aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-line/70" style={{ top: y(h * 60) }}>
+                <div className="absolute inset-x-0 top-[30px] border-t border-dashed border-line/30" />
+              </div>
+            ))}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[42%] border-l border-line/40" />
+
+            {/* Free hours: click to add a block */}
+            {free.map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => setEditing({ from: h, to: h + 1 })}
+                aria-label={`Add a block at ${clockTime(h * 60)}`}
+                className="group absolute left-0 flex w-[42%] items-center justify-center text-[11px] text-ink-faint"
+                style={{ top: y(h * 60), height: 60 * PPM }}
+              >
+                <span className="flex items-center gap-1 rounded-md px-2 py-1 opacity-0 transition-opacity group-hover:bg-surface-3 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-40">
+                  <Plus size={11} /> Block
+                </span>
+              </button>
+            ))}
+
+            {groups.map((g) => (
+              <BlockEvent key={`${g.from}-${g.text}`} day={day} g={g} startH={startH} endH={endH} onEdit={() => setEditing({ from: g.from, to: g.to, group: g })} />
+            ))}
+            {placed.map((p) => (
+              <TaskEvent key={p.task.id} day={day} p={p} dayStart={dayStart} dayEnd={dayEnd} />
+            ))}
+
+            {isToday && now >= dayStart && now <= dayEnd && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-rose" style={{ top: y(now) }}>
+                <span className="absolute -left-1.5 -top-[5px] h-2 w-2 rounded-full bg-rose" />
+              </div>
+            )}
+
+            {editing && <BlockEditor day={day} editing={editing} top={y(editing.from * 60)} onClose={() => setEditing(null)} />}
+          </div>
+        </div>
+      </div>
+      {onClock.length > shown.length && (
+        <p className="mt-2 text-[11px] text-ember-soft">
+          {onClock.length - shown.length} task{onClock.length - shown.length === 1 ? ' is' : 's are'} on the clock outside the hours shown ({clockTime(dayStart)}–{clockTime(dayEnd)}). Widen the day in Status → settings, or take
+          {onClock.length - shown.length === 1 ? ' it' : ' them'} off in the To-do page.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ── A block ──────────────────────────────────────────────────────────────
+
+function BlockEvent({ day, g, startH, endH, onEdit }: { day: DayKey; g: BlockGroup; startH: number; endH: number; onEdit: () => void }) {
+  const { act, today } = useStore();
+  const { drag, handlers, wasDrag } = useAdjust((dy, mode) => {
+    const dh = Math.round(dy / (60 * PPM));
+    if (!dh) return;
+    if (mode === 'move') act((s, c) => moveGroup(s, day, g, clamp(g.from + dh, startH, endH - (g.to - g.from)), c), { silent: true });
+    else act((s, c) => resizeGroup(s, day, g, clamp(g.to + dh, g.from + 1, endH), c), { silent: true });
+  });
+  const dh = drag ? Math.round(drag.dy / (60 * PPM)) : 0;
+  const from = drag?.mode === 'move' ? clamp(g.from + dh, startH, endH - (g.to - g.from)) : g.from;
+  const to = drag?.mode === 'resize' ? clamp(g.to + dh, g.from + 1, endH) : from + (g.to - g.from);
+  const cat = BLOCK_CATEGORIES.find((c) => c.id === g.cat) ?? BLOCK_CATEGORIES[0];
+  const style: CSSProperties = { top: (Math.max(from, startH) - startH) * 60 * PPM + 1, height: (Math.min(to, endH) - Math.max(from, startH)) * 60 * PPM - 2 };
+  return (
+    <div
+      {...handlers('move', false)}
+      onClick={() => !wasDrag() && onEdit()}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onEdit())}
+      aria-label={`${g.text}, ${clockTime(g.from * 60)} to ${clockTime(g.to * 60)}. Edit`}
+      className={cn(
+        'absolute left-1 w-[calc(42%-8px)] cursor-grab select-none overflow-hidden rounded-md border border-l-[3px] px-1.5 py-1 text-[11px] active:cursor-grabbing',
+        CAT_STYLE[g.cat],
+        drag && 'z-30 shadow-lg ring-1 ring-violet/60',
+      )}
+      style={style}
+    >
+      <div className="flex items-start gap-1">
+        <span {...handlers('move')} className="-ml-0.5 shrink-0 touch-none text-ink-faint [@media(hover:hover)]:hidden" aria-hidden="true">
+          <GripVertical size={12} />
+        </span>
+        <span className={cn('min-w-0 flex-1 font-medium leading-tight', g.done && 'text-ink-muted line-through decoration-ink-faint')}>{g.text}</span>
+        <MiniTick
+          done={g.done}
+          disabled={day > today}
+          label={g.done ? `${g.text}: not kept` : `${g.text}: kept as planned`}
+          onClick={() => act((s, c) => setGroup(s, day, g.from, g.to, { done: !g.done }, c), { silent: true })}
+        />
+      </div>
+      <p className="num mt-0.5 flex items-center gap-1 text-[10px] text-ink-muted">
+        <span className={cn('h-1.5 w-1.5 rounded-sm', cat.dot)} aria-hidden="true" />
+        {clockTime(from * 60)}–{clockTime(to * 60)} · {cat.label}
+      </p>
+      <ResizeHandle props={handlers('resize')} label="Drag to change how long" />
+    </div>
+  );
+}
+
+function BlockEditor({ day, editing, top, onClose }: { day: DayKey; editing: Editing; top: number; onClose: () => void }) {
+  const { act } = useStore();
+  const g = editing.group;
+  const [text, setText] = useState(g?.text ?? '');
+  const [cat, setCat] = useState<BlockCategory>(g?.cat ?? (editing.from === 12 || editing.from === 13 ? 'break' : 'deep'));
+  const save = () => {
+    const ok = g
+      ? act((s, c) => (text.trim() ? setGroup(s, day, g.from, g.to, { text, cat }, c) : removeGroup(s, day, g.from, g.to, c)), { silent: true })
+      : act((s, c) => addGroup(s, day, editing.from, editing.to, { text, cat }, c), { silent: true });
+    if (ok) onClose();
+  };
+  return (
+    <div
+      className="absolute inset-x-1 z-40 rounded-lg border border-violet/50 bg-surface p-2.5 shadow-2xl"
+      style={{ top: Math.max(0, top) }}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      role="dialog"
+      aria-label={g ? 'Edit block' : 'New block'}
+    >
+      <p className="num mb-1.5 text-[11px] text-ink-muted">
+        {g ? 'Edit block' : 'New block'} · {clockTime(editing.from * 60)}–{clockTime(editing.to * 60)}
+      </p>
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <input autoFocus className="st-input h-9 min-w-0 flex-[1_1_160px]" placeholder="What is this time for?" aria-label="Block" value={text} onChange={(e) => setText(e.target.value)} />
+        <select aria-label="Category" className="st-input h-9 w-[132px] px-2 text-xs" value={cat} onChange={(e) => setCat(e.target.value as BlockCategory)}>
+          {BLOCK_CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <span className="flex items-center gap-1">
+          <Button type="submit" size="sm" variant="primary" disabled={!g && !text.trim()}>
+            Save
+          </Button>
+          {g && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Delete block"
+              onClick={() => {
+                if (act((s, c) => removeGroup(s, day, g.from, g.to, c), { silent: true })) onClose();
+              }}
+            >
+              <Trash2 size={13} />
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" aria-label="Cancel" onClick={onClose}>
+            <X size={13} />
+          </Button>
+        </span>
+      </form>
+      <p className="mt-1.5 text-[10px] text-ink-faint">Drag a block to move it, or its bottom edge to make it longer or shorter.</p>
+    </div>
+  );
+}
+
+// ── A task ───────────────────────────────────────────────────────────────
+
+function TaskEvent({ day, p, dayStart, dayEnd }: { day: DayKey; p: Placed; dayStart: number; dayEnd: number }) {
+  const { state, act } = useStore();
+  const { task } = p;
+  const area = taskMeta(state, task.id).area ?? 'none';
+  const game = state.settings.gamification;
+  const len = Math.max(SNAP, task.min);
+  const moveTo = (dy: number) => clamp(snap(p.start + dy / PPM), dayStart, dayEnd - SNAP);
+  const sizeTo = (dy: number) => clamp(snap(len + dy / PPM), SNAP, Math.max(SNAP, dayEnd - p.start));
+  const { drag, handlers } = useAdjust((dy, mode) => {
+    if (mode === 'move') {
+      const at = moveTo(dy);
+      if (at !== p.start) act((s, c) => setTaskStart(s, day, task.id, at, c), { silent: true });
+    } else {
+      const m = sizeTo(dy);
+      if (m !== task.min) act((s, c) => updateTask(s, day, task.id, { min: m }, c), { silent: true });
+    }
+  });
+  const start = drag?.mode === 'move' ? moveTo(drag.dy) : p.start;
+  const mins = drag?.mode === 'resize' ? sizeTo(drag.dy) : len;
+  const height = Math.max(20, Math.min(mins, dayEnd - start) * PPM - 2);
+  const lane = 58;
+  const style: CSSProperties = {
+    top: (start - dayStart) * PPM + 1,
+    height,
+    left: drag ? '42%' : `calc(42% + ${(lane / p.cols) * p.col}% + 4px)`,
+    width: drag ? `calc(${lane}% - 8px)` : `calc(${lane / p.cols}% - 8px)`,
+  };
+  return (
+    <div
+      {...handlers('move', false)}
+      className={cn(
+        'absolute cursor-grab select-none overflow-hidden rounded-md border px-1.5 py-0.5 text-[11px] active:cursor-grabbing',
+        AREA_STYLE[area],
+        task.done && 'opacity-60',
+        drag ? 'z-30 shadow-lg ring-1 ring-violet/60' : 'z-10',
+      )}
+      style={style}
+      title={`${task.title} · ${clockTime(start)}–${clockTime(start + mins)}`}
+    >
+      <div className="flex items-center gap-1">
+        <span {...handlers('move')} className="-ml-0.5 shrink-0 touch-none text-ink-faint [@media(hover:hover)]:hidden" aria-hidden="true">
+          <GripVertical size={12} />
+        </span>
+        <MiniTick
+          done={task.done}
+          label={task.done ? `${task.title}: not done` : `${task.title}: done`}
+          onClick={() => act((s, c) => updateTask(s, day, task.id, { done: !task.done }, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
+        />
+        {p.rank < MAIN_TASKS && (
+          <span className="num grid h-4 w-4 shrink-0 place-items-center rounded-full bg-violet text-[9px] font-semibold text-white" title={`Main task ${p.rank + 1}`}>
+            {p.rank + 1}
+          </span>
+        )}
+        <span className={cn('min-w-0 flex-1 truncate font-medium', task.done && 'line-through')}>{task.title}</span>
+        <button
+          type="button"
+          {...stop}
+          onClick={() => act((s, c) => setTaskStart(s, day, task.id, null, c), { silent: true })}
+          aria-label={`Take ${task.title} off the clock`}
+          title="Back to the task list"
+          className="shrink-0 rounded p-0.5 text-ink-faint hover:text-rose"
+        >
+          <X size={11} />
+        </button>
+      </div>
+      {height >= 34 && (
+        <p className="num mt-0.5 truncate text-[10px] text-ink-muted">
+          {clockTime(start)}–{clockTime(start + mins)} · {mins >= 60 ? `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ''}` : `${mins}m`}
+        </p>
+      )}
+      <ResizeHandle props={handlers('resize')} label="Drag to change how long it takes" />
+    </div>
+  );
+}

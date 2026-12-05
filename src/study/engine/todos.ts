@@ -1,5 +1,5 @@
 import type { AppState, DayKey } from '../domain/types';
-import { emptyTodos, type TaskMeta, type Todo, type TodoArea, type TodoState } from '../domain/todos';
+import { emptyTodos, startOf, type TaskMeta, type Todo, type TodoArea, type TodoState } from '../domain/todos';
 import { defaultCategory, emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
@@ -12,6 +12,8 @@ import { blockAt, carryOver, dayPlan, prodOf, setBlock, updateTask } from './pro
 
 export const todosOf = (state: AppState): TodoState => state.todos ?? emptyTodos();
 export const taskMeta = (state: AppState, id: string): TaskMeta => todosOf(state).meta[id] ?? {};
+/** When a task starts on the clock (minutes from midnight), if it is on it. */
+export const taskStart = (state: AppState, id: string): number | undefined => startOf(todosOf(state).meta[id]);
 
 const clip = (s: string, n = 160) => s.trim().slice(0, n);
 
@@ -25,6 +27,7 @@ function setMeta(t: TodoState, id: string, patch: Partial<TaskMeta> | null): Tod
   else {
     const next: TaskMeta = { ...meta[id], ...patch };
     if (next.hour === undefined) delete next.hour;
+    if (next.start === undefined) delete next.start;
     if (next.area === undefined) delete next.area;
     if (Object.keys(next).length) meta[id] = next;
     else delete meta[id];
@@ -120,13 +123,17 @@ function findTask(state: AppState, day: DayKey, id: string): PlanTask {
   return task;
 }
 
-/** Takes the hour's block back if the task filled it (and nothing else changed it). */
+/**
+ * Takes a task off the clock. Before the timeline, a task dropped on an empty hour also became
+ * that hour's block; such a block is given back (if nothing else changed it).
+ */
 function releaseHour(state: AppState, day: DayKey, task: PlanTask, ctx: Ctx): AppState {
-  const hour = taskMeta(state, task.id).hour;
-  if (hour === undefined) return state;
+  const start = taskStart(state, task.id);
+  if (start === undefined) return state;
+  const hour = Math.floor(start / 60);
   const b = blockAt(dayPlan(state, day), hour);
   const others = dayPlan(state, day).tasks.filter((x) => x.id !== task.id && taskMeta(state, x.id).hour === hour);
-  let next = withTodos(state, (t) => setMeta(t, task.id, { hour: undefined }));
+  let next = withTodos(state, (t) => setMeta(t, task.id, { hour: undefined, start: undefined }));
   if (b.text === task.title && !b.done) {
     // Another task on the same hour takes the block over; otherwise the hour is free again.
     next = setBlock(next, day, hour, { text: others[0]?.title ?? '' }, ctx);
@@ -136,23 +143,27 @@ function releaseHour(state: AppState, day: DayKey, task: PlanTask, ctx: Ctx): Ap
 }
 
 /**
- * Puts a task on the clock at `hour` (null takes it off). An empty hour gets the task as its
- * block, so it counts towards the day's scheduled time.
+ * Puts a task on the clock at `start` minutes from midnight (null takes it off). It lasts as long
+ * as its estimate, and counts towards the day's scheduled time (see dayBudget).
  */
-export function setTaskHour(state: AppState, day: DayKey, id: string, hour: number | null, ctx: Ctx): AppState {
+export function setTaskStart(state: AppState, day: DayKey, id: string, start: number | null, ctx: Ctx): AppState {
   const task = findTask(state, day, id);
-  if (hour !== null && !(Number.isInteger(hour) && hour >= 0 && hour <= 23)) throw new ActionError('Pick an hour of the day.');
-  const cur = taskMeta(state, id).hour;
-  if ((cur ?? null) === hour) return state;
-  let next = releaseHour(state, day, task, ctx);
-  if (hour === null) return next;
-  next = withTodos(next, (t) => setMeta(t, id, { hour }));
-  const b = blockAt(dayPlan(next, day), hour);
-  if (!b.text.trim()) {
-    const area = taskMeta(next, id).area;
-    next = setBlock(next, day, hour, { text: task.title, cat: area === 'personal' ? 'personal' : b.cat === 'break' ? 'deep' : b.cat }, ctx);
-  }
+  if (start !== null && !(Number.isInteger(start) && start >= 0 && start < 24 * 60)) throw new ActionError('Pick a time of the day.');
+  const cur = taskStart(state, id);
+  if ((cur ?? null) === start) return state;
+  // Moving within the clock keeps it; only taking it off (or a pre-timeline hour fill) is released.
+  let next = cur !== undefined && (start === null || taskMeta(state, id).start === undefined) ? releaseHour(state, day, task, ctx) : state;
+  if (start === null) return next;
+  next = withTodos(next, (t) => setMeta(t, id, { start, hour: Math.floor(start / 60) }));
+  // Tasks put on the clock need some length to show; give an unestimated one 30 minutes.
+  if (!task.min) next = updateTask(next, day, id, { min: 30 }, ctx);
   return next;
+}
+
+/** On the clock at the start of `hour` (null takes it off). */
+export function setTaskHour(state: AppState, day: DayKey, id: string, hour: number | null, ctx: Ctx): AppState {
+  if (hour !== null && !(Number.isInteger(hour) && hour >= 0 && hour <= 23)) throw new ActionError('Pick an hour of the day.');
+  return setTaskStart(state, day, id, hour === null ? null : hour * 60, ctx);
 }
 
 /** Moves a task so it sits just before `beforeId` (or last): the first three are the main tasks. */
@@ -234,7 +245,8 @@ export function carryOverTasks(state: AppState, from: DayKey, to: DayKey, ctx: C
 export function renameTask(state: AppState, day: DayKey, id: string, title: string, ctx: Ctx): AppState {
   const task = findTask(state, day, id);
   let next = updateTask(state, day, id, { title }, ctx);
-  const hour = taskMeta(state, id).hour;
+  const start = taskStart(state, id);
+  const hour = start === undefined ? undefined : Math.floor(start / 60);
   if (hour !== undefined && blockAt(dayPlan(state, day), hour).text === task.title) next = setBlock(next, day, hour, { text: findTask(next, day, id).title }, ctx);
   return next;
 }
@@ -245,7 +257,8 @@ export interface ScheduledTodo {
   day: DayKey;
   task: PlanTask;
   area: TodoArea;
-  hour?: number;
+  /** Minutes from midnight, when on the clock. */
+  start?: number;
 }
 
 /**
@@ -260,7 +273,8 @@ export function scheduledTodos(state: AppState, today: DayKey): ScheduledTodo[] 
       const m = t.meta[task.id];
       if (!m?.area) continue;
       if (task.done && day < today) continue;
-      out.push({ day, task, area: m.area, ...(m.hour !== undefined ? { hour: m.hour } : {}) });
+      const start = startOf(m);
+      out.push({ day, task, area: m.area, ...(start !== undefined ? { start } : {}) });
     }
   }
   // Stable: within a day, the plan's order (its priority).

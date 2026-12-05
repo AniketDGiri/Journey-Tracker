@@ -30,9 +30,20 @@ export interface Todo {
 export interface TaskMeta {
   /** It came from, or belongs to, this column. */
   area?: TodoArea;
-  /** The hour it is put on the clock (0–23). */
+  /**
+   * The hour it starts on the clock (0–23). Still written next to `start`, so a copy of the app
+   * from before the timeline keeps at least the hour.
+   */
   hour?: number;
+  /** When it starts on the clock, in minutes from midnight (its length is the task's estimate). */
+  start?: number;
 }
+
+/** When a task starts on the clock, in minutes from midnight (older entries have only the hour). */
+export const startOf = (m: TaskMeta | undefined): number | undefined => (m?.start !== undefined ? m.start : m?.hour !== undefined ? m.hour * 60 : undefined);
+
+/** "09:15" */
+export const clockTime = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 export interface TodoState {
   /** Undated to-dos; order within an area is priority. */

@@ -186,18 +186,32 @@ export interface DayBudget {
 export function dayBudget(state: AppState, day: DayKey): DayBudget {
   const plan = dayPlan(state, day);
   const byCategory: Record<BlockCategory, number> = { deep: 0, meetings: 0, learning: 0, admin: 0, break: 0, personal: 0 };
-  for (const h of clockHours(state)) {
-    const b = blockAt(plan, h);
-    if (filled(b.text)) byCategory[b.cat]++;
-  }
+  // Quarter hours with a purpose: an hour's block fills its four; a task on the clock fills the
+  // ones it covers that no block has (work counts as deep work, personal as personal).
+  const slots = new Map<number, BlockCategory>();
   // Hours set on the clock outside today's range (it was changed later) still count.
-  for (const [k, b] of Object.entries(plan.blocks)) if (!clockHours(state).includes(Number(k)) && filled(b.text)) byCategory[b.cat]++;
-  const scheduled = Object.values(byCategory).reduce((a, b) => a + b, 0);
+  for (const [k, b] of Object.entries(plan.blocks)) {
+    if (!filled(b.text)) continue;
+    for (let q = 0; q < 4; q++) slots.set(Number(k) * 4 + q, b.cat);
+  }
+  const meta = state.todos?.meta ?? {};
+  for (const t of plan.tasks) {
+    const m = meta[t.id];
+    const start = m?.start ?? (m?.hour !== undefined ? m.hour * 60 : undefined);
+    if (start === undefined || !t.min) continue;
+    const cat: BlockCategory = m?.area === 'personal' ? 'personal' : 'deep';
+    for (let q = Math.floor(start / 15); q < Math.ceil((start + t.min) / 15) && q < 96; q++) if (!slots.has(q)) slots.set(q, cat);
+  }
+  for (const c of slots.values()) byCategory[c] += 0.25;
+  const scheduled = slots.size / 4;
   const focus = WORK.reduce((n, c) => n + byCategory[c], 0);
   const openMin = plan.tasks.filter((t) => !t.done).reduce((n, t) => n + t.min, 0);
   const totalMin = plan.tasks.reduce((n, t) => n + t.min, 0);
   return { hours: plan.hours ?? prodOf(state).hoursPerDay, scheduled, byCategory, focus, openMin, totalMin, slack: focus - openMin / 60 };
 }
+
+/** Hours for display: "3 h", "1.5 h", "0.75 h". */
+export const hoursLabel = (h: number) => `${Number.isInteger(h) ? h : Number(h.toFixed(2))} h`;
 
 // ── Daily Quest ──────────────────────────────────────────────────────────
 
@@ -241,7 +255,7 @@ export function prodDayQuest(state: AppState, day: DayKey): ProdDayQuest {
       detail: plan.tasks.length ? `${plan.tasks.length} task${plan.tasks.length === 1 ? '' : 's'} · ${(budget.totalMin / 60).toFixed(1)} h estimated` : 'Add at least one task with an estimate',
       done: estimated,
     },
-    { id: 'block', label: `Block: give ${MIN_BLOCKS}+ hours a purpose`, detail: `${budget.scheduled} h on the clock`, done: budget.scheduled >= MIN_BLOCKS },
+    { id: 'block', label: `Block: give ${MIN_BLOCKS}+ hours a purpose`, detail: `${hoursLabel(budget.scheduled)} on the clock`, done: budget.scheduled >= MIN_BLOCKS },
     { id: 'execute', label: 'Execute: complete the Main Quest', detail: main?.done ? 'Done' : filled(main?.text) ? main.text : 'Name it first', done: !!main?.done },
     { id: 'review', label: 'Review: answer 2 of the 3 evening questions', detail: reviewDone ? 'Reviewed' : 'What moved, what got in the way, tomorrow’s first move', done: reviewDone },
   ];

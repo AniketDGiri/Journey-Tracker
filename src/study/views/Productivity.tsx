@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, Award, Check, ChevronLeft, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Award, Check, ChevronLeft, Clock, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
 import type { DayKey } from '../domain/types';
-import { BLOCK_CATEGORIES, OUTCOMES, categoryOf, hourKey, type BlockCategory, type Outcome } from '../domain/productivity';
+import { BLOCK_CATEGORIES, OUTCOMES, type Outcome } from '../domain/productivity';
 import { useStore } from '../store/AppStore';
 import {
   MIN_BLOCKS,
@@ -10,14 +10,12 @@ import {
   PROD_XP,
   WEEK_DAYS_TO_CLEAR,
   addTask,
-  blockAt,
-  clockHours,
   dayBudget,
+  hoursLabel,
   dayPlan,
   monthPlan,
   monthlyGate,
   prodDayQuest,
-  setBlock,
   setDayHours,
   setDayReview,
   setOutcome,
@@ -35,8 +33,9 @@ import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { SystemTag, SystemWindow } from '../components/system';
 import { CommitInput, CommitTextarea, ProdStrip, Tick, useProd } from '../components/productivity';
 import { LIFE_RANKS } from '../engine/life';
-import { AddFromTodos, DayTaskRow, HourTasks, TaskListEnd, takeDayToOpen, useHourDrop } from '../components/todos';
-import { carryOverTasks } from '../engine/todos';
+import { AddFromTodos, DayTaskRow, TaskListEnd, takeDayToOpen } from '../components/todos';
+import { DayTimeline } from '../components/timeline';
+import { carryOverTasks, taskStart } from '../engine/todos';
 import { MAIN_TASKS } from '../domain/todos';
 
 type Tab = 'day' | 'week' | 'month' | 'status';
@@ -203,51 +202,6 @@ function ReviewFields({ fields, values, onCommit }: { fields: { key: string; lab
   );
 }
 
-function HourRow({ day, h }: { day: DayKey; h: number }) {
-  const { state, act, today } = useStore();
-  const plan = dayPlan(state, day);
-  const silent = { silent: true } as const;
-  const drop = useHourDrop(day, h);
-  const b = blockAt(plan, h);
-  const cat = categoryOf(b.cat);
-  const has = !!b.text.trim();
-  return (
-    <li {...drop.props} className={cn('rounded-lg', drop.over && 'bg-arc-soft/[0.08] ring-1 ring-arc-soft/50')}>
-      <div className="flex items-center gap-2">
-        <span className="num w-10 shrink-0 text-xs text-ink-soft sm:w-11">{hourKey(h)}:00</span>
-        <span className={cn('hidden h-2.5 w-2.5 shrink-0 rounded-sm sm:block', has ? cat.dot : 'bg-surface-3')} aria-hidden="true" />
-        <CommitInput
-          value={b.text}
-          aria-label={`${hourKey(h)}:00 block`}
-          placeholder={h === 9 && !Object.keys(plan.blocks).length ? 'Deep work: the hardest task of the day' : ''}
-          className={cn('h-9 min-w-0 flex-1', b.done && 'text-ink-muted line-through decoration-ink-faint')}
-          onCommit={(text) => act((s, c) => setBlock(s, day, h, { text }, c), silent)}
-        />
-        <select
-          aria-label={`${hourKey(h)}:00 category`}
-          className="st-input h-9 w-[96px] shrink-0 px-1.5 text-xs sm:w-[148px] sm:px-2 sm:text-sm"
-          value={b.cat}
-          onChange={(e) => act((s, c) => setBlock(s, day, h, { cat: e.target.value as BlockCategory }, c), silent)}
-        >
-          {BLOCK_CATEGORIES.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-        <Tick
-          size="sm"
-          done={!!b.done}
-          disabled={!has || day > today}
-          label={b.done ? `${hourKey(h)}:00 not kept` : `${hourKey(h)}:00 kept as planned`}
-          onClick={() => act((s, c) => setBlock(s, day, h, { done: !b.done }, c), silent)}
-        />
-      </div>
-      <HourTasks day={day} hour={h} />
-    </li>
-  );
-}
-
 // ── Day ──────────────────────────────────────────────────────────────────
 
 function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) {
@@ -334,13 +288,9 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
             />
           </Panel>
 
-          <Panel title="Time blocks" action={<span className="text-[11px] text-ink-muted">One row per hour. Drag a task here to put it on the clock.</span>}>
-            <ul className="flex flex-col gap-1.5">
-              {clockHours(state).map((h) => (
-                <HourRow key={h} day={day} h={h} />
-              ))}
-            </ul>
-            <p className="mt-3 text-[11px] text-ink-muted">Tick an hour once it went as planned{game ? ` (+${PROD_XP.blockKept} XP each)` : ''}. Hard thinking goes in your best energy window.</p>
+          <Panel title="Time blocks" action={<span className="text-[11px] text-ink-muted">Drag a task from the list onto the timeline.</span>}>
+            <DayTimeline day={day} />
+            <p className="mt-3 text-[11px] text-ink-muted">Click a free hour to add a block. Drag blocks and tasks to move them, or their bottom edge to change how long they take. Tick a block once it went as planned{game ? ` (+${PROD_XP.blockKept} XP an hour)` : ''}.</p>
           </Panel>
         </div>
 
@@ -394,11 +344,11 @@ function BudgetPanel({ day }: { day: DayKey }) {
       <div className="mt-4 flex items-baseline justify-between text-sm">
         <span className="text-ink-soft">Scheduled</span>
         <span className={cn('num font-semibold', over && 'text-ember-soft')}>
-          {b.scheduled} h of {b.hours} h
+          {hoursLabel(b.scheduled)} of {b.hours} h
         </span>
       </div>
       <Bar value={b.hours ? b.scheduled / b.hours : 0} tone={over ? 'ember' : 'violet'} className="mt-1.5" label="Hours scheduled" />
-      {over && <p className="mt-1.5 text-[11px] text-ember-soft">{b.scheduled - b.hours} h more on the clock than you said you can use.</p>}
+      {over && <p className="mt-1.5 text-[11px] text-ember-soft">{hoursLabel(b.scheduled - b.hours)} more on the clock than you said you can use.</p>}
       <ul className="mt-4 flex flex-col gap-2.5">
         {BLOCK_CATEGORIES.map((c) => (
           <li key={c.id}>
@@ -407,7 +357,7 @@ function BudgetPanel({ day }: { day: DayKey }) {
                 <span className={cn('h-2.5 w-2.5 rounded-sm', c.dot)} aria-hidden="true" />
                 {c.label}
               </span>
-              <span className="num text-ink-muted">{b.byCategory[c.id]} h</span>
+              <span className="num text-ink-muted">{hoursLabel(b.byCategory[c.id])}</span>
             </div>
             <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
               <div className={cn('h-full rounded-full', c.dot)} style={{ width: `${Math.min(100, (b.byCategory[c.id] / Math.max(1, b.hours)) * 100)}%` }} />
@@ -423,6 +373,9 @@ function TaskPanel({ day }: { day: DayKey }) {
   const { state, act } = useStore();
   const plan = dayPlan(state, day);
   const b = dayBudget(state, day);
+  // Tasks put on the clock move to Time blocks; the list keeps the rest, in rank order.
+  const listed = plan.tasks.map((t, i) => ({ t, i })).filter(({ t }) => taskStart(state, t.id) === undefined);
+  const onClock = plan.tasks.filter((t) => taskStart(state, t.id) !== undefined);
   const [title, setTitle] = useState('');
   const [min, setMin] = useState('30');
   const done = plan.tasks.filter((t) => t.done).length;
@@ -434,25 +387,37 @@ function TaskPanel({ day }: { day: DayKey }) {
     if (!plan.tasks.length && !b.scheduled) return { tone: 'muted', text: 'Add tasks and time blocks to see whether the day adds up.' };
     if (plan.tasks.length && !b.openMin) return { tone: 'jade', text: 'Every task done.' };
     if (!b.focus) return { tone: 'ember', text: `Open tasks need ${hoursText(b.openMin)}, but no focus time (deep work, learning, admin) is blocked yet.` };
-    if (b.slack >= 0) return { tone: 'jade', text: `Fits: ${hoursText(b.openMin)} of tasks in ${b.focus} h of focus time, ${b.slack.toFixed(1)} h spare.` };
-    return { tone: 'ember', text: `Short by ${(-b.slack).toFixed(1)} h: ${hoursText(b.openMin)} of tasks, ${b.focus} h of focus time. Block more or cut a task.` };
+    if (b.slack >= 0) return { tone: 'jade', text: `Fits: ${hoursText(b.openMin)} of tasks in ${hoursLabel(b.focus)} of focus time, ${b.slack.toFixed(1)} h spare.` };
+    return { tone: 'ember', text: `Short by ${(-b.slack).toFixed(1)} h: ${hoursText(b.openMin)} of tasks, ${hoursLabel(b.focus)} of focus time. Block more or cut a task.` };
   })();
   return (
     <Panel title="Task list" action={<span className="num text-xs text-ink-muted">{done} of {plan.tasks.length} done</span>}>
-      {plan.tasks.length > 0 && (
+      {listed.length > 0 && (
         <p className="mb-2 text-[11px] text-ink-muted">
-          Drag <span className="text-ink-soft">⋮⋮</span> to rank: the top {MAIN_TASKS} are the day’s main tasks. Drag a task onto an hour in Time blocks to put it on the clock.
+          Drag <span className="text-ink-soft">⋮⋮</span> to rank: the top {MAIN_TASKS} are the day’s main tasks. Drag a task onto the timeline in Time blocks to put it on the clock; it moves there.
         </p>
       )}
       <ul className="flex flex-col gap-1.5">
-        {plan.tasks.map((t, i) => (
+        {listed.map(({ t, i }, k) => (
           <Fragment key={t.id}>
-            {i === MAIN_TASKS && <li aria-hidden="true" className="mt-1 text-[10px] uppercase tracking-wider text-ink-faint">Then, if there’s time</li>}
-            <DayTaskRow day={day} task={t} index={i} count={plan.tasks.length} />
+            {i >= MAIN_TASKS && k > 0 && listed[k - 1].i < MAIN_TASKS && <li aria-hidden="true" className="mt-1 text-[10px] uppercase tracking-wider text-ink-faint">Then, if there’s time</li>}
+            <DayTaskRow
+              day={day}
+              task={t}
+              index={i}
+              above={listed[k - 1]?.t.id}
+              below={listed[k + 1] ? { id: listed[k + 1].t.id, next: listed[k + 2]?.t.id ?? null } : undefined}
+            />
           </Fragment>
         ))}
-        {plan.tasks.length > 1 && <TaskListEnd day={day} />}
+        {listed.length > 1 && <TaskListEnd day={day} />}
       </ul>
+      {onClock.length > 0 && (
+        <p className={cn('flex items-center gap-1.5 text-xs text-arc-soft', listed.length > 0 && 'mt-2')}>
+          <Clock size={12} aria-hidden="true" />
+          {onClock.length} task{onClock.length === 1 ? '' : 's'} on the clock ({onClock.filter((t) => t.done).length} done). Tick {onClock.length === 1 ? 'it' : 'them'} on the timeline; ✕ there brings one back here.
+        </p>
+      )}
       <form
         className={cn('flex items-center gap-2', plan.tasks.length > 0 && 'mt-3')}
         onSubmit={(e) => {
@@ -535,7 +500,7 @@ function DayChip({ day, onOpen }: { day: DayKey; onOpen: () => void }) {
         <div className="min-w-0 flex-1">
           <p className={cn('truncate text-sm', main?.text ? (main.done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink') : 'text-ink-faint')}>{main?.text || 'No Main Quest'}</p>
           <p className="num text-[11px] text-ink-muted">
-            {plan.tasks.filter((t) => t.done).length}/{plan.tasks.length} tasks · {b.scheduled} h blocked
+            {plan.tasks.filter((t) => t.done).length}/{plan.tasks.length} tasks · {hoursLabel(b.scheduled)} blocked
           </p>
         </div>
         {q.perfect ? <Badge tone="jade">Perfect</Badge> : q.cleared ? <Badge tone="arc">Cleared</Badge> : missed && q.planned ? <Badge tone="rose">Missed</Badge> : null}
