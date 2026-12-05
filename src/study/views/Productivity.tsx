@@ -9,9 +9,10 @@ import {
   PROD_CLEAR_AT,
   PROD_XP,
   WEEK_DAYS_TO_CLEAR,
-  addTask,
   dayBudget,
+  dayOutcomes,
   hoursLabel,
+  usesTaskOutcomes,
   dayPlan,
   monthPlan,
   monthlyGate,
@@ -33,10 +34,10 @@ import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { SystemTag, SystemWindow } from '../components/system';
 import { CommitInput, CommitTextarea, ProdStrip, Tick, useProd } from '../components/productivity';
 import { LIFE_RANKS } from '../engine/life';
-import { AddFromTodos, DayTaskRow, TaskListEnd, takeDayToOpen } from '../components/todos';
+import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen } from '../components/todos';
 import { DayTimeline } from '../components/timeline';
-import { carryOverTasks, taskStart } from '../engine/todos';
-import { MAIN_TASKS } from '../domain/todos';
+import { addTodo, carryOverTasks, taskStart } from '../engine/todos';
+import { MAIN_TASKS, type TodoArea } from '../domain/todos';
 
 type Tab = 'day' | 'week' | 'month' | 'status';
 const TAB_KEY = 'ascend.prod.tab';
@@ -258,7 +259,7 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
                 <span className="text-ink-muted">First move you set {formatDay(yesterday, today).toLowerCase() === 'yesterday' ? 'yesterday' : `on ${formatDay(yesterday)}`}: </span>
                 <span className="font-medium">{firstMove}</span>
               </span>
-              <Button size="sm" variant="secondary" onClick={() => act((s, c) => addTask(s, day, { title: firstMove, min: 30 }, c), { success: 'Added as a task' })}>
+              <Button size="sm" variant="secondary" onClick={() => act((s, c) => addTodo(s, { title: firstMove, area: 'work', date: day }, c), { success: 'Added as a task' })}>
                 Add as task
               </Button>
             </div>
@@ -279,14 +280,20 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
 
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="flex flex-col gap-5 lg:col-span-8">
-          <Panel title="Top three outcomes">
-            <OutcomeList
-              scope="day"
-              day={day}
-              outcomes={plan.outcomes}
-              placeholders={['Main Quest: the one thing that must happen today', 'Second most important outcome', 'Third outcome']}
-            />
-          </Panel>
+          {usesTaskOutcomes(day) ? (
+            <Panel title="Top 3 tasks">
+              <TopTasks day={day} />
+            </Panel>
+          ) : (
+            <Panel title="Top three outcomes">
+              <OutcomeList
+                scope="day"
+                day={day}
+                outcomes={plan.outcomes}
+                placeholders={['Main Quest: the one thing that must happen today', 'Second most important outcome', 'Third outcome']}
+              />
+            </Panel>
+          )}
 
           <Panel title="Time blocks" action={<span className="text-[11px] text-ink-muted">Drag a task from the list onto the timeline.</span>}>
             <DayTimeline day={day} />
@@ -379,8 +386,9 @@ function TaskPanel({ day }: { day: DayKey }) {
   const [title, setTitle] = useState('');
   const [min, setMin] = useState('30');
   const done = plan.tasks.filter((t) => t.done).length;
+  const [area, setArea] = useState<TodoArea>('work');
   const add = () => {
-    const ok = act((s, c) => addTask(s, day, { title, min: Number(min) || 0 }, c), { silent: true });
+    const ok = act((s, c) => addTodo(s, { title, area, date: day, min: Number(min) || 0 }, c), { silent: true });
     if (ok) setTitle('');
   };
   const fit = (() => {
@@ -419,13 +427,17 @@ function TaskPanel({ day }: { day: DayKey }) {
         </p>
       )}
       <form
-        className={cn('flex items-center gap-2', plan.tasks.length > 0 && 'mt-3')}
+        className={cn('flex flex-wrap items-center gap-2', plan.tasks.length > 0 && 'mt-3')}
         onSubmit={(e) => {
           e.preventDefault();
           add();
         }}
       >
-        <input className="st-input h-9 min-w-0 flex-1" placeholder="Add a task" aria-label="New task" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input className="st-input h-9 min-w-0 basis-full" placeholder="Add a to-do for this day" aria-label="New task" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <select aria-label="New task: Personal or Work" className="st-input h-9 min-w-0 flex-1 px-1.5 text-xs" value={area} onChange={(e) => setArea(e.target.value as TodoArea)}>
+          <option value="work">Work</option>
+          <option value="personal">Personal</option>
+        </select>
         <input className="st-input num h-9 w-[68px] shrink-0 px-2 text-right" type="number" min={0} max={960} step={5} aria-label="New task: minutes" value={min} onChange={(e) => setMin(e.target.value)} />
         <Button type="submit" size="icon" variant="secondary" aria-label="Add task" disabled={!title.trim()}>
           <Plus size={15} />
@@ -478,7 +490,7 @@ function DayChip({ day, onOpen }: { day: DayKey; onOpen: () => void }) {
   const q = prodDayQuest(state, day);
   const plan = dayPlan(state, day);
   const b = dayBudget(state, day);
-  const main = plan.outcomes[0];
+  const main = dayOutcomes(state, day)[0];
   const missed = day < today && !q.cleared;
   return (
     <li>

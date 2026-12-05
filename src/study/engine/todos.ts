@@ -3,7 +3,7 @@ import { emptyTodos, startOf, type TaskMeta, type Todo, type TodoArea, type Todo
 import { emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
-import { carryOver, dayBlocks, dayPlan, prodOf, updateTask, writeDayBlocks } from './productivity';
+import { carryOver, dayBlocks, dayPlan, prodOf, setOutcome, updateTask, writeDayBlocks } from './productivity';
 
 /**
  * The to-do inbox and what it adds to the Planner's task list: a Personal/Work area, the order
@@ -50,12 +50,12 @@ function move<T>(list: T[], from: number, to: number): T[] {
 
 // ── Inbox ────────────────────────────────────────────────────────────────
 
-export function addTodo(state: AppState, input: { title: string; area: TodoArea; date?: DayKey }, ctx: Ctx): AppState {
+export function addTodo(state: AppState, input: { title: string; area: TodoArea; date?: DayKey; min?: number }, ctx: Ctx): AppState {
   const title = clip(input.title);
   if (!title) throw new ActionError('Write the to-do first.');
   const todo: Todo = { id: uid('todo'), title, area: input.area, createdAt: ctx.now };
   const next = withTodos(state, (t) => ({ ...t, inbox: [...t.inbox, todo] }));
-  return input.date ? scheduleTodo(next, todo.id, input.date, ctx) : next;
+  return input.date ? scheduleTodo(next, todo.id, input.date, ctx, input.min) : next;
 }
 
 export function updateTodo(state: AppState, id: string, patch: { title?: string; done?: boolean; area?: TodoArea }, ctx: Ctx): AppState {
@@ -107,10 +107,11 @@ export function placeTodo(state: AppState, id: string, area: TodoArea, beforeId?
 }
 
 /** Gives a to-do a date: it becomes a task in that day's plan (estimate 30 min, changeable there). */
-export function scheduleTodo(state: AppState, id: string, day: DayKey, ctx: Ctx): AppState {
+export function scheduleTodo(state: AppState, id: string, day: DayKey, ctx: Ctx, min = 30): AppState {
   const todo = todosOf(state).inbox.find((x) => x.id === id);
   if (!todo) throw new ActionError('That to-do no longer exists.');
-  const task: PlanTask = { id: todo.id, title: todo.title, min: 30, done: !!todo.done, ...(todo.done ? { doneAt: todo.doneAt ?? ctx.today } : {}) };
+  if (!(Number.isFinite(min) && min >= 0 && min <= 960)) throw new ActionError('Estimate between 0 and 960 minutes.');
+  const task: PlanTask = { id: todo.id, title: todo.title, min: Math.round(min), done: !!todo.done, ...(todo.done ? { doneAt: todo.doneAt ?? ctx.today } : {}) };
   const next = editDay(state, day, ctx, (d) => ({ ...d, tasks: [...d.tasks, task] }));
   return withTodos(next, (t) => setMeta({ ...t, inbox: t.inbox.filter((x) => x.id !== id) }, id, { area: todo.area }));
 }
@@ -174,6 +175,35 @@ export function reorderTask(state: AppState, day: DayKey, id: string, beforeId: 
   const next = move(tasks, from, to);
   if (next.every((x, i) => x === tasks[i])) return state;
   return editDay(state, day, ctx, (d) => ({ ...d, tasks: next }));
+}
+
+/** Puts a task at `index` in the day's ranking (0–2 are the day's top three). */
+export function placeTaskAt(state: AppState, day: DayKey, id: string, index: number, ctx: Ctx): AppState {
+  const tasks = dayPlan(state, day).tasks;
+  const from = tasks.findIndex((x) => x.id === id);
+  if (from < 0) throw new ActionError('That task no longer exists.');
+  if (from === index) return state;
+  // reorderTask inserts before an id: moving down, that is the task just after the target spot.
+  const before = from > index ? tasks[index]?.id : tasks[index + 1]?.id;
+  return reorderTask(state, day, id, before ?? null, ctx);
+}
+
+/**
+ * Outcomes written as text on a day that now ranks tasks: they become that day's top tasks, in
+ * the same order, and the text is cleared.
+ */
+export function outcomesToTasks(state: AppState, day: DayKey, ctx: Ctx): AppState {
+  const written = dayPlan(state, day).outcomes.map((o) => o.text.trim()).filter(Boolean);
+  if (!written.length) throw new ActionError('No written outcomes to turn into tasks.');
+  let next = state;
+  written.forEach((title, i) => {
+    const existing = dayPlan(next, day).tasks.find((t) => t.title.toLowerCase() === title.toLowerCase());
+    if (!existing) next = addTodo(next, { title, area: 'work', date: day }, ctx);
+    const id = existing?.id ?? dayPlan(next, day).tasks[dayPlan(next, day).tasks.length - 1].id;
+    next = placeTaskAt(next, day, id, i, ctx);
+  });
+  for (let i = 0; i < 3; i++) next = setOutcome(next, 'day', day, i, { text: '' }, ctx);
+  return next;
 }
 
 /** One place up or down. */

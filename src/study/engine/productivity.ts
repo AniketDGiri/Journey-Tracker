@@ -91,6 +91,21 @@ export function keptMinutes(state: AppState, day: DayKey): { all: number; deep: 
   return { all: hours.length * 60, deep: hours.filter((b) => b.cat === 'deep').length * 60 };
 }
 
+/**
+ * From this day on, a day's three outcomes are its three top-ranked tasks (picked from the to-do
+ * list), not free text. Earlier days keep the outcomes written for them, so their XP stays.
+ */
+export const TASK_OUTCOMES_FROM: DayKey = '2026-12-05';
+export const usesTaskOutcomes = (day: DayKey) => day >= TASK_OUTCOMES_FROM;
+
+/** The day's three outcomes: its top three tasks, or (before the cut-over) what was written. */
+export function dayOutcomes(state: AppState, day: DayKey): Outcome[] {
+  const plan = dayPlan(state, day);
+  if (!usesTaskOutcomes(day)) return plan.outcomes;
+  const top = plan.tasks.slice(0, OUTCOMES).map((t) => ({ text: t.title, done: t.done }));
+  return [...top, ...Array.from({ length: OUTCOMES - top.length }, () => ({ text: '', done: false }))];
+}
+
 const reviewed = (r: Record<string, string>) => Object.values(r).filter(filled).length >= 2;
 
 // ── Writing ──────────────────────────────────────────────────────────────
@@ -288,13 +303,20 @@ export const MIN_BLOCKS = 3;
 export function prodDayQuest(state: AppState, day: DayKey): ProdDayQuest {
   const p = prodOf(state).days[day];
   const plan = p ?? emptyDayPlan();
-  const main = plan.outcomes[0];
-  const set = plan.outcomes.filter((o) => filled(o.text));
+  const outcomes = dayOutcomes(state, day);
+  const main = outcomes[0];
+  const set = outcomes.filter((o) => filled(o.text));
+  const byTask = usesTaskOutcomes(day);
   const budget = dayBudget(state, day);
   const estimated = plan.tasks.length > 0 && plan.tasks.every((t) => t.min > 0);
   const reviewDone = reviewed(plan.review as unknown as Record<string, string>);
   const objectives: ProdObjective[] = [
-    { id: 'choose', label: 'Choose: name the Main Quest', detail: filled(main?.text) ? `${set.length} of ${OUTCOMES} outcomes named` : 'The one thing that must happen today', done: filled(main?.text) },
+    {
+      id: 'choose',
+      label: byTask ? 'Choose: pick the Main Quest task' : 'Choose: name the Main Quest',
+      detail: filled(main?.text) ? `${set.length} of ${OUTCOMES} ${byTask ? 'top tasks picked' : 'outcomes named'}` : byTask ? 'The one task that must happen today' : 'The one thing that must happen today',
+      done: filled(main?.text),
+    },
     {
       id: 'estimate',
       label: 'Estimate: list tasks with minutes',
@@ -421,7 +443,7 @@ export function prodSummary(state: AppState, today: DayKey): ProdSummary {
   for (const [day, plan] of Object.entries(p.days)) {
     const q = prodDayQuest(state, day);
     dayXp += (q.cleared ? PROD_XP.questCleared : 0) + (q.perfect ? PROD_XP.questPerfect : 0);
-    dayXp += plan.outcomes.filter((o) => o.done).length * PROD_XP.outcome;
+    dayXp += dayOutcomes(state, day).filter((o) => o.done).length * PROD_XP.outcome;
     dayXp += Math.min(PROD_XP.taskCap, plan.tasks.filter((t) => t.done).length) * PROD_XP.task;
     dayXp += Math.round((keptMinutes(state, day).all / 60) * PROD_XP.blockKept);
     if (reviewed(plan.review as unknown as Record<string, string>)) dayXp += PROD_XP.review;
@@ -506,7 +528,7 @@ export interface ProdAchievementResult {
 }
 
 const allDays = (c: ProdCtx) => Object.values(prodOf(c.state).days);
-const mainQuests = (c: ProdCtx) => allDays(c).filter((d) => d.outcomes[0]?.done).length;
+const mainQuests = (c: ProdCtx) => Object.keys(prodOf(c.state).days).filter((day) => dayOutcomes(c.state, day)[0]?.done).length;
 const tasksDone = (c: ProdCtx) => allDays(c).reduce((n, d) => n + d.tasks.filter((t) => t.done).length, 0);
 const deepKept = (c: ProdCtx) => Math.floor(Object.keys(prodOf(c.state).days).reduce((n, day) => n + keptMinutes(c.state, day).deep, 0) / 60);
 const reviews = (c: ProdCtx) => allDays(c).filter((d) => reviewed(d.review as unknown as Record<string, string>)).length;

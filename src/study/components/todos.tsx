@@ -4,9 +4,11 @@ import type { DayKey } from '../domain/types';
 import { MAIN_TASKS, TODO_AREAS, clockTime, type Todo, type TodoArea } from '../domain/todos';
 import { hourKey, type PlanTask } from '../domain/productivity';
 import { useStore } from '../store/AppStore';
-import { PROD_XP, clockHours, removeTask, updateTask } from '../engine/productivity';
+import { PROD_XP, clockHours, dayPlan, removeTask, updateTask } from '../engine/productivity';
 import {
   addTodo,
+  outcomesToTasks,
+  placeTaskAt,
   clearDoneTodos,
   forgetTask,
   moveTaskToDay,
@@ -508,6 +510,78 @@ export function TaskListEnd({ day }: { day: DayKey }) {
     (d) => act((s, c) => reorderTask(s, day, d.id, null, c), { silent: true }),
   );
   return <li {...drop.props} aria-hidden="true" className={cn('h-2 rounded', drop.over && DROP_LINE)} />;
+}
+
+const TOP_HINTS = ['Main Quest: the task that must happen today', 'Second most important task', 'Third task'];
+
+/**
+ * The day's top three: picked from the day's tasks (which come from the to-do list). They are the
+ * first three of the task list, so picking one here moves it up there, and ticking one ticks the task.
+ */
+export function TopTasks({ day }: { day: DayKey }) {
+  const { state, act } = useStore();
+  const plan = dayPlan(state, day);
+  const tasks = plan.tasks;
+  const game = state.settings.gamification;
+  const written = plan.outcomes.map((o) => o.text.trim()).filter(Boolean);
+  const areaOf = (id: string) => taskMeta(state, id).area;
+  return (
+    <div>
+      {written.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-line-strong bg-surface-2/60 px-3 py-2 text-xs">
+          <span className="min-w-0 flex-1 text-ink-soft">
+            You wrote these outcomes before: <span className="text-ink">{written.join(' · ')}</span>
+          </span>
+          <Button size="xs" variant="secondary" onClick={() => act((s, c) => outcomesToTasks(s, day, c), { success: 'Added as the day’s top tasks' })}>
+            Make them tasks
+          </Button>
+        </div>
+      )}
+      <ol className="flex flex-col gap-2.5">
+        {Array.from({ length: MAIN_TASKS }, (_, i) => {
+          const t = tasks[i];
+          const area = t ? areaOf(t.id) : undefined;
+          return (
+            <li key={i} className="flex items-center gap-2.5">
+              <span className={cn('num grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold', i === 0 ? 'bg-violet text-white shadow-glow' : 'bg-surface-3 text-ink-soft')}>{i + 1}</span>
+              <select
+                aria-label={`Top task ${i + 1}`}
+                value={t?.id ?? ''}
+                disabled={!tasks.length}
+                className={cn('st-input h-10 min-w-0 flex-1 px-2.5 text-sm', !t && 'text-ink-faint', t?.done && 'text-ink-muted')}
+                onChange={(e) => e.target.value && act((s, c) => placeTaskAt(s, day, e.target.value, i, c), { silent: true })}
+              >
+                {!t && <option value="">{TOP_HINTS[i]}</option>}
+                {tasks.map((x, k) => (
+                  <option key={x.id} value={x.id} disabled={k < i && k < MAIN_TASKS}>
+                    {x.done ? '✓ ' : ''}
+                    {x.title}
+                  </option>
+                ))}
+              </select>
+              {area && <span className={cn('hidden h-6 shrink-0 items-center rounded-full border px-2 text-[10px] font-medium sm:flex', AREA_TAG[area])}>{area === 'work' ? 'Work' : 'Personal'}</span>}
+              <Tick
+                done={!!t?.done}
+                disabled={!t}
+                label={t ? (t.done ? `${t.title}: not done` : `${t.title}: done`) : `Pick top task ${i + 1} first`}
+                onClick={() => t && act((s, c) => setTaskDone(s, day, t.id, !t.done, c), { silent: t.done, success: `${i === 0 ? 'Main Quest complete' : 'Top task done'}${game ? ` · +${PROD_XP.outcome + PROD_XP.task} XP` : ''}` })}
+              />
+            </li>
+          );
+        })}
+      </ol>
+      {tasks.length === 0 ? (
+        <div className="mt-3">
+          <p className="text-xs text-ink-muted">No tasks on this day yet. Plan to-dos for it from the To-do page, or pull them in here:</p>
+          <AddFromTodos day={day} />
+        </div>
+      ) : (
+        <p className="mt-3 text-[11px] text-ink-muted">
+          Picked from this day’s tasks. They’re the first three in the task list: picking one here moves it up there, and dragging there changes them here.
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** Undated to-dos, to pull into this day's list. */
