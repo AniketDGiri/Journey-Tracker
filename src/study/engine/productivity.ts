@@ -7,6 +7,7 @@ import {
   emptyProductivity,
   hourKey,
   type BlockCategory,
+  type BlockEvent,
   type DayPlan,
   type Outcome,
   type PeriodPlan,
@@ -45,6 +46,51 @@ export function blockAt(plan: DayPlan, hour: number): TimeBlock {
 }
 
 const filled = (s: string | undefined) => !!s?.trim();
+
+/** Hourly blocks of a day planned before the timeline: back-to-back equal hours as one block. */
+function hourlyBlocks(plan: DayPlan): BlockEvent[] {
+  const hours = Object.keys(plan.blocks)
+    .map(Number)
+    .filter((h) => filled(plan.blocks[hourKey(h)].text))
+    .sort((a, b) => a - b);
+  const out: BlockEvent[] = [];
+  for (const h of hours) {
+    const b = plan.blocks[hourKey(h)];
+    const last = out[out.length - 1];
+    // Ticked and unticked hours stay apart, so switching to the timeline keeps every tick.
+    if (last && last.end === h * 60 && last.text === b.text && last.cat === b.cat && !!last.done === !!b.done) {
+      last.end += 60;
+    } else out.push({ id: `h${h}`, start: h * 60, end: h * 60 + 60, text: b.text, cat: b.cat, ...(b.done ? { done: true } : {}) });
+  }
+  return out;
+}
+
+/** The day's time blocks, to the minute, sorted by start. */
+export function dayBlocks(state: AppState, day: DayKey): BlockEvent[] {
+  return state.timeBlocks?.[day] ?? hourlyBlocks(dayPlan(state, day));
+}
+
+/** Replaces a day's time blocks (the day then no longer reads its hourly ones). */
+export function writeDayBlocks(state: AppState, day: DayKey, list: BlockEvent[], ctx: Ctx): AppState {
+  const p = prodOf(state);
+  return {
+    ...state,
+    timeBlocks: { ...(state.timeBlocks ?? {}), [day]: [...list].sort((a, b) => a.start - b.start) },
+    productivity: { ...p, days: { ...p.days, [day]: { ...(p.days[day] ?? emptyDayPlan()), at: ctx.now } } },
+  };
+}
+
+/** Minutes of blocks kept as planned (all, and deep work). Hourly days count by the hour, as before. */
+export function keptMinutes(state: AppState, day: DayKey): { all: number; deep: number } {
+  const own = state.timeBlocks?.[day];
+  if (own) {
+    const done = own.filter((b) => b.done && filled(b.text));
+    return { all: done.reduce((n, b) => n + b.end - b.start, 0), deep: done.filter((b) => b.cat === 'deep').reduce((n, b) => n + b.end - b.start, 0) };
+  }
+  const hours = Object.values(dayPlan(state, day).blocks).filter((b) => b.done && filled(b.text));
+  return { all: hours.length * 60, deep: hours.filter((b) => b.cat === 'deep').length * 60 };
+}
+
 const reviewed = (r: Record<string, string>) => Object.values(r).filter(filled).length >= 2;
 
 // ── Writing ──────────────────────────────────────────────────────────────
@@ -189,10 +235,10 @@ export function dayBudget(state: AppState, day: DayKey): DayBudget {
   // Quarter hours with a purpose: an hour's block fills its four; a task on the clock fills the
   // ones it covers that no block has (work counts as deep work, personal as personal).
   const slots = new Map<number, BlockCategory>();
-  // Hours set on the clock outside today's range (it was changed later) still count.
-  for (const [k, b] of Object.entries(plan.blocks)) {
+  // Blocks outside the hours shown (the range was changed later) still count.
+  for (const b of dayBlocks(state, day)) {
     if (!filled(b.text)) continue;
-    for (let q = 0; q < 4; q++) slots.set(Number(k) * 4 + q, b.cat);
+    for (let q = Math.floor(b.start / 15); q < Math.ceil(b.end / 15); q++) slots.set(q, b.cat);
   }
   const meta = state.todos?.meta ?? {};
   for (const t of plan.tasks) {
@@ -377,7 +423,7 @@ export function prodSummary(state: AppState, today: DayKey): ProdSummary {
     dayXp += (q.cleared ? PROD_XP.questCleared : 0) + (q.perfect ? PROD_XP.questPerfect : 0);
     dayXp += plan.outcomes.filter((o) => o.done).length * PROD_XP.outcome;
     dayXp += Math.min(PROD_XP.taskCap, plan.tasks.filter((t) => t.done).length) * PROD_XP.task;
-    dayXp += Object.values(plan.blocks).filter((b) => b.done && filled(b.text)).length * PROD_XP.blockKept;
+    dayXp += Math.round((keptMinutes(state, day).all / 60) * PROD_XP.blockKept);
     if (reviewed(plan.review as unknown as Record<string, string>)) dayXp += PROD_XP.review;
   }
   let weekXp = 0;
@@ -462,7 +508,7 @@ export interface ProdAchievementResult {
 const allDays = (c: ProdCtx) => Object.values(prodOf(c.state).days);
 const mainQuests = (c: ProdCtx) => allDays(c).filter((d) => d.outcomes[0]?.done).length;
 const tasksDone = (c: ProdCtx) => allDays(c).reduce((n, d) => n + d.tasks.filter((t) => t.done).length, 0);
-const deepKept = (c: ProdCtx) => allDays(c).reduce((n, d) => n + Object.values(d.blocks).filter((b) => b.done && b.cat === 'deep' && filled(b.text)).length, 0);
+const deepKept = (c: ProdCtx) => Math.floor(Object.keys(prodOf(c.state).days).reduce((n, day) => n + keptMinutes(c.state, day).deep, 0) / 60);
 const reviews = (c: ProdCtx) => allDays(c).filter((d) => reviewed(d.review as unknown as Record<string, string>)).length;
 
 export const PROD_ACHIEVEMENTS: ProdAchievementDef[] = [

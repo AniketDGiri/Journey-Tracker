@@ -1,101 +1,112 @@
 import type { AppState, DayKey } from '../domain/types';
-import { defaultCategory, hourKey, type BlockCategory } from '../domain/productivity';
+import type { BlockCategory, BlockEvent } from '../domain/productivity';
+import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
-import { blockAt, dayPlan, setBlock } from './productivity';
+import { dayBlocks, dayPlan, updateTask, writeDayBlocks } from './productivity';
+import { taskStart } from './todos';
 
 /**
- * The day as a calendar. Time blocks are still kept by the hour (the budget, the quest and the XP
- * count hours), but back-to-back hours with the same purpose show, move and resize as one block.
+ * The day as a calendar: time blocks to the minute (moved and resized in quarter hours), and the
+ * link between a block and the tasks on the clock inside it (ticking one ticks the other).
  */
 
-export interface BlockGroup {
-  /** First hour, and the hour it ends at (exclusive). */
-  from: number;
-  to: number;
-  text: string;
-  cat: BlockCategory;
-  /** Every hour in it was kept as planned. */
-  done: boolean;
+/** Blocks start and end on these steps. */
+export const BLOCK_STEP = 15;
+
+function check(start: number, end: number) {
+  if (!(Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end <= 24 * 60 && start < end)) throw new ActionError('That time is outside the day.');
+  if (end - start < BLOCK_STEP) throw new ActionError(`A block lasts at least ${BLOCK_STEP} minutes.`);
 }
 
-const filled = (s: string) => !!s.trim();
-
-/** Back-to-back hours with the same text and category, as one block each. */
-export function blockGroups(state: AppState, day: DayKey): BlockGroup[] {
-  const plan = dayPlan(state, day);
-  const hours = Object.keys(plan.blocks)
-    .map(Number)
-    .filter((h) => filled(plan.blocks[hourKey(h)].text))
-    .sort((a, b) => a - b);
-  const out: BlockGroup[] = [];
-  for (const h of hours) {
-    const b = plan.blocks[hourKey(h)];
-    const last = out[out.length - 1];
-    if (last && last.to === h && last.text === b.text && last.cat === b.cat) {
-      last.to = h + 1;
-      last.done = last.done && !!b.done;
-    } else out.push({ from: h, to: h + 1, text: b.text, cat: b.cat, done: !!b.done });
-  }
-  return out;
+function clash(list: BlockEvent[], start: number, end: number, except?: string) {
+  if (list.some((b) => b.id !== except && b.start < end && b.end > start)) throw new ActionError('Another block is in the way.');
 }
 
-function checkRange(from: number, to: number) {
-  if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= 24 && from < to)) throw new ActionError('That time is outside the day.');
+function find(state: AppState, day: DayKey, id: string): BlockEvent {
+  const b = dayBlocks(state, day).find((x) => x.id === id);
+  if (!b) throw new ActionError('That block no longer exists.');
+  return b;
 }
 
-const clear = (state: AppState, day: DayKey, h: number, ctx: Ctx) => setBlock(state, day, h, { text: '', cat: defaultCategory(h) }, ctx);
+const clip = (s: string) => s.trim().slice(0, 120);
 
-/** Hours in [from, to) that hold a block (other than the hours in `own`). */
-function taken(state: AppState, day: DayKey, from: number, to: number, own: [number, number]): number[] {
-  const plan = dayPlan(state, day);
-  const out: number[] = [];
-  for (let h = from; h < to; h++) if ((h < own[0] || h >= own[1]) && filled(blockAt(plan, h).text)) out.push(h);
-  return out;
+export function addBlock(state: AppState, day: DayKey, input: { start: number; end: number; text: string; cat: BlockCategory }, ctx: Ctx): AppState {
+  check(input.start, input.end);
+  const text = clip(input.text);
+  if (!text) throw new ActionError('Give the block a purpose.');
+  const list = dayBlocks(state, day);
+  clash(list, input.start, input.end);
+  return writeDayBlocks(state, day, [...list, { id: uid('blk'), start: input.start, end: input.end, text, cat: input.cat }], ctx);
 }
 
-/** Writes a block over [from, to): text, category, and whether it was kept. */
-export function setGroup(state: AppState, day: DayKey, from: number, to: number, patch: { text?: string; cat?: BlockCategory; done?: boolean }, ctx: Ctx): AppState {
-  checkRange(from, to);
-  let next = state;
-  for (let h = from; h < to; h++) {
-    if (patch.text !== undefined && !patch.text.trim()) next = clear(next, day, h, ctx);
-    else next = setBlock(next, day, h, patch, ctx);
-  }
+/** Changes a block: what it is for, its category, or its time (moving or resizing). */
+export function updateBlock(state: AppState, day: DayKey, id: string, patch: { text?: string; cat?: BlockCategory; start?: number; end?: number }, ctx: Ctx): AppState {
+  const cur = find(state, day, id);
+  if (patch.text !== undefined && !clip(patch.text)) return removeBlock(state, day, id, ctx);
+  const start = patch.start ?? cur.start;
+  const end = patch.end ?? cur.end;
+  check(start, end);
+  const list = dayBlocks(state, day);
+  clash(list, start, end, id);
+  const next: BlockEvent = { ...cur, start, end, ...(patch.text !== undefined ? { text: clip(patch.text) } : {}), ...(patch.cat ? { cat: patch.cat } : {}) };
+  return writeDayBlocks(state, day, list.map((b) => (b.id === id ? next : b)), ctx);
+}
+
+export function removeBlock(state: AppState, day: DayKey, id: string, ctx: Ctx): AppState {
+  find(state, day, id);
+  return writeDayBlocks(state, day, dayBlocks(state, day).filter((b) => b.id !== id), ctx);
+}
+
+// ── Ticking: a block and the tasks inside it go together ─────────────────
+
+/** Tasks on the clock whose time overlaps the block. */
+export function tasksIn(state: AppState, day: DayKey, b: { start: number; end: number }) {
+  return dayPlan(state, day).tasks.filter((t) => {
+    const s = taskStart(state, t.id);
+    return s !== undefined && s < b.end && s + Math.max(BLOCK_STEP, t.min) > b.start;
+  });
+}
+
+function blocksAround(state: AppState, day: DayKey, taskId: string): BlockEvent[] {
+  const s = taskStart(state, taskId);
+  const t = dayPlan(state, day).tasks.find((x) => x.id === taskId);
+  if (s === undefined || !t) return [];
+  const e = s + Math.max(BLOCK_STEP, t.min);
+  return dayBlocks(state, day).filter((b) => b.start < e && b.end > s);
+}
+
+function setDoneFlags(state: AppState, day: DayKey, ids: Set<string>, done: boolean, ctx: Ctx): AppState {
+  const list = dayBlocks(state, day);
+  if (!list.some((b) => ids.has(b.id) && !!b.done !== done)) return state;
+  return writeDayBlocks(
+    state,
+    day,
+    list.map((b) => {
+      if (!ids.has(b.id)) return b;
+      const { done: _d, ...rest } = b;
+      return done ? { ...rest, done: true } : rest;
+    }),
+    ctx,
+  );
+}
+
+/** Ticks a block, and every task on the clock inside it (unticking unticks them too). */
+export function setBlockDone(state: AppState, day: DayKey, id: string, done: boolean, ctx: Ctx): AppState {
+  const b = find(state, day, id);
+  let next = setDoneFlags(state, day, new Set([id]), done, ctx);
+  for (const t of tasksIn(next, day, b)) if (t.done !== done) next = updateTask(next, day, t.id, { done }, ctx);
   return next;
 }
 
-/** A new block over [from, to), on hours that are free. */
-export function addGroup(state: AppState, day: DayKey, from: number, to: number, input: { text: string; cat: BlockCategory }, ctx: Ctx): AppState {
-  checkRange(from, to);
-  if (!input.text.trim()) throw new ActionError('Give the block a purpose.');
-  if (taken(state, day, from, to, [0, 0]).length) throw new ActionError('Part of that time already has a block.');
-  return setGroup(state, day, from, to, { text: input.text, cat: input.cat }, ctx);
-}
-
-export function removeGroup(state: AppState, day: DayKey, from: number, to: number, ctx: Ctx): AppState {
-  return setGroup(state, day, from, to, { text: '' }, ctx);
-}
-
-/** Makes a block end at `newTo`: longer takes the next free hours, shorter frees the last ones. */
-export function resizeGroup(state: AppState, day: DayKey, g: BlockGroup, newTo: number, ctx: Ctx): AppState {
-  checkRange(g.from, newTo);
-  if (newTo === g.to) return state;
-  if (newTo < g.to) {
-    let next = state;
-    for (let h = newTo; h < g.to; h++) next = clear(next, day, h, ctx);
-    return next;
-  }
-  if (taken(state, day, g.to, newTo, [g.from, g.to]).length) throw new ActionError('The block runs into another one.');
-  return setGroup(state, day, g.to, newTo, { text: g.text, cat: g.cat }, ctx);
-}
-
-/** Moves a block to start at `newFrom`, keeping its length (a moved block is no longer "kept"). */
-export function moveGroup(state: AppState, day: DayKey, g: BlockGroup, newFrom: number, ctx: Ctx): AppState {
-  const len = g.to - g.from;
-  checkRange(newFrom, newFrom + len);
-  if (newFrom === g.from) return state;
-  if (taken(state, day, newFrom, newFrom + len, [g.from, g.to]).length) throw new ActionError('Another block is in the way.');
-  let next = state;
-  for (let h = g.from; h < g.to; h++) next = clear(next, day, h, ctx);
-  return setGroup(next, day, newFrom, newFrom + len, { text: g.text, cat: g.cat }, ctx);
+/**
+ * Ticks a task. A block it sits in is ticked too once every task inside that block is done;
+ * unticking the task unticks the block.
+ */
+export function setTaskDone(state: AppState, day: DayKey, id: string, done: boolean, ctx: Ctx): AppState {
+  let next = updateTask(state, day, id, { done }, ctx);
+  const around = blocksAround(next, day, id);
+  if (!around.length) return next;
+  const ids = new Set(around.filter((b) => !done || tasksIn(next, day, b).every((t) => t.done)).map((b) => b.id));
+  next = setDoneFlags(next, day, ids, done, ctx);
+  return next;
 }

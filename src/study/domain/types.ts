@@ -2,7 +2,7 @@
 
 import type { FitnessState } from './fitness';
 import type { NutritionState } from './nutrition';
-import type { ProductivityState } from './productivity';
+import type { BlockEvent, ProductivityState } from './productivity';
 import type { Question } from './questions';
 import type { TodoState } from './todos';
 
@@ -321,6 +321,11 @@ export interface AppState {
   questionReviews?: Record<string, QuestionReview>;
   /** The to-do inbox (Productivity → To-do) and the area/hour of planned tasks. Absent until first used. */
   todos?: TodoState;
+  /**
+   * Time blocks to the minute, by day (Productivity → Day timeline). A day without an entry still
+   * uses its hourly blocks in `productivity`. Its own field so an older copy of the app can't strip it.
+   */
+  timeBlocks?: Record<DayKey, BlockEvent[]>;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

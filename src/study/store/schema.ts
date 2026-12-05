@@ -147,6 +147,7 @@ export function migrate(raw: unknown): AppState {
     questions: cleanQuestions(payload.questions),
     questionReviews: cleanQuestionReviews(payload.questionReviews),
     todos: cleanTodos(payload.todos),
+    timeBlocks: cleanTimeBlocks(payload.timeBlocks),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -297,6 +298,27 @@ const DOMS = ['dsa', 'hld', 'lld'];
 
 const QUALITIES = ['success', 'partial', 'fail'];
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+
+/** Minute-exact time blocks by day, or nothing if never used (see store/sync `keepAdded`). */
+export function cleanTimeBlocks(v: unknown): AppState['timeBlocks'] {
+  if (!isObj(v)) return undefined;
+  const out: NonNullable<AppState['timeBlocks']> = {};
+  const minute = (x: unknown, lo: number, hi: number) => typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi;
+  for (const [day, list] of Object.entries(v)) {
+    if (!isDayKey(day) || !Array.isArray(list)) continue;
+    out[day] = list
+      .filter((b): b is Record<string, unknown> => isObj(b) && typeof b.id === 'string' && typeof b.text === 'string' && minute(b.start, 0, 1439) && minute(b.end, 1, 1440) && (b.end as number) > (b.start as number))
+      .map((b) => ({
+        id: b.id as string,
+        start: b.start as number,
+        end: b.end as number,
+        text: b.text as string,
+        cat: BLOCK_CATEGORIES.some((c) => c.id === b.cat) ? (b.cat as BlockCategory) : 'deep',
+        ...(b.done === true ? { done: true } : {}),
+      }));
+  }
+  return out;
+}
 
 /** The to-do inbox and planned tasks' area and hour, or nothing if never used (see store/sync `keepAdded`). */
 export function cleanTodos(v: unknown): TodoState | undefined {

@@ -26,6 +26,7 @@ import {
 } from '../engine/todos';
 import { addDays, formatDay, shortWeekday } from '../lib/date';
 import { cn } from '../lib/cn';
+import { setTaskDone } from '../engine/timeline';
 import { Button, Panel } from './ui';
 import { SystemTag } from './system';
 import { CommitInput, ProdStrip, Tick } from './productivity';
@@ -379,7 +380,7 @@ function PlannedRow({ item, openDay }: { item: ScheduledTodo; openDay: (d: DayKe
         size="sm"
         done={task.done}
         label={task.done ? `${task.title}: not done` : `${task.title}: done`}
-        onClick={() => act((s, c) => updateTask(s, day, task.id, { done: !task.done }, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
+        onClick={() => act((s, c) => setTaskDone(s, day, task.id, !task.done, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
       />
       <button
         type="button"
@@ -438,7 +439,7 @@ export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; ta
           size="sm"
           done={task.done}
           label={task.done ? `${task.title}: not done` : `${task.title}: done`}
-          onClick={() => act((s, c) => updateTask(s, day, task.id, { done: !task.done }, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
+          onClick={() => act((s, c) => setTaskDone(s, day, task.id, !task.done, c), { silent: task.done, success: game ? `Task done · +${PROD_XP.task} XP` : 'Task done' })}
         />
         <CommitInput
           value={task.title}

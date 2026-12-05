@@ -27,6 +27,21 @@ export interface TimeBlock {
   done?: boolean;
 }
 
+/**
+ * A time block on the day's timeline, to the minute (Productivity → Day). Days planned before the
+ * timeline keep their blocks by the hour (`DayPlan.blocks`) until the timeline is edited.
+ */
+export interface BlockEvent {
+  id: string;
+  /** Minutes from midnight; `end` is exclusive. */
+  start: number;
+  end: number;
+  text: string;
+  cat: BlockCategory;
+  /** It happened as planned. */
+  done?: boolean;
+}
+
 export interface Outcome {
   text: string;
   done: boolean;

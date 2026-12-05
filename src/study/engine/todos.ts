@@ -1,9 +1,9 @@
 import type { AppState, DayKey } from '../domain/types';
 import { emptyTodos, startOf, type TaskMeta, type Todo, type TodoArea, type TodoState } from '../domain/todos';
-import { defaultCategory, emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
+import { emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
-import { blockAt, carryOver, dayPlan, prodOf, setBlock, updateTask } from './productivity';
+import { carryOver, dayBlocks, dayPlan, prodOf, updateTask, writeDayBlocks } from './productivity';
 
 /**
  * The to-do inbox and what it adds to the Planner's task list: a Personal/Work area, the order
@@ -131,15 +131,12 @@ function releaseHour(state: AppState, day: DayKey, task: PlanTask, ctx: Ctx): Ap
   const start = taskStart(state, task.id);
   if (start === undefined) return state;
   const hour = Math.floor(start / 60);
-  const b = blockAt(dayPlan(state, day), hour);
-  const others = dayPlan(state, day).tasks.filter((x) => x.id !== task.id && taskMeta(state, x.id).hour === hour);
-  let next = withTodos(state, (t) => setMeta(t, task.id, { hour: undefined, start: undefined }));
-  if (b.text === task.title && !b.done) {
-    // Another task on the same hour takes the block over; otherwise the hour is free again.
-    next = setBlock(next, day, hour, { text: others[0]?.title ?? '' }, ctx);
-    if (!others.length) next = setBlock(next, day, hour, { cat: defaultCategory(hour) }, ctx);
-  }
-  return next;
+  const next = withTodos(state, (t) => setMeta(t, task.id, { hour: undefined, start: undefined }));
+  if (taskMeta(state, task.id).start !== undefined) return next;
+  // Only a pre-timeline entry (hour only) can have filled a block.
+  const blocks = dayBlocks(next, day);
+  const filledBy = blocks.find((b) => b.start <= hour * 60 && b.end > hour * 60 && b.text === task.title && !b.done);
+  return filledBy ? writeDayBlocks(next, day, blocks.filter((b) => b !== filledBy), ctx) : next;
 }
 
 /**
@@ -247,7 +244,9 @@ export function renameTask(state: AppState, day: DayKey, id: string, title: stri
   let next = updateTask(state, day, id, { title }, ctx);
   const start = taskStart(state, id);
   const hour = start === undefined ? undefined : Math.floor(start / 60);
-  if (hour !== undefined && blockAt(dayPlan(state, day), hour).text === task.title) next = setBlock(next, day, hour, { text: findTask(next, day, id).title }, ctx);
+  const blocks = dayBlocks(next, day);
+  const filledBy = hour === undefined ? undefined : blocks.find((b) => b.start <= hour * 60 && b.end > hour * 60 && b.text === task.title);
+  if (filledBy) next = writeDayBlocks(next, day, blocks.map((b) => (b === filledBy ? { ...b, text: findTask(next, day, id).title } : b)), ctx);
   return next;
 }
 
