@@ -34,6 +34,7 @@ import { cn } from '../lib/cn';
 import { setTaskDone, studyLink } from '../engine/timeline';
 import { evaluateGoals } from '../engine/plan';
 import { studyTasksFor } from './studyTasks';
+import { StudyColumn } from './studyTodo';
 import { DomainTag } from './bits';
 import { Button, Panel } from './ui';
 import { SystemTag } from './system';
@@ -248,10 +249,13 @@ export function TodoView({ openDay }: { openDay: (d: DayKey) => void }) {
           Jot down anything you remember during the day. Give it a date and it joins that day’s task list in the Planner, where you rank the three main tasks and drag them onto an hour.
         </p>
       </div>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {TODO_AREAS.map((a) => (
           <TodoColumn key={a.id} area={a.id} label={a.label} scheduled={scheduled.filter((s) => s.area === a.id)} openDay={openDay} />
         ))}
+        <div className="md:col-span-2 xl:col-span-1">
+          <StudyColumn openDay={openDay} />
+        </div>
       </div>
     </div>
   );
