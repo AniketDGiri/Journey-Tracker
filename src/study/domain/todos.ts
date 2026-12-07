@@ -41,6 +41,11 @@ export interface TaskMeta {
   start?: number;
   /** A study goal (Week Plan) this task stands for: done when that goal is done, and ticking it ticks the goal. */
   goal?: string;
+  /**
+   * A revision this task stands for (a learned item, or an answered question): done once it is
+   * revised on the task's day; ticking it opens the revision session for it.
+   */
+  revision?: { id: string; question?: boolean };
   /** It came up unplanned during the day (counted per day and week). */
   adhoc?: boolean;
 }

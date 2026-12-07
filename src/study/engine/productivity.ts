@@ -42,18 +42,30 @@ function goalsDone(state: AppState): Map<string, DayKey | null> {
   return m;
 }
 
+/** Was this item or answered question revised on `day`? */
+export function revisedOn(state: AppState, rev: { id: string; question?: boolean }, day: DayKey): boolean {
+  const history = rev.question ? state.questionReviews?.[rev.id]?.history : state.items.find((i) => i.id === rev.id)?.review.history;
+  return !!history?.some((h) => h.date === day);
+}
+
 /**
  * A day's plan. A task that stands for a study goal (Week Plan) reads its done-ness from the goal,
+ * and one that stands for a revision is done once that revision is recorded on its day;
  * so ticking it in the study section shows here too, and the other way round.
  */
 export function dayPlan(state: AppState, day: DayKey): DayPlan {
   const plan = prodOf(state).days[day] ?? emptyDayPlan();
   const meta = state.todos?.meta;
-  if (!meta || !plan.tasks.some((t) => meta[t.id]?.goal)) return plan;
+  if (!meta || !plan.tasks.some((t) => meta[t.id]?.goal || meta[t.id]?.revision)) return plan;
   const done = goalsDone(state);
   return {
     ...plan,
     tasks: plan.tasks.map((t): PlanTask => {
+      const rev = meta[t.id]?.revision;
+      if (rev) {
+        const { doneAt: _a, ...rest } = t;
+        return revisedOn(state, rev, day) ? { ...rest, done: true, doneAt: day } : { ...rest, done: false };
+      }
       const g = meta[t.id]?.goal;
       if (!g || !done.has(g)) return t;
       const on = done.get(g);

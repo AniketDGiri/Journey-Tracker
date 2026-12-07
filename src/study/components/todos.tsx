@@ -429,6 +429,10 @@ type Store = ReturnType<typeof useStore>;
  */
 export function tickProps(store: Store, open: ReturnType<typeof useUI>['open'], day: DayKey, task: PlanTask, success: string) {
   const link = studyLink(store.state, task.id);
+  if (link?.kind === 'revision') {
+    if (task.done) return { onClick: () => {}, disabled: true, label: `${task.title}: done (revised)` };
+    return { onClick: () => open({ type: 'focus', domain: link.domain, only: link.itemId ?? link.questionId }), disabled: false, label: `${task.title}: revise now` };
+  }
   if (link?.kind === 'item') {
     if (task.done) return { onClick: () => {}, disabled: true, label: `${task.title}: done (work logged)` };
     return { onClick: () => open({ type: 'log', domain: link.domain, itemId: link.itemId }), disabled: false, label: `${task.title}: log work to complete` };

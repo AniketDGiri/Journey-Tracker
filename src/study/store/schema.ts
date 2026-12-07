@@ -360,8 +360,16 @@ export function cleanTodos(v: unknown): TodoState | undefined {
       const start = typeof m.start === 'number' && Number.isInteger(m.start) && m.start >= 0 && m.start < 1440 ? m.start : undefined;
       const goal = typeof m.goal === 'string' && m.goal ? m.goal : undefined;
       const adhoc = m.adhoc === true;
-      if (area || hour !== undefined || start !== undefined || goal || adhoc)
-        meta[id] = { ...(area ? { area } : {}), ...(hour !== undefined ? { hour } : {}), ...(start !== undefined ? { start } : {}), ...(goal ? { goal } : {}), ...(adhoc ? { adhoc: true } : {}) };
+      const revision = isObj(m.revision) && typeof m.revision.id === 'string' && m.revision.id ? { id: m.revision.id, ...(m.revision.question === true ? { question: true } : {}) } : undefined;
+      if (area || hour !== undefined || start !== undefined || goal || revision || adhoc)
+        meta[id] = {
+          ...(area ? { area } : {}),
+          ...(hour !== undefined ? { hour } : {}),
+          ...(start !== undefined ? { start } : {}),
+          ...(goal ? { goal } : {}),
+          ...(revision ? { revision } : {}),
+          ...(adhoc ? { adhoc: true } : {}),
+        };
     }
   }
   return { inbox, meta };

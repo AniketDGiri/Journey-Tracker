@@ -2,7 +2,8 @@ import type { AppState, DayKey } from '../domain/types';
 import { emptyTodos, startOf, type TaskMeta, type Todo, type TodoArea, type TodoState } from '../domain/todos';
 import { emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
 import { uid } from '../lib/id';
-import { ActionError, type Ctx } from './actions';
+import { ActionError, moveGoal, planRevisions, type Ctx } from './actions';
+import { planQuestionRevisions } from './questions';
 import { evaluateGoals } from './plan';
 import { carryOver, dayBlocks, dayPlan, prodOf, setOutcome, updateTask, writeDayBlocks } from './productivity';
 
@@ -30,6 +31,7 @@ function setMeta(t: TodoState, id: string, patch: Partial<TaskMeta> | null): Tod
     if (next.hour === undefined) delete next.hour;
     if (next.start === undefined) delete next.start;
     if (next.goal === undefined) delete next.goal;
+    if (next.revision === undefined) delete next.revision;
     if (!next.adhoc) delete next.adhoc;
     if (next.area === undefined) delete next.area;
     if (Object.keys(next).length) meta[id] = next;
@@ -312,6 +314,74 @@ export function linkStudyGoal(state: AppState, day: DayKey, goalId: string, ctx:
     next = withTodos(next, (s) => setMeta(s, t.id, { goal: goalId }));
   }
   return at === undefined ? next : placeTaskAt(next, day, task.id, at, ctx);
+}
+
+// ── Revisions as tasks ──────────────────────────────────────────────────
+
+export type RevisionRef = { id: string; question?: boolean };
+
+const sameRev = (a: RevisionRef | undefined, b: RevisionRef) => !!a && a.id === b.id && !!a.question === !!b.question;
+
+export function taskForRevision(state: AppState, day: DayKey, rev: RevisionRef): PlanTask | undefined {
+  const meta = todosOf(state).meta;
+  return dayPlan(state, day).tasks.find((t) => sameRev(meta[t.id]?.revision, rev));
+}
+
+/** What is being revised: the item's title or the question's text. */
+function revisionTitle(state: AppState, rev: RevisionRef): string {
+  const title = rev.question ? state.questions?.find((q) => q.id === rev.id)?.text : state.items.find((i) => i.id === rev.id)?.title;
+  if (!title) throw new ActionError('That revision no longer exists.');
+  return title;
+}
+
+/** Makes a revision one of the day's tasks (15 min), so it can be ranked and put on the clock. */
+export function linkRevision(state: AppState, day: DayKey, rev: RevisionRef, ctx: Ctx, at?: number): AppState {
+  let next = state;
+  let task = taskForRevision(state, day, rev);
+  if (!task) {
+    const t: PlanTask = { id: uid('task'), title: clip(`Revise: ${revisionTitle(state, rev)}`), min: 15, done: false };
+    task = t;
+    next = editDay(next, day, ctx, (d) => ({ ...d, tasks: [...d.tasks, t] }));
+    next = withTodos(next, (s) => setMeta(s, t.id, { revision: rev.question ? { id: rev.id, question: true } : { id: rev.id } }));
+  }
+  return at === undefined ? next : placeTaskAt(next, day, task.id, at, ctx);
+}
+
+/** Unfinished tasks for the same revision or study goal on other days (from today on, and overdue ones). */
+function staleLinks(state: AppState, keep: DayKey, match: (m: TaskMeta) => boolean): { day: DayKey; id: string }[] {
+  const meta = todosOf(state).meta;
+  const out: { day: DayKey; id: string }[] = [];
+  for (const day of Object.keys(prodOf(state).days)) {
+    if (day === keep) continue;
+    for (const t of dayPlan(state, day).tasks) if (!t.done && meta[t.id] && match(meta[t.id])) out.push({ day, id: t.id });
+  }
+  return out;
+}
+
+function dropLinks(state: AppState, links: { day: DayKey; id: string }[], ctx: Ctx): AppState {
+  return links.reduce((s, l) => editDay(forgetTask(s, l.day, l.id, ctx), l.day, ctx, (d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== l.id) })), state);
+}
+
+/**
+ * Plans a revision for `day` and puts it in that day's task list. An unfinished task for it on
+ * another day goes (the revision only happens once).
+ */
+export function assignRevision(state: AppState, rev: RevisionRef, day: DayKey, ctx: Ctx): AppState {
+  let next = rev.question ? planQuestionRevisions(state, [rev.id], day, ctx) : planRevisions(state, [rev.id], day, ctx);
+  next = dropLinks(next, staleLinks(next, day, (m) => sameRev(m.revision, rev)), ctx);
+  return linkRevision(next, day, rev, ctx);
+}
+
+/**
+ * Moves a Week Plan goal to `day` and puts it in that day's task list; an unfinished task for it
+ * on another day goes.
+ */
+export function assignGoal(state: AppState, goalId: string, day: DayKey, ctx: Ctx): AppState {
+  const g = state.goals.find((x) => x.id === goalId);
+  if (!g) throw new ActionError('That study goal is no longer planned.');
+  let next = g.period === 'day' && g.start === day ? state : moveGoal(state, goalId, 'day', day, ctx);
+  next = dropLinks(next, staleLinks(next, day, (m) => m.goal === goalId), ctx);
+  return linkStudyGoal(next, day, goalId, ctx);
 }
 
 /** Unfinished tasks of one day copied onto another, keeping their Personal/Work area. */

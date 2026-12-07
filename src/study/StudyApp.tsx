@@ -60,7 +60,7 @@ function Sheets() {
     case 'finish-session':
       return <FinishSessionSheet manual={sheet.manual} />;
     case 'focus':
-      return <FocusSheet domain={sheet.domain} />;
+      return <FocusSheet domain={sheet.domain} only={sheet.only} />;
     case 'boss':
       return <BossSheet bossId={sheet.bossId} />;
     case 'topic':

@@ -1,5 +1,6 @@
-import { BookOpen, Check, ListPlus, NotebookPen } from 'lucide-react';
-import { linkStudyGoal, taskForGoal } from '../engine/todos';
+import { BookOpen, Check, ListPlus, NotebookPen, RotateCcw } from 'lucide-react';
+import { linkRevision, linkStudyGoal, taskForGoal, taskForRevision } from '../engine/todos';
+import { revisionsBetween, type RevisionEvent } from '../engine/revisionCalendar';
 import type { DayKey } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
@@ -30,25 +31,73 @@ export function studyTasksFor(views: GoalView[], day: DayKey): GoalView[] {
 
 export function StudyPlanTasks({ day }: { day: DayKey }) {
   const { state, today } = useStore();
-  // Goals already among this day's tasks are shown (and ranked) in the task list instead.
+  // Goals and revisions already among this day's tasks are shown (and ranked) in the task list instead.
   const list = studyTasksFor(evaluateGoals(state, today), day).filter((v) => !taskForGoal(state, day, v.goal.id));
-  if (!list.length) return null;
-  const done = list.filter((v) => v.status === 'done').length;
+  const revs = revisionsBetween(state, day, day, today).filter((e) => e.status !== 'projected' && !taskForRevision(state, day, { id: e.id, question: e.question }));
+  if (!list.length && !revs.length) return null;
+  const done = list.filter((v) => v.status === 'done').length + revs.filter((e) => e.status === 'done').length;
+  const total = list.length + revs.length;
   return (
     <section aria-label="From your study plan" className="mt-4 border-t border-line pt-3">
       <h4 className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
         <BookOpen size={12} aria-hidden="true" /> From your study plan
         <span className="num ml-auto normal-case tracking-normal">
-          {done} of {list.length} done
+          {done} of {total} done
         </span>
       </h4>
       <ul className="mt-1.5 flex flex-col gap-1">
         {list.map((v) => (
           <StudyRow key={v.goal.id} view={v} day={day} />
         ))}
+        {revs.map((e) => (
+          <RevisionTaskRow key={e.key} ev={e} day={day} />
+        ))}
       </ul>
       <p className="mt-1.5 text-[10px] text-ink-faint">Planned in Week Plan. Ticking here ticks it there too. Add one to your tasks to rank it, make it a top task or put it on the clock.</p>
     </section>
+  );
+}
+
+/** A revision planned for the day (from the revision plan, the ladder or the To-do page). */
+function RevisionTaskRow({ ev, day }: { ev: RevisionEvent; day: DayKey }) {
+  const { act } = useStore();
+  const { open } = useUI();
+  const done = ev.status === 'done';
+  return (
+    <li className="flex items-center gap-2 py-0.5">
+      <button
+        type="button"
+        disabled={done}
+        onClick={() => open({ type: 'focus', domain: ev.domain, only: ev.id })}
+        aria-label={done ? `${ev.title}: revised` : `Revise ${ev.title} now`}
+        title={done ? 'Revised' : 'Revise it now (grades your recall)'}
+        className={cn(
+          'grid h-6 w-6 shrink-0 place-items-center rounded-md border transition-colors',
+          done ? 'border-jade/60 bg-jade/15 text-jade' : 'border-arc-soft/50 text-arc-soft hover:border-arc-soft',
+        )}
+      >
+        {done ? <Check size={12} /> : <RotateCcw size={11} />}
+      </button>
+      <span className="min-w-0 flex-1">
+        <span className={cn('block truncate text-sm', done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}>{ev.title}</span>
+        <span className="flex items-center gap-1.5 text-[10px] text-ink-muted">
+          <DomainTag domain={ev.domain} />
+          <span>{ev.question ? 'Question revision' : 'Revision'}</span>
+          {ev.status === 'missed' && <span className="text-ember-soft">Not done</span>}
+        </span>
+      </span>
+      {!done && (
+        <button
+          type="button"
+          onClick={() => act((s, c) => linkRevision(s, day, { id: ev.id, question: ev.question }, c), { success: 'Added to your tasks' })}
+          aria-label={`Add revision of ${ev.title} to your tasks`}
+          title="Add to your tasks (rank it, make it a top task, put it on the clock)"
+          className="shrink-0 rounded-md p-1 text-ink-faint hover:bg-surface-3 hover:text-ink"
+        >
+          <ListPlus size={14} />
+        </button>
+      )}
+    </li>
   );
 }
 

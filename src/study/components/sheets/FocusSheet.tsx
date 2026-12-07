@@ -23,12 +23,12 @@ import { followsLadder } from '../../engine/revisionCalendar';
  * Anything worth exploring goes to the Parking Lot (that section's Questions tab), not down a
  * rabbit hole. The queue is frozen when the session opens so grading doesn't reshuffle it.
  */
-export function FocusSheet({ domain: d0 }: { domain?: Domain }) {
+export function FocusSheet({ domain: d0, only }: { domain?: Domain; only?: string }) {
   const { state, act, derived, today } = useStore();
   const { close } = useUI();
-  const [filter, setFilter] = useState<Domain | 'all'>(d0 ?? 'all');
+  const [filter, setFilter] = useState<Domain | 'all'>(only ? 'all' : (d0 ?? 'all'));
   const initial = useMemo(
-    () => [
+    () => only ? [only] : [
       ...[...derived.queues.overdue, ...derived.queues.today].map((i) => i.id),
       // Answered questions due for revision come after the items.
       ...[...derived.questionQueues.overdue, ...derived.questionQueues.today].map((e) => e.q.id),

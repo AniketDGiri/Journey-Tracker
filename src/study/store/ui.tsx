@@ -12,7 +12,8 @@ export type Sheet =
   | { type: 'item'; itemId: string }
   | { type: 'start-session'; domain?: Domain; itemId?: string }
   | { type: 'finish-session'; manual?: { domain: Domain; itemId?: string; topicId?: string } }
-  | { type: 'focus'; domain?: Domain }
+  /** `only`: a session for that one item or answered question (a revision task in the Planner). */
+  | { type: 'focus'; domain?: Domain; only?: string }
   | { type: 'boss'; bossId: string }
   | { type: 'topic'; domain: Domain; topicId?: string }
   | { type: 'plan'; itemId: string; subItemId?: string; goalId?: string; questionId?: undefined }

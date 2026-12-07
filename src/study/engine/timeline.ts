@@ -146,8 +146,18 @@ function setDoneFlags(state: AppState, day: DayKey, ids: Set<string>, done: bool
 
 /** Ticks a block, and every task on the clock inside it (unticking unticks them too). */
 /** How a task linked to a study goal is ticked: a question is answered, a step ticked; a whole item needs work logged. */
-export function studyLink(state: AppState, taskId: string): { kind: 'question' | 'step' | 'item'; itemId?: string; domain?: Domain; title: string } | undefined {
-  const goalId = taskMeta(state, taskId).goal;
+export function studyLink(
+  state: AppState,
+  taskId: string,
+): { kind: 'question' | 'step' | 'item' | 'revision'; itemId?: string; questionId?: string; domain?: Domain; title: string } | undefined {
+  const m = taskMeta(state, taskId);
+  if (m.revision) {
+    const q = m.revision.question ? state.questions?.find((x) => x.id === m.revision!.id) : undefined;
+    const it = m.revision.question ? undefined : state.items.find((x) => x.id === m.revision!.id);
+    if (!q && !it) return undefined;
+    return q ? { kind: 'revision', questionId: q.id, domain: q.domain, title: q.text } : { kind: 'revision', itemId: it!.id, domain: it!.domain, title: it!.title };
+  }
+  const goalId = m.goal;
   if (!goalId) return undefined;
   const v = evaluateGoals(state, '9999-12-31').find((x) => x.goal.id === goalId);
   if (!v) return undefined;
@@ -158,6 +168,8 @@ export function studyLink(state: AppState, taskId: string): { kind: 'question' |
 
 /** Applies a tick to the study goal behind a task (nothing for a plain task). */
 function tickStudy(state: AppState, taskId: string, done: boolean, ctx: Ctx): AppState {
+  // A revision is done by revising it (and grading the recall), never by a bare tick.
+  if (taskMeta(state, taskId).revision) throw new ActionError(done ? 'Revise it to complete it: the session grades your recall.' : 'Done because you revised it.');
   const goalId = taskMeta(state, taskId).goal;
   if (!goalId) return state;
   const v = evaluateGoals(state, ctx.today).find((x) => x.goal.id === goalId);

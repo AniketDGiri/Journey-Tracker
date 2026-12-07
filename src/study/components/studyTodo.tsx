@@ -3,11 +3,9 @@ import { AlertTriangle, BookOpen, CalendarClock, Check, ChevronDown, ListPlus, R
 import type { AppState, DayKey } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { moveGoal, planRevisions } from '../engine/actions';
-import { planQuestionRevisions } from '../engine/questions';
 import { evaluateGoals, sortGoals, type GoalView } from '../engine/plan';
 import { revisionsBetween, type RevisionEvent } from '../engine/revisionCalendar';
-import { linkStudyGoal, taskForGoal } from '../engine/todos';
+import { assignGoal, assignRevision, linkRevision, linkStudyGoal, taskForGoal, taskForRevision } from '../engine/todos';
 import { addDays, formatDay, shortWeekday } from '../lib/date';
 import { useOpenQuestions } from '../lib/workspaceTab';
 import { cn } from '../lib/cn';
@@ -168,15 +166,31 @@ function TodayBtn({ onClick, label }: { onClick: () => void; label: string }) {
   );
 }
 
+/** "In tasks" once it is in today's Planner task list; otherwise a button to add it there. */
+function TasksBtn({ inTasks, onAdd }: { inTasks: boolean; onAdd: () => void }) {
+  return inTasks ? (
+    <span className="flex shrink-0 items-center gap-1 text-[10px] text-jade" title="In today’s task list in the Planner: put it on the clock there">
+      <Check size={11} aria-hidden="true" /> In tasks
+    </span>
+  ) : (
+    <Button size="xs" variant="ghost" className="shrink-0" onClick={onAdd} title="Add to today’s task list (rank it, put it on the clock)">
+      <ListPlus size={13} aria-hidden="true" /> Tasks
+    </Button>
+  );
+}
+
 function RevisionRow({ ev, when, late }: { ev: RevisionEvent; when: string; late?: boolean }) {
-  const { act, today } = useStore();
-  const { open, navigate } = useUI();
+  const { act, state, today } = useStore();
+  const { open } = useUI();
   const openQuestions = useOpenQuestions();
+  const ref = { id: ev.id, question: ev.question };
+  // Planned for that day and put in that day's task list in the Planner.
   const move = (d: DayKey) =>
-    act((s, c) => (ev.question ? planQuestionRevisions(s, [ev.id], d, c) : planRevisions(s, [ev.id], d, c)), {
-      success: d === today ? `Revision planned for today · ${ev.title}` : `Revision moved to ${formatDay(d, today).toLowerCase()}`,
+    act((s, c) => assignRevision(s, ref, d, c), {
+      success: d === today ? `Added to today’s plan · ${ev.title}` : `Revision planned for ${formatDay(d, today).toLowerCase()} · in that day’s tasks`,
     });
   const isToday = ev.date === today;
+  const inTasks = isToday && !!taskForRevision(state, today, ref);
   return (
     <li className="flex items-center gap-1.5 py-0.5">
       <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded-md border', late ? 'border-rose/50 text-rose' : 'border-arc-soft/50 text-arc-soft')} aria-hidden="true">
@@ -195,9 +209,7 @@ function RevisionRow({ ev, when, late }: { ev: RevisionEvent; when: string; late
         }
       />
       {isToday ? (
-        <Button size="xs" variant="ghost" className="shrink-0" onClick={() => navigate('revision')} title="Open the revision queue">
-          Revise
-        </Button>
+        <TasksBtn inTasks={inTasks} onAdd={() => act((s, c) => linkRevision(s, today, ref, c), { success: 'Added to today’s tasks' })} />
       ) : (
         <TodayBtn label={`Revise ${ev.title} today`} onClick={() => move(today)} />
       )}
@@ -212,16 +224,12 @@ function GoalRow({ view, when, late, isToday }: { view: GoalView; when: string; 
   const openQuestions = useOpenQuestions();
   const { goal, item, question } = view;
   const title = view.parent ? `${view.title} · ${view.parent}` : view.title;
-  const inTasks = isToday && !!taskForGoal(state, today, goal.id);
+  const inTasks = !!isToday && !!taskForGoal(state, today, goal.id);
   // Moved to a day, it is re-committed from today; on today it also joins the Planner's task list.
   const move = (d: DayKey) =>
-    act(
-      (s, c) => {
-        const moved = goal.period === 'day' && goal.start === d ? s : moveGoal(s, goal.id, 'day', d, c);
-        return d === today ? linkStudyGoal(moved, today, goal.id, c) : moved;
-      },
-      { success: d === today ? `Added to today’s plan · ${view.title}` : `Moved to ${formatDay(d, today).toLowerCase()}` },
-    );
+    act((s, c) => assignGoal(s, goal.id, d, c), {
+      success: d === today ? `Added to today’s plan · ${view.title}` : `Moved to ${formatDay(d, today).toLowerCase()} · in that day’s tasks`,
+    });
   return (
     <li className="flex items-center gap-1.5 py-0.5">
       <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded-md border', late ? 'border-rose/50 text-rose' : 'border-violet/50 text-violet-soft')} aria-hidden="true">
@@ -240,15 +248,7 @@ function GoalRow({ view, when, late, isToday }: { view: GoalView; when: string; 
         }
       />
       {isToday ? (
-        inTasks ? (
-          <span className="flex shrink-0 items-center gap-1 text-[10px] text-jade" title="Already in today’s task list in the Planner">
-            <Check size={11} aria-hidden="true" /> In tasks
-          </span>
-        ) : (
-          <Button size="xs" variant="ghost" className="shrink-0" onClick={() => act((s, c) => linkStudyGoal(s, today, goal.id, c), { success: 'Added to today’s tasks' })} title="Add to today’s task list (rank it, put it on the clock)">
-            <ListPlus size={13} aria-hidden="true" /> Tasks
-          </Button>
-        )
+        <TasksBtn inTasks={inTasks} onAdd={() => act((s, c) => linkStudyGoal(s, today, goal.id, c), { success: 'Added to today’s tasks' })} />
       ) : (
         <TodayBtn label={`Do ${view.title} today`} onClick={() => move(today)} />
       )}
