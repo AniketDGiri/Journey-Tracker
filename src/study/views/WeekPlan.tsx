@@ -1,12 +1,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowRight, CalendarPlus, Check, ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react';
-import type { DayKey, Domain, GoalPeriod } from '../domain/types';
+import type { AppState, DayKey, Domain, GoalPeriod } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { dailyQuests, monthlyChallenges, requiredOf, weeklyChallenges, type Quest } from '../engine/quests';
 import { evaluateGoals, goalsForDay, goalsOfPeriod, goalsWithin, periodStart, sortGoals, type GoalView } from '../engine/plan';
 import { addGoals, removeGoal } from '../engine/actions';
-import { isLearned } from '../engine/revision';
+import { revisionsBetween, type RevisionEvent } from '../engine/revisionCalendar';
 import { addDays, addMonths, daysBetween, endOfMonth, formatDay, isDayKey, monthYear, parseDayKey, shortWeekday, startOfMonth, startOfWeek, weekday } from '../lib/date';
 import { cn } from '../lib/cn';
 import { useOpenQuestions } from '../lib/workspaceTab';
@@ -168,7 +168,11 @@ export function WeekPlan() {
 
 // ── Shared bits ─────────────────────────────────────────────────────────
 
-const revisionsOn = (items: ReturnType<typeof useStore>['state']['items'], day: DayKey) => items.filter((it) => isLearned(it) && it.review.nextReviewAt === day);
+/**
+ * Revisions on a day, from the same calendar the quests use: learned items and answered
+ * questions, planned (due or missed) or already done. Projected ladder steps are left out.
+ */
+const revisionsOn = (state: AppState, day: DayKey, today: DayKey): RevisionEvent[] => revisionsBetween(state, day, day, today).filter((e) => e.status !== 'projected');
 
 function AddButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
@@ -262,7 +266,7 @@ function DayCard({ day, all, onOpen, onAdd }: { day: DayKey; all: GoalView[]; on
   const past = day < today;
   const rest = state.settings.restDays.includes(weekday(day));
   const goals = sortGoals(goalsOfPeriod(all, 'day', day));
-  const revs = revisionsOn(state.items, day).length;
+  const revs = revisionsOn(state, day, today).length;
   const quests = requiredOf(dailyQuests(state, day));
   const done = quests.filter((q) => q.complete).length;
   return (
@@ -305,9 +309,12 @@ function DayCard({ day, all, onOpen, onAdd }: { day: DayKey; all: GoalView[]; on
   );
 }
 
-/** A revision on the agenda: still planned for `day`, or already done on it. */
-function RevisionRow({ itemId, title, domain, done }: { itemId: string; title: string; domain: Domain; done: boolean }) {
+/** A revision on the agenda: still planned for its day, missed, or already done on it. Items and questions alike. */
+function RevisionRow({ ev }: { ev: RevisionEvent }) {
   const { open } = useUI();
+  const openQuestions = useOpenQuestions();
+  const done = ev.status === 'done';
+  const { title, domain } = ev;
   return (
     <li className="flex items-center gap-3 py-2">
       <span
@@ -316,10 +323,11 @@ function RevisionRow({ itemId, title, domain, done }: { itemId: string; title: s
       >
         {done ? <Check size={10} strokeWidth={3} /> : <RotateCcw size={9} />}
       </span>
-      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => open({ type: 'item', itemId })}>
+      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => (ev.question ? openQuestions(domain) : open({ type: 'item', itemId: ev.id }))}>
         <span className={cn('block truncate text-sm', done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}>{title}</span>
         <span className="flex items-center gap-2 text-[11px] text-ink-muted">
-          <DomainTag domain={domain} /> Revision{done ? ' · done' : ''}
+          <DomainTag domain={domain} /> {ev.question ? 'Question revision' : 'Revision'}
+          {done ? ' · done' : ev.status === 'missed' ? ' · missed' : ''}
         </span>
       </button>
     </li>
@@ -346,18 +354,15 @@ function WeekAgenda({
   onAdd: (p: GoalPeriod, d: DayKey) => void;
 }) {
   const { state, today } = useStore();
-  const items = useMemo(() => new Map(state.items.map((i) => [i.id, i])), [state.items]);
   const perDay = days.map((d) => {
     const goals = sortGoals(goalsOfPeriod(all, 'day', d));
-    // Done that day (from the log), plus still planned for it; an item counts once.
-    const reviewed = [...new Set(state.activity.filter((a) => a.type === 'review' && a.date === d && a.itemId).map((a) => a.itemId!))];
-    const planned = revisionsOn(state.items, d).map((i) => i.id).filter((id) => !reviewed.includes(id));
-    const revs = [...planned.map((id) => ({ id, done: false })), ...reviewed.map((id) => ({ id, done: true }))].filter((r) => items.has(r.id));
+    // Still planned for that day first, then the ones already done on it.
+    const revs = revisionsOn(state, d, today).sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'));
     return { day: d, goals, revs };
   });
   const goalsAll = [...weekGoals, ...perDay.flatMap((p) => p.goals)];
   const revsAll = perDay.flatMap((p) => p.revs);
-  const done = goalsAll.filter((g) => g.status === 'done').length + revsAll.filter((r) => r.done).length;
+  const done = goalsAll.filter((g) => g.status === 'done').length + revsAll.filter((r) => r.status === 'done').length;
   const total = goalsAll.length + revsAll.length;
   const open = addDays(start, 6) >= today;
 
@@ -404,10 +409,9 @@ function WeekAgenda({
               {goals.map((v) => (
                 <GoalRow key={v.goal.id} view={v} compact />
               ))}
-              {revs.map((r) => {
-                const it = items.get(r.id)!;
-                return <RevisionRow key={r.id} itemId={it.id} title={it.title} domain={it.domain} done={r.done} />;
-              })}
+              {revs.map((r) => (
+                <RevisionRow key={r.key} ev={r} />
+              ))}
             </ul>
           ) : (
             <p className="mt-1 py-1 text-xs text-ink-muted">Nothing planned{day >= today ? ' yet' : ''}.</p>
@@ -430,7 +434,7 @@ function WeekView({ start, onDay, onAdd }: { start: DayKey; onDay: (d: DayKey) =
   const end = days[6];
   const weekGoals = goalsOfPeriod(all, 'week', start);
   const inside = goalsWithin(all, start, end);
-  const revs = days.reduce((n, d) => n + revisionsOn(state.items, d).length, 0);
+  const revs = days.reduce((n, d) => n + revisionsOn(state, d, today).length, 0);
   // Judged as of today for the current week, as of its first day for a future one, as of its end for a past one.
   const asOf = today < start ? start : today > end ? end : today;
   const weekly = useMemo(() => weeklyChallenges(state, asOf), [state, asOf]);
@@ -493,7 +497,7 @@ function MonthView({ start, onDay, onWeek, onAdd }: { start: DayKey; onDay: (d: 
               const dayGoals = goalsOfPeriod(all, 'day', d);
               const n = dayGoals.length;
               const areas = DOMAINS.filter((x) => dayGoals.some((v) => v.domain === x.id));
-              const revs = revisionsOn(state.items, d).length;
+              const revs = revisionsOn(state, d, today).length;
               return (
                 <button
                   key={d}
@@ -575,12 +579,11 @@ function MonthView({ start, onDay, onWeek, onAdd }: { start: DayKey; onDay: (d: 
 
 function DayView({ day, onAdd }: { day: DayKey; onAdd: (p: GoalPeriod, d: DayKey) => void }) {
   const { state, today } = useStore();
-  const { open } = useUI();
   const all = useMemo(() => evaluateGoals(state, today), [state, today]);
   const views = goalsForDay(all, day);
   const dayGoals = sortGoals(views.filter((v) => v.goal.period === 'day'));
   const longer = sortGoals(views.filter((v) => v.goal.period !== 'day' && v.status !== 'done'));
-  const revs = revisionsOn(state.items, day);
+  const revs = revisionsOn(state, day, today);
   const quests = dailyQuests(state, day);
   const rest = state.settings.restDays.includes(weekday(day));
   const past = day < today;
@@ -617,13 +620,8 @@ function DayView({ day, onAdd }: { day: DayKey; onAdd: (p: GoalPeriod, d: DayKey
         <Panel title={`Revisions · ${revs.length}`}>
           {revs.length ? (
             <ul className="flex flex-col divide-y divide-line/60">
-              {revs.map((it) => (
-                <li key={it.id}>
-                  <button type="button" className="flex w-full items-center gap-2 py-2 text-left text-sm hover:text-violet-soft" onClick={() => open({ type: 'item', itemId: it.id })}>
-                    <span className={cn('h-2 w-2 shrink-0 rounded-full', DOMAIN_DOT[it.domain])} aria-hidden="true" />
-                    <span className="truncate">{it.title}</span>
-                  </button>
-                </li>
+              {revs.map((r) => (
+                <RevisionRow key={r.key} ev={r} />
               ))}
             </ul>
           ) : (

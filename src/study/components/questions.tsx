@@ -4,7 +4,8 @@ import type { Difficulty, Domain, PracticeItem, Topic } from '../domain/types';
 import { CONCEPT_LEVELS, questionXp, type ConceptLevel, type Question, type QuestionPriority } from '../domain/questions';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { addQuestion, conceptLevel, deleteQuestion, isReady, questionsOf, setAnswered, toggleConceptKnown, updateQuestion, type QuestionInput } from '../engine/questions';
+import { addQuestion, answerQuestionOn, conceptLevel, deleteQuestion, isReady, questionsOf, setAnswered, toggleConceptKnown, updateQuestion, type QuestionInput } from '../engine/questions';
+import { DoneOnButton } from './DoneOn';
 import { grantedFor } from '../engine/progression';
 import { formatDay, monthYear, startOfWeek } from '../lib/date';
 import { evaluateGoals, type GoalView } from '../engine/plan';
@@ -23,9 +24,11 @@ interface Draft {
   priority: QuestionPriority;
   source: string;
   concepts: QuestionInput['concepts'];
+  /** Answered on this day ('' = still open). */
+  answeredOn: string;
 }
 
-const blank = (topicId = ''): Draft => ({ text: '', topicId, difficulty: 'medium', priority: 'normal', source: '', concepts: [] });
+const blank = (topicId = ''): Draft => ({ text: '', topicId, difficulty: 'medium', priority: 'normal', source: '', concepts: [], answeredOn: '' });
 const DIFF_RANK: Record<Difficulty, number> = { hard: 0, medium: 1, easy: 2 };
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -105,7 +108,7 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
   };
   const startEdit = (x: Question) => {
     setEditing(x.id);
-    setDraft({ text: x.text, topicId: x.topicId ?? '', difficulty: x.difficulty, priority: x.priority, source: x.source ?? '', concepts: x.concepts.map((c) => ({ ...c })) });
+    setDraft({ text: x.text, topicId: x.topicId ?? '', difficulty: x.difficulty, priority: x.priority, source: x.source ?? '', concepts: x.concepts.map((c) => ({ ...c })), answeredOn: x.answeredAt ?? '' });
     setConceptText('');
     setComposer(true);
     setMenu(undefined);
@@ -138,9 +141,13 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const input: QuestionInput = { domain, topicId: draft.topicId || undefined, text: draft.text, difficulty: draft.difficulty, priority: draft.priority, source: draft.source, concepts: draft.concepts };
+    const on = draft.answeredOn && draft.answeredOn <= today ? draft.answeredOn : '';
+    const when = on ? (on === today ? 'today' : formatDay(on, today)) : '';
     if (editing) {
-      if (act((s, ctx) => updateQuestion(s, editing, input, ctx), { success: 'Question updated' })) close();
-    } else if (act((s, ctx) => addQuestion(s, input, ctx).state, { success: 'Question added to the log' })) {
+      const was = all.find((x) => x.id === editing)?.answeredAt;
+      const moved = !!on && on !== was;
+      if (act((s, ctx) => { const next = updateQuestion(s, editing, input, ctx); return moved ? answerQuestionOn(next, editing, on, ctx) : next; }, { success: moved ? `Question updated · answered ${when}` : 'Question updated' })) close();
+    } else if (act((s, ctx) => { const r = addQuestion(s, input, ctx); return on ? answerQuestionOn(r.state, r.id, on, ctx) : r.state; }, { success: on ? `Question added · answered ${when}` : 'Question added to the log' })) {
       setDraft(blank(draft.topicId));
       setConceptText('');
     }
@@ -243,6 +250,32 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
               <span className="text-xs font-medium text-ink-soft">Where did it come up?</span>
               <input className="st-input" value={draft.source} onChange={(e) => setDraft({ ...draft, source: e.target.value })} placeholder="Interview, work, video…" />
             </label>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-x-3 gap-y-1.5">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-ink-soft">{editing && all.find((x) => x.id === editing)?.answeredAt ? 'Answered on' : 'Already answered? Answered on'}</span>
+              <input
+                type="date"
+                className="st-input num sm:w-44"
+                max={today}
+                value={draft.answeredOn}
+                onChange={(e) => setDraft({ ...draft, answeredOn: e.target.value && e.target.value <= today ? e.target.value : e.target.value ? today : '' })}
+                aria-label="Answered on"
+              />
+            </label>
+            {draft.answeredOn && !(editing && all.find((x) => x.id === editing)?.answeredAt) && (
+              <Button type="button" variant="ghost" size="sm" className="h-10" onClick={() => setDraft({ ...draft, answeredOn: '' })}>
+                Clear
+              </Button>
+            )}
+            <span className="basis-full text-[11px] text-ink-muted">
+              {editing && all.find((x) => x.id === editing)?.answeredAt
+                ? 'Pick another day to move the answer (and its XP) there. To reopen it, untick it in the list.'
+                : draft.answeredOn
+                  ? `Saved as answered ${draft.answeredOn === today ? 'today' : formatDay(draft.answeredOn, today).toLowerCase()}: its XP counts on that day.`
+                  : 'Solved this earlier? Pick the day and it’s saved as answered then. Leave empty if it’s still open.'}
+            </span>
           </div>
 
           <div className="flex flex-col gap-2.5">
@@ -371,7 +404,7 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
         ) : (
           <div>
             <div role="table" aria-label="Questions">
-              <div role="row" className="hidden grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_80px] items-center gap-x-4 border-t xl:grid border-line px-5 py-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              <div role="row" className="hidden grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_120px] items-center gap-x-4 border-t xl:grid border-line px-5 py-2.5 text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                 <span role="columnheader">
                   <span className="sr-only">Answered</span>
                 </span>
@@ -391,7 +424,7 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
                   <div
                     key={x.id}
                     role="row"
-                    className={cn('grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line/70 px-3 py-3 transition-colors sm:px-5 xl:grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_80px] xl:gap-x-4 xl:gap-y-0 xl:py-2.5 hover:bg-surface-2/40', rdy && 'bg-violet/[0.04]')}
+                    className={cn('grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line/70 px-3 py-3 transition-colors sm:px-5 xl:grid-cols-[44px_minmax(240px,1fr)_240px_96px_150px_120px] xl:gap-x-4 xl:gap-y-0 xl:py-2.5 hover:bg-surface-2/40', rdy && 'bg-violet/[0.04]')}
                   >
                     <span role="cell" className="col-start-1 row-span-3 row-start-1 self-start xl:col-start-auto xl:row-span-1 xl:row-start-auto xl:self-center">
                       <button
@@ -474,6 +507,16 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
                       </span>
                     </div>
                     <div role="cell" className="relative col-start-3 row-start-1 flex items-center gap-1 self-start justify-self-end xl:col-start-auto xl:row-start-auto xl:self-center xl:justify-self-end">
+                      <DoneOnButton
+                        label={x.text}
+                        done={done}
+                        value={x.answeredAt}
+                        today={today}
+                        className="h-9 w-9 [&>button]:h-9 [&>button]:w-9"
+                        onPick={(d) =>
+                          act((s, ctx) => answerQuestionOn(s, x.id, d, ctx), { success: `${done ? 'Moved' : 'Answered'}: ${x.text} · ${d === today ? 'today' : formatDay(d, today)}` })
+                        }
+                      />
                       {!done && (
                         <button
                           type="button"

@@ -1,10 +1,10 @@
 import type { AppState, DayKey, Difficulty, Domain, PracticeItem, QuestionReview, RecallQuality } from '../domain/types';
 import { questionXp, type ConceptLevel, type Question, type QuestionConcept, type QuestionPriority } from '../domain/questions';
-import { ActionError, activity, type Ctx } from './actions';
+import { ActionError, activity, onDay, type Ctx } from './actions';
 import { grant } from './progression';
 import { addDays, diffDays } from '../lib/date';
 import { applyRecall, isLearned, reschedule } from './revision';
-import { reverseXp } from './undo';
+import { reconcileClaims, reverseXp } from './undo';
 import { autoRevision, followsLadder } from './revisionCalendar';
 import { uid } from '../lib/id';
 
@@ -98,6 +98,28 @@ export function setAnswered(state: AppState, id: string, answered: boolean, ctx:
     out = putReview(out, id, { ...r, nextReviewAt: addDays(ctx.today, state.settings.intervals[0] ?? 1) });
   }
   return out;
+}
+
+/**
+ * Answered on `day` (today or earlier). An open question is answered on that day, earning its XP
+ * there; an answered one has its date moved, with its XP, so streaks, quests and charts count it on
+ * the right day. Its first revision follows the ladder from that day when the ladder applies.
+ */
+export function answerQuestionOn(state: AppState, id: string, day: DayKey, ctx: Ctx): AppState {
+  const q = find(state, id);
+  const c = onDay(day, ctx);
+  if (!q.answeredAt) return setAnswered(state, id, true, c);
+  const was = q.answeredAt;
+  if (was === day) return state;
+  let next = put(state, { ...q, answeredAt: day, updatedAt: ctx.now });
+  next = { ...next, xp: next.xp.map((x) => (x.type === 'question' && x.ref === id && x.date === was ? { ...x, date: day, at: c.now } : x)) };
+  const r = questionReview(next, id);
+  if (!r.history.length && !r.planned) {
+    if (autoRevision(next, day)) next = putReview(next, id, { ...r, nextReviewAt: addDays(day, next.settings.intervals[0] ?? 1) });
+    else if (r.nextReviewAt && autoRevision(next, was)) next = putReview(next, id, { ...r, nextReviewAt: undefined });
+  }
+  // A day that loses the answer loses a daily quest it had claimed for it.
+  return reconcileClaims(next, [was], ctx);
 }
 
 /** A free-text concept is ticked off by hand; a linked one follows its item. */

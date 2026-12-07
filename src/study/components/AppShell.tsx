@@ -41,6 +41,7 @@ const GROUPS: { id: Group; label: string }[] = [
 ];
 
 const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group }[] = [
+  { route: 'dashboard', label: 'Dashboard', icon: LayoutGrid, group: 'study' },
   { route: 'plan', label: 'Week Plan', icon: CalendarRange, group: 'study' },
   { route: 'quests', label: 'Quests', icon: Swords, group: 'study' },
   { route: 'dsa', label: 'DSA', icon: Binary, group: 'study' },
@@ -48,7 +49,6 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
   { route: 'lld', label: 'Low-Level Design', icon: Boxes, group: 'study' },
   { route: 'revision', label: 'Revision', icon: RotateCcw, group: 'study' },
   { route: 'sessions', label: 'Study Time', icon: Clock, group: 'study' },
-  { route: 'dashboard', label: 'Dashboard', icon: LayoutGrid, group: 'study' },
   { route: 'analytics', label: 'Analytics', icon: BarChart3, group: 'study' },
   { route: 'productivity', label: 'Planner', icon: ListChecks, group: 'productivity' },
   { route: 'todo', label: 'To-do', icon: ListTodo, group: 'productivity' },
