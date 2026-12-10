@@ -226,13 +226,31 @@ export function setTaskArea(state: AppState, day: DayKey, id: string, area: Todo
   return withTodos(state, (t) => setMeta(t, id, { area: area ?? undefined }));
 }
 
-/** Moves a task to another day (off the clock: the hour belonged to the old day). */
+/**
+ * Moves a task to another day (off the clock: the hour belonged to the old day). A task that
+ * stands for a study goal or a revision takes it along, so its quest moves to that day too.
+ */
 export function moveTaskToDay(state: AppState, from: DayKey, id: string, to: DayKey, ctx: Ctx): AppState {
   if (from === to) return state;
   const task = findTask(state, from, id);
   let next = releaseHour(state, from, task, ctx);
   next = editDay(next, from, ctx, (d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== id) }));
-  return editDay(next, to, ctx, (d) => ({ ...d, tasks: [...d.tasks, task] }));
+  next = editDay(next, to, ctx, (d) => ({ ...d, tasks: [...d.tasks, task] }));
+  return task.done ? next : moveLinkedPlan(next, taskMeta(state, id), to, ctx);
+}
+
+/** Re-plans the study goal or revision a task stands for onto `to` (kept where it was if it can't be). */
+function moveLinkedPlan(state: AppState, m: TaskMeta, to: DayKey, ctx: Ctx): AppState {
+  try {
+    if (m.goal) {
+      const g = state.goals.find((x) => x.id === m.goal);
+      return !g || (g.period === 'day' && g.start === to) ? state : moveGoal(state, g.id, 'day', to, ctx);
+    }
+    if (m.revision) return m.revision.question ? planQuestionRevisions(state, [m.revision.id], to, ctx) : planRevisions(state, [m.revision.id], to, ctx);
+  } catch (e) {
+    if (!(e instanceof ActionError)) throw e;
+  }
+  return state;
 }
 
 /** Takes a task off its day and back into the to-do inbox. */
@@ -384,8 +402,22 @@ export function assignGoal(state: AppState, goalId: string, day: DayKey, ctx: Ct
   return linkStudyGoal(next, day, goalId, ctx);
 }
 
-/** Unfinished tasks of one day copied onto another, keeping their Personal/Work area. */
+/**
+ * Unfinished tasks of one day copied onto another, keeping their Personal/Work area. Ones that
+ * stand for a study goal or revision are moved instead, taking the goal or revision (and so its
+ * quest) to the new day; a copy would leave it planned on the old one.
+ */
 export function carryOverTasks(state: AppState, from: DayKey, to: DayKey, ctx: Ctx): AppState {
+  const meta = todosOf(state).meta;
+  const have = new Set(dayPlan(state, to).tasks.map((x) => x.title.toLowerCase()));
+  const linked = dayPlan(state, from).tasks.filter((x) => !x.done && (meta[x.id]?.goal || meta[x.id]?.revision) && !have.has(x.title.toLowerCase()));
+  const moved = linked.reduce((s, x) => moveTaskToDay(s, from, x.id, to, ctx), state);
+  const plain = dayPlan(moved, from).tasks.filter((x) => !x.done && !have.has(x.title.toLowerCase()));
+  if (!plain.length && linked.length) return moved;
+  return copyOpenTasks(moved, from, to, ctx);
+}
+
+function copyOpenTasks(state: AppState, from: DayKey, to: DayKey, ctx: Ctx): AppState {
   const before = new Set(dayPlan(state, to).tasks.map((x) => x.id));
   const next = carryOver(state, from, to, ctx);
   const open = dayPlan(state, from).tasks.filter((x) => !x.done);
@@ -438,4 +470,55 @@ export function scheduledTodos(state: AppState, today: DayKey): ScheduledTodo[] 
   }
   // Stable: within a day, the plan's order (its priority).
   return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+
+// ── Planned study work joins the Planner ─────────────────────────────────
+
+/**
+ * Whatever an action planned for a specific day — a Week Plan goal for a day, or a revision
+ * picked for a date — becomes a task in that day's Planner (once), and an unfinished task for it
+ * on another day goes. Run after every action, comparing what it changed.
+ */
+export function linkPlanned(prev: AppState, next: AppState, ctx: Ctx): AppState {
+  if (prev === next) return next;
+  const wanted: { day: DayKey; goal?: string; rev?: RevisionRef }[] = [];
+  if (prev.goals !== next.goals) {
+    const old = new Map(prev.goals.map((g) => [g.id, g]));
+    for (const g of next.goals) {
+      if (g.period !== 'day' || g.start < ctx.today) continue;
+      const o = old.get(g.id);
+      if (!o || o.period !== g.period || o.start !== g.start) wanted.push({ day: g.start, goal: g.id });
+    }
+  }
+  if (prev.items !== next.items) {
+    const old = new Map(prev.items.map((i) => [i.id, i.review.nextReviewAt]));
+    for (const it of next.items) {
+      const at = it.review.nextReviewAt;
+      if (at && it.review.planned && at >= ctx.today && old.get(it.id) !== at) wanted.push({ day: at, rev: { id: it.id } });
+    }
+  }
+  if (prev.questionReviews !== next.questionReviews) {
+    for (const [id, r] of Object.entries(next.questionReviews ?? {})) {
+      const at = r.nextReviewAt;
+      if (at && r.planned && at >= ctx.today && prev.questionReviews?.[id]?.nextReviewAt !== at) wanted.push({ day: at, rev: { id, question: true } });
+    }
+  }
+  let out = next;
+  for (const w of wanted) {
+    try {
+      if (w.goal) {
+        const id = w.goal;
+        out = dropLinks(out, staleLinks(out, w.day, (m) => m.goal === id), ctx);
+        out = linkStudyGoal(out, w.day, id, ctx);
+      } else if (w.rev) {
+        const rev = w.rev;
+        out = dropLinks(out, staleLinks(out, w.day, (m) => sameRev(m.revision, rev)), ctx);
+        out = linkRevision(out, w.day, rev, ctx);
+      }
+    } catch (e) {
+      // Something no longer plannable (a goal on a removed item, say) just stays off the Planner.
+      if (!(e instanceof ActionError)) throw e;
+    }
+  }
+  return out;
 }
