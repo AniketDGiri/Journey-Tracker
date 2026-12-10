@@ -109,7 +109,7 @@ export function migrateLegacy(raw: unknown): AppState {
  * the app from before one existed loads the data without it (it doesn't know the field) and saves
  * that back.
  */
-export const ADDED_FIELDS = ['productivity', 'questions', 'questionReviews', 'todos', 'timeBlocks', 'plannerPrefs'] as const;
+export const ADDED_FIELDS = ['productivity', 'questions', 'questionReviews', 'questionTopics', 'todos', 'timeBlocks', 'plannerPrefs'] as const;
 export type AddedField = (typeof ADDED_FIELDS)[number];
 
 /**

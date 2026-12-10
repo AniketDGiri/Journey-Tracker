@@ -3,7 +3,7 @@
 import type { FitnessState } from './fitness';
 import type { NutritionState } from './nutrition';
 import type { BlockEvent, ProductivityState } from './productivity';
-import type { Question } from './questions';
+import type { Question, QuestionTopic } from './questions';
 import type { TodoState } from './todos';
 import type { PlannerPrefs } from './templates';
 
@@ -320,6 +320,8 @@ export interface AppState {
   questions?: Question[];
   /** Revision schedule of answered questions, by question id. Absent until first used. */
   questionReviews?: Record<string, QuestionReview>;
+  /** Topics questions are grouped under, in order, each with its questions in order. Absent until first used. */
+  questionTopics?: QuestionTopic[];
   /** The to-do inbox (Productivity → To-do) and the area/hour of planned tasks. Absent until first used. */
   todos?: TodoState;
   /**

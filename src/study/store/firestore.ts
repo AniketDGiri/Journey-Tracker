@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
+import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
 import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
 
 /**
@@ -124,6 +124,7 @@ export class FirestoreAdapter implements StorageAdapter {
       if (state.productivity) window.localStorage.setItem(this.plansKey, JSON.stringify(state.productivity));
       if (state.questions) window.localStorage.setItem(this.questionsKey, JSON.stringify(state.questions));
       if (state.questionReviews) window.localStorage.setItem(this.questionsKey + '.reviews', JSON.stringify(state.questionReviews));
+      if (state.questionTopics) window.localStorage.setItem(this.questionsKey + '.topics', JSON.stringify(state.questionTopics));
       if (state.todos) window.localStorage.setItem(this.todosKey, JSON.stringify(state.todos));
       if (state.timeBlocks) window.localStorage.setItem(this.todosKey + '.blocks', JSON.stringify(state.timeBlocks));
       if (state.plannerPrefs) window.localStorage.setItem(this.todosKey + '.prefs', JSON.stringify(state.plannerPrefs));
@@ -177,6 +178,15 @@ export class FirestoreAdapter implements StorageAdapter {
     try {
       const raw = window.localStorage.getItem(this.todosKey);
       return raw ? cleanTodos(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private savedQuestionTopics(): AppState['questionTopics'] {
+    try {
+      const raw = window.localStorage.getItem(this.questionsKey + '.topics');
+      return raw ? cleanQuestionTopics(JSON.parse(raw)) : undefined;
     } catch {
       return undefined;
     }
@@ -314,6 +324,15 @@ export class FirestoreAdapter implements StorageAdapter {
         state = { ...state, questionReviews };
         changed = true;
         this.notice = 'Restored your question revisions, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
+    if (state && !state.questionTopics) {
+      const questionTopics = this.savedQuestionTopics();
+      if (questionTopics) {
+        state = { ...state, questionTopics };
+        changed = true;
+        this.notice = 'Restored your question topics, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 

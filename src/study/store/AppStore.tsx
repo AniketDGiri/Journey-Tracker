@@ -258,12 +258,12 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
 
   const retrySave = useCallback(() => persist(stateRef.current), [persist]);
 
-  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs }, 'Sample data loaded'), [replace]);
+  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, questionTopics: stateRef.current.questionTopics, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs }, 'Sample data loaded'), [replace]);
   const startFresh = useCallback(() => {
     const settings = stateRef.current.settings;
     // A fresh start also restarts the penalty clock: nothing before today is judged.
     // Day, week and month plans and the question log aren't reset with the journey: they stay.
-    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
+    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, questionTopics: stateRef.current.questionTopics, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
   }, [replace]);
 
   const derived = useMemo<Derived>(

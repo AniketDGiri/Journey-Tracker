@@ -146,6 +146,7 @@ export function migrate(raw: unknown): AppState {
     productivity: cleanProductivity(payload.productivity),
     questions: cleanQuestions(payload.questions),
     questionReviews: cleanQuestionReviews(payload.questionReviews),
+    questionTopics: cleanQuestionTopics(payload.questionTopics),
     todos: cleanTodos(payload.todos),
     timeBlocks: cleanTimeBlocks(payload.timeBlocks),
     plannerPrefs: cleanPlannerPrefs(payload.plannerPrefs),
@@ -373,6 +374,22 @@ export function cleanTodos(v: unknown): TodoState | undefined {
     }
   }
   return { inbox, meta };
+}
+
+/** Question topics with their questions' order, or nothing if never used (see store/sync `keepAdded`). */
+export function cleanQuestionTopics(v: unknown): AppState['questionTopics'] {
+  if (!Array.isArray(v)) return undefined;
+  const seen = new Set<string>();
+  return v
+    .filter((t): t is Record<string, unknown> => isObj(t) && typeof t.id === 'string' && typeof t.name === 'string' && !!t.name.trim() && DOMS.includes(t.domain as string))
+    .map((t) => ({
+      id: t.id as string,
+      domain: t.domain as Question['domain'],
+      name: (t.name as string).trim(),
+      // A question sits in one topic only: the first that lists it.
+      ids: (Array.isArray(t.ids) ? t.ids : []).filter((id): id is string => typeof id === 'string' && !seen.has(id) && !!seen.add(id)),
+      createdAt: str(t.createdAt),
+    }));
 }
 
 /** Revision schedules of answered questions, or nothing if never used (see store/sync `keepAdded`). */

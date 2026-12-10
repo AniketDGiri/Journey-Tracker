@@ -33,6 +33,19 @@ export interface Question {
   updatedAt: Iso;
 }
 
+/**
+ * A topic the player groups questions under (System Design → Questions), e.g. "Kafka". `ids` is
+ * the questions in the player's own order (the flow to revise them in). A question is in at most
+ * one topic; ids of deleted questions are skipped when read.
+ */
+export interface QuestionTopic {
+  id: string;
+  domain: Domain;
+  name: string;
+  ids: string[];
+  createdAt: Iso;
+}
+
 /** XP for answering a question, by difficulty, plus a bonus for high-priority ones. Unticking takes it back. */
 export const QUESTION_XP: Record<Difficulty, number> = { easy: 15, medium: 25, hard: 40 };
 export const QUESTION_HIGH_BONUS = 10;
