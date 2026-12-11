@@ -435,7 +435,7 @@ export function tickProps(store: Store, open: ReturnType<typeof useUI>['open'], 
   }
   if (link?.kind === 'item') {
     if (task.done) return { onClick: () => {}, disabled: true, label: `${task.title}: done (work logged)` };
-    return { onClick: () => open({ type: 'log', domain: link.domain, itemId: link.itemId }), disabled: false, label: `${task.title}: log work to complete` };
+    return { onClick: () => open({ type: 'log', domain: link.domain, itemId: link.itemId, ...(day < store.today ? { date: day } : {}) }), disabled: false, label: `${task.title}: log work to complete` };
   }
   return {
     onClick: () => store.act((s, c) => setTaskDone(s, day, task.id, !task.done, c), { silent: task.done, success }),

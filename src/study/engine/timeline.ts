@@ -5,8 +5,8 @@ import { ActionError, type Ctx } from './actions';
 import { dayBlocks, dayPlan, prodOf, setProductivitySettings, updateTask, writeDayBlocks } from './productivity';
 import { OFFICE_DAY, type DayTemplate } from '../domain/templates';
 import { taskMeta, taskStart } from './todos';
-import { toggleSubItem } from './actions';
-import { setAnswered } from './questions';
+import { onDay, toggleSubItem } from './actions';
+import { answerQuestionOn, setAnswered } from './questions';
 import { evaluateGoals } from './plan';
 
 /**
@@ -167,16 +167,25 @@ export function studyLink(
 }
 
 /** Applies a tick to the study goal behind a task (nothing for a plain task). */
-function tickStudy(state: AppState, taskId: string, done: boolean, ctx: Ctx): AppState {
+function tickStudy(state: AppState, taskId: string, done: boolean, day: DayKey, ctx: Ctx): AppState {
   // A revision is done by revising it (and grading the recall), never by a bare tick.
   if (taskMeta(state, taskId).revision) throw new ActionError(done ? 'Revise it to complete it: the session grades your recall.' : 'Done because you revised it.');
   const goalId = taskMeta(state, taskId).goal;
-  if (!goalId) return state;
+  return goalId ? tickGoal(state, goalId, done, day, ctx) : state;
+}
+
+/**
+ * Ticks (or unticks) a study goal's question or step from a day's plan. Ticked on an earlier
+ * day's plan (it was done then and the tick forgotten), it is recorded on that day, so that
+ * day's quests count it; never on a later day.
+ */
+export function tickGoal(state: AppState, goalId: string, done: boolean, day: DayKey, ctx: Ctx): AppState {
   const v = evaluateGoals(state, ctx.today).find((x) => x.goal.id === goalId);
   if (!v) return state;
   if ((v.status === 'done') === done) return state;
-  if (v.goal.questionId) return setAnswered(state, v.goal.questionId, done, ctx);
-  if (v.goal.subItemId && v.subItem) return toggleSubItem(state, v.goal.itemId, v.goal.subItemId, ctx);
+  const when = day < ctx.today ? day : ctx.today;
+  if (v.goal.questionId) return done ? answerQuestionOn(state, v.goal.questionId, when, ctx) : setAnswered(state, v.goal.questionId, false, ctx);
+  if (v.goal.subItemId && v.subItem) return toggleSubItem(state, v.goal.itemId, v.goal.subItemId, done ? onDay(when, ctx) : ctx);
   throw new ActionError(done ? `Log work on “${v.title}” to complete it.` : `“${v.title}” is done because work was logged on it.`);
 }
 
@@ -186,7 +195,7 @@ export function setBlockDone(state: AppState, day: DayKey, id: string, done: boo
   for (const t of tasksIn(next, day, b)) {
     if (t.done === done) continue;
     try {
-      next = tickStudy(next, t.id, done, ctx);
+      next = tickStudy(next, t.id, done, day, ctx);
     } catch {
       continue; // a whole study item is only done by logging work on it
     }
@@ -200,7 +209,7 @@ export function setBlockDone(state: AppState, day: DayKey, id: string, done: boo
  * unticking the task unticks the block.
  */
 export function setTaskDone(state: AppState, day: DayKey, id: string, done: boolean, ctx: Ctx): AppState {
-  let next = tickStudy(state, id, done, ctx);
+  let next = tickStudy(state, id, done, day, ctx);
   next = updateTask(next, day, id, { done }, ctx);
   const around = blocksAround(next, day, id);
   if (!around.length) return next;

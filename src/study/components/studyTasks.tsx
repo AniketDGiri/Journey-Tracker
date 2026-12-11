@@ -4,8 +4,7 @@ import { revisionsBetween, type RevisionEvent } from '../engine/revisionCalendar
 import type { DayKey } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { toggleSubItem } from '../engine/actions';
-import { setAnswered } from '../engine/questions';
+import { tickGoal } from '../engine/timeline';
 import { evaluateGoals, sortGoals, type GoalView } from '../engine/plan';
 import { formatDay, startOfWeek } from '../lib/date';
 import { useOpenQuestions } from '../lib/workspaceTab';
@@ -120,7 +119,7 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
         aria-checked={on}
         aria-label={on ? `${question.text}: reopen` : `${question.text}: answered`}
         className={box(on)}
-        onClick={() => act((s, c) => setAnswered(s, question.id, !on, c), { success: on ? `Reopened · ${question.text}` : `Question cleared · ${question.text}` })}
+        onClick={() => act((s, c) => tickGoal(s, goal.id, !on, day, c), { success: on ? `Reopened · ${question.text}` : `Question cleared · ${question.text}` })}
       >
         <Check size={12} />
       </button>
@@ -133,7 +132,7 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
         aria-checked={subItem.done}
         aria-label={subItem.done ? `${subItem.title}: not done` : `${subItem.title}: done`}
         className={box(subItem.done)}
-        onClick={() => act((s, c) => toggleSubItem(s, item.id, subItem.id, c), { success: subItem.done ? undefined : `Done: ${subItem.title}`, silent: subItem.done })}
+        onClick={() => act((s, c) => tickGoal(s, goal.id, !subItem.done, day, c), { success: subItem.done ? undefined : `Done: ${subItem.title}`, silent: subItem.done })}
       >
         <Check size={12} />
       </button>
@@ -150,7 +149,7 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
         aria-label={`${item.title}: log work to complete`}
         title="Log work to complete it"
         className={cn(box(false), 'text-ink-faint')}
-        onClick={() => open({ type: 'log', domain: item.domain, itemId: item.id })}
+        onClick={() => open({ type: 'log', domain: item.domain, itemId: item.id, ...(day < today ? { date: day } : {}) })}
       >
         <NotebookPen size={11} />
       </button>
