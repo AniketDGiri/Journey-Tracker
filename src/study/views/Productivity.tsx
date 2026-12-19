@@ -36,6 +36,7 @@ import { CommitInput, CommitTextarea, ProdStrip, Tick, useProd } from '../compon
 import { LIFE_RANKS } from '../engine/life';
 import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen } from '../components/todos';
 import { DayTimeline } from '../components/timeline';
+import { CalendarSync } from '../components/calendarSync';
 import { StudyPlanTasks } from '../components/studyTasks';
 import { addTodo, adhocOn, carryOverTasks, replanCandidates, replanRest, taskStart } from '../engine/todos';
 import { MAIN_TASKS, type TodoArea } from '../domain/todos';
@@ -296,9 +297,9 @@ function DayView({ day, setDay }: { day: DayKey; setDay: (d: DayKey) => void }) 
             </Panel>
           )}
 
-          <Panel title="Time blocks" action={<span className="text-[11px] text-ink-muted">Drag a task from the list onto the timeline.</span>}>
+          <Panel title="Time blocks" action={<CalendarSync day={day} />}>
             <DayTimeline day={day} />
-            <p className="mt-3 text-[11px] text-ink-muted">Click free time to add a block. Drag blocks and tasks to move them, or their bottom edge to change how long they take, in 15-minute steps. Ticking a block ticks the tasks inside it, and a block is ticked once all its tasks are done{game ? ` (+${PROD_XP.blockKept} XP an hour)` : ''}.</p>
+            <p className="mt-3 text-[11px] text-ink-muted">Drag a task from the list onto the timeline. Click free time to add a block. Drag blocks and tasks to move them, or their bottom edge to change how long they take, in 15-minute steps. Ticking a block ticks the tasks inside it, and a block is ticked once all its tasks are done{game ? ` (+${PROD_XP.blockKept} XP an hour)` : ''}.</p>
           </Panel>
         </div>
 
