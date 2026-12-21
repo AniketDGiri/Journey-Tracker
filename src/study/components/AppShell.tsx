@@ -20,7 +20,9 @@ import {
   ListTodo,
   MoreHorizontal,
   Network,
+  NotebookPen,
   Pause,
+  PieChart,
   Plane,
   Play,
   Plus,
@@ -68,6 +70,8 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
   { route: 'travel', label: 'Travel', icon: Plane, group: 'productivity' },
   { route: 'fitness', label: 'Fitness', icon: HeartPulse, group: 'productivity' },
   { route: 'money', label: 'Money', icon: Wallet, group: 'productivity' },
+  { route: 'reviews', label: 'Reviews', icon: NotebookPen, group: 'productivity' },
+  { route: 'insights', label: 'Insights', icon: PieChart, group: 'productivity' },
   { route: 'life', label: 'Daily Quest', icon: Crown, group: 'life' },
   { route: 'personal', label: 'Personal', icon: Home, group: 'life' },
   { route: 'time', label: 'Time', icon: Hourglass, group: 'life' },
@@ -243,7 +247,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
               {more && (
                 <div className="absolute right-0 top-11 z-30 max-h-[calc(100vh-4.5rem)] w-52 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-2xl [max-height:calc(100dvh-4.5rem)]" onClick={() => setMore(false)}>
                   {navItems
-                    .filter((n) => ['calendar', 'plan', 'sessions', 'dashboard', 'analytics', 'overview', 'year', 'goals', 'productivity', 'todo', 'travel', 'fitness', 'money', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
+                    .filter((n) => ['calendar', 'plan', 'sessions', 'dashboard', 'analytics', 'overview', 'year', 'goals', 'productivity', 'todo', 'travel', 'fitness', 'money', 'reviews', 'insights', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
                     .map(({ route: r, label, icon: Icon }) => (
                       <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
                         <Icon size={16} aria-hidden="true" /> {label}

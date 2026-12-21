@@ -41,6 +41,17 @@ import { StudyPlanTasks } from '../components/studyTasks';
 import { MonthPlanSection, WeekPlanSection } from '../components/periodPlan';
 import { weekPriorityMilestone } from '../engine/periods';
 import { setMilestoneDone } from '../engine/lifePlan';
+import { useOpenReview } from './Reviews';
+
+/** Opens the guided review (Plan → Reviews) of this week or month. */
+function GuidedReviewButton({ kind, day }: { kind: 'week' | 'month'; day: DayKey }) {
+  const openReview = useOpenReview();
+  return (
+    <Button size="sm" variant="ghost" onClick={() => openReview(kind, day)}>
+      Guided review <ArrowRight size={13} aria-hidden="true" />
+    </Button>
+  );
+}
 import { addTodo, adhocOn, carryOverTasks, replanCandidates, replanRest, taskStart } from '../engine/todos';
 import { MAIN_TASKS, type TodoArea } from '../domain/todos';
 
@@ -623,7 +634,7 @@ function WeekView({ day, setDay, openDay }: { day: DayKey; setDay: (d: DayKey) =
             <p className="st-label mb-2.5">Three outcomes for the week</p>
             <OutcomeList scope="week" day={day} outcomes={wp.outcomes} placeholders={['The result that would make this week a win', 'Second outcome', 'Third outcome']} />
           </Panel>
-          <Panel title="Weekly review">
+          <Panel title="Weekly review" action={<GuidedReviewButton kind="week" day={day} />}>
             <ReviewFields
               fields={[
                 { key: 'wins', label: 'Wins this week', placeholder: 'What actually got done' },
@@ -690,7 +701,7 @@ function MonthView({ day, setDay, openDay, openWeek }: { day: DayKey; setDay: (d
             <p className="st-label mb-2.5">Three outcomes for the month</p>
             <OutcomeList scope="month" day={day} outcomes={mp.outcomes} placeholders={['The milestone this month is for', 'Second outcome', 'Third outcome']} />
           </Panel>
-          <Panel title="Monthly review">
+          <Panel title="Monthly review" action={<GuidedReviewButton kind="month" day={day} />}>
             <ReviewFields
               fields={[
                 { key: 'wins', label: 'Wins this month', placeholder: 'Milestones reached' },

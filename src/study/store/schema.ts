@@ -10,7 +10,7 @@ import { HABIT_TONES, type HabitTone } from '../domain/habits';
 import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
-import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
+import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type LifeReview, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -526,7 +526,38 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
           }),
       }
     : base;
-  return { areas, goals, milestones, events, taskLinks, weekLinks, trips, fitness };
+  const reviews: Record<string, LifeReview> = {};
+  if (isObj(v.reviews)) {
+    for (const [k, r] of Object.entries(v.reviews)) {
+      if (!isObj(r) || (r.kind !== 'week' && r.kind !== 'month') || !isDayKey(r.start)) continue;
+      const sn = isObj(r.snapshot) ? r.snapshot : {};
+      const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+      const list = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string').slice(0, 50) : []);
+      const answers: Record<string, string> = {};
+      if (isObj(r.answers)) for (const [q, a] of Object.entries(r.answers)) if (typeof a === 'string' && a.trim()) answers[q] = a.slice(0, 4000);
+      reviews[k] = {
+        kind: r.kind,
+        start: r.start as string,
+        answers,
+        ...(typeof r.realistic === 'number' && r.realistic >= 1 && r.realistic <= 5 ? { realistic: Math.round(r.realistic) } : {}),
+        snapshot: {
+          planned: n(sn.planned),
+          completed: n(sn.completed),
+          missed: n(sn.missed),
+          milestonesDue: n(sn.milestonesDue),
+          milestonesDone: n(sn.milestonesDone),
+          achievements: list(sn.achievements),
+          delayed: list(sn.delayed),
+          progressed: list(sn.progressed),
+          studyMin: n(sn.studyMin),
+          workouts: n(sn.workouts),
+          saved: n(sn.saved),
+        },
+        savedAt: str(r.savedAt),
+      };
+    }
+  }
+  return { areas, goals, milestones, events, taskLinks, weekLinks, trips, fitness, reviews };
 }
 
 /** The money tracker, or nothing if never used (see store/sync `keepAdded`). */

@@ -40,6 +40,8 @@ import { Year } from './views/Year';
 import { Goals } from './views/Goals';
 import { Travel } from './views/Travel';
 import { Fitness } from './views/Fitness';
+import { Reviews } from './views/Reviews';
+import { Insights } from './views/Insights';
 import { MoneySheetWatcher } from './components/MoneySync';
 import { SheetMirrorWatcher } from './components/SheetMirror';
 import { cn } from './lib/cn';
@@ -185,6 +187,8 @@ function Routes() {
   if (route === 'goals') return <Goals />;
   if (route === 'travel') return <Travel />;
   if (route === 'fitness') return <Fitness />;
+  if (route === 'reviews') return <Reviews />;
+  if (route === 'insights') return <Insights />;
   if (route === 'calendar') return <GrowthCalendarPage />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {

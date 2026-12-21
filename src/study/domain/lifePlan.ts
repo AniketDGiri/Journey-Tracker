@@ -206,6 +206,37 @@ export interface FitnessPlan {
 
 export const defaultFitnessPlan = (): FitnessPlan => ({ schedule: ['gym', 'gym', 'gym', 'rest', 'gym', 'gym', 'rest'], sessionsPerWeek: 5, cardioMinPerWeek: 60, measurements: [] });
 
+// ── Reviews ──
+
+/** Numbers of a week or month, frozen when its review is saved, so history keeps them as they were. */
+export interface ReviewSnapshot {
+  planned: number;
+  completed: number;
+  missed: number;
+  milestonesDue: number;
+  milestonesDone: number;
+  /** Titles: what got done, what slipped, which goals moved. */
+  achievements: string[];
+  delayed: string[];
+  progressed: string[];
+  /** Study hours and workouts in the period. */
+  studyMin: number;
+  workouts: number;
+  saved: number;
+}
+
+export interface LifeReview {
+  kind: 'week' | 'month';
+  /** Monday of the week, or the 1st of the month. */
+  start: DayKey;
+  /** Answers by question id (see engine/reviews). */
+  answers: Record<string, string>;
+  /** Month only: how realistic the plan was, 1–5. */
+  realistic?: number;
+  snapshot: ReviewSnapshot;
+  savedAt: Iso;
+}
+
 export interface LifePlanState {
   areas: LifeArea[];
   goals: LifeGoal[];
@@ -218,6 +249,8 @@ export interface LifePlanState {
   weekLinks: Record<DayKey, string[]>;
   trips: Trip[];
   fitness: FitnessPlan;
+  /** Saved reviews by "week:2026-12-21" / "month:2026-12-01". */
+  reviews: Record<string, LifeReview>;
 }
 
 export const EVENT_KINDS: { id: EventKind; label: string }[] = [
@@ -237,7 +270,7 @@ export const DEFAULT_AREAS: LifeArea[] = [
   { id: 'projects', name: 'Personal Projects & Hobbies', tone: 'slate', objective: '' },
 ];
 
-export const emptyLifePlan = (): LifePlanState => ({ areas: DEFAULT_AREAS.map((a) => ({ ...a })), goals: [], milestones: [], events: [], taskLinks: {}, weekLinks: {}, trips: [], fitness: defaultFitnessPlan() });
+export const emptyLifePlan = (): LifePlanState => ({ areas: DEFAULT_AREAS.map((a) => ({ ...a })), goals: [], milestones: [], events: [], taskLinks: {}, weekLinks: {}, trips: [], fitness: defaultFitnessPlan(), reviews: {} });
 
 export const AREA_TONES: AreaTone[] = ['arc', 'violet', 'jade', 'amber', 'sky', 'rose', 'slate', 'ember'];
 
