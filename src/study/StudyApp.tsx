@@ -7,6 +7,7 @@ import { LegacyDaysProvider } from './store/legacy';
 import { AppShell } from './components/AppShell';
 import { Button } from './components/ui';
 import { Sigil } from './components/Sigil';
+import { GrowthCalendarPage } from './components/habitCalendar';
 import { Dashboard } from './views/Dashboard';
 import { Workspace } from './views/Workspace';
 import { Revision } from './views/Revision';
@@ -167,6 +168,7 @@ function Routes() {
   // Planning the day, week and month doesn't depend on study onboarding either.
   if (route === 'productivity') return <Productivity />;
   if (route === 'todo') return <TodoPage />;
+  if (route === 'calendar') return <GrowthCalendarPage />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {
     case 'dsa':

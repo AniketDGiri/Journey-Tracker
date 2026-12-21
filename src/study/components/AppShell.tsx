@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   Binary,
+  CalendarCheck,
   Boxes,
   CalendarRange,
   Clock,
@@ -32,8 +33,9 @@ import { Bar, Button } from './ui';
 import { sessionElapsedMs, toggleSessionPause } from '../engine/actions';
 import { Sigil } from './Sigil';
 
-type Group = 'study' | 'productivity' | 'life' | 'system';
+type Group = 'growth' | 'study' | 'productivity' | 'life' | 'system';
 const GROUPS: { id: Group; label: string }[] = [
+  { id: 'growth', label: 'Growth' },
   { id: 'study', label: 'Study' },
   { id: 'productivity', label: 'Productivity' },
   { id: 'life', label: 'Life' },
@@ -41,6 +43,7 @@ const GROUPS: { id: Group; label: string }[] = [
 ];
 
 const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group }[] = [
+  { route: 'calendar', label: 'Growth Calendar', icon: CalendarCheck, group: 'growth' },
   { route: 'dashboard', label: 'Dashboard', icon: LayoutGrid, group: 'study' },
   { route: 'plan', label: 'Week Plan', icon: CalendarRange, group: 'study' },
   { route: 'quests', label: 'Quests', icon: Swords, group: 'study' },
@@ -227,7 +230,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
               {more && (
                 <div className="absolute right-0 top-11 z-30 max-h-[calc(100vh-4.5rem)] w-52 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-2xl [max-height:calc(100dvh-4.5rem)]" onClick={() => setMore(false)}>
                   {navItems
-                    .filter((n) => ['plan', 'sessions', 'dashboard', 'analytics', 'productivity', 'todo', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
+                    .filter((n) => ['calendar', 'plan', 'sessions', 'dashboard', 'analytics', 'productivity', 'todo', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
                     .map(({ route: r, label, icon: Icon }) => (
                       <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
                         <Icon size={16} aria-hidden="true" /> {label}

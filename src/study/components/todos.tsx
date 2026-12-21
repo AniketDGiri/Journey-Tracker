@@ -216,10 +216,10 @@ export function takeDayToOpen(): DayKey | undefined {
 }
 
 /** Productivity → To-do, its own page below the Planner. */
-export function TodoPage() {
+/** Opens a day in the Planner from another page. */
+export function useOpenPlannerDay(): (d: DayKey) => void {
   const { navigate } = useUI();
-  const { today } = useStore();
-  const openDay = (d: DayKey) => {
+  return (d: DayKey) => {
     try {
       window.sessionStorage.setItem(OPEN_DAY_KEY, d);
     } catch {
@@ -228,6 +228,11 @@ export function TodoPage() {
     navigate('productivity');
     window.scrollTo({ top: 0 });
   };
+}
+
+export function TodoPage() {
+  const { today } = useStore();
+  const openDay = useOpenPlannerDay();
   return (
     <div className="flex flex-col gap-5">
       <ProdStrip onQuest={() => openDay(today)} />

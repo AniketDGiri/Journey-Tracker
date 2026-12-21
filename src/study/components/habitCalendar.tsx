@@ -7,9 +7,10 @@ import { addHabitCat, dayComplete, doneOn, habitCats, habitStreak, removeHabitCa
 import { addDays, addMonths, daysBetween, endOfMonth, monthYear, startOfMonth, startOfWeek } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Button, Panel } from './ui';
+import { useOpenPlannerDay } from './todos';
 
 /**
- * Planner → Calendar: a wall calendar. Each day carries a tag per category (Career, Fitness,
+ * Growth → Growth Calendar: a wall calendar. Each day carries a tag per category (Career, Fitness,
  * Personal…); a ticked tag is struck through, and a day with every tag ticked gets a red cross.
  */
 
@@ -31,6 +32,12 @@ function Cross() {
       <path d="M84 14 C 62 38, 40 60, 16 86" fill="none" stroke="#ef4444" strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
+}
+
+/** Its own page, at the top of the menu. A date opens that day in the Planner. */
+export function GrowthCalendarPage() {
+  const openDay = useOpenPlannerDay();
+  return <HabitCalendar openDay={openDay} />;
 }
 
 export function HabitCalendar({ openDay }: { openDay: (d: DayKey) => void }) {

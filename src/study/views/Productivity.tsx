@@ -37,18 +37,17 @@ import { LIFE_RANKS } from '../engine/life';
 import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen } from '../components/todos';
 import { DayTimeline } from '../components/timeline';
 import { CalendarSync } from '../components/calendarSync';
-import { HabitCalendar } from '../components/habitCalendar';
 import { StudyPlanTasks } from '../components/studyTasks';
 import { addTodo, adhocOn, carryOverTasks, replanCandidates, replanRest, taskStart } from '../engine/todos';
 import { MAIN_TASKS, type TodoArea } from '../domain/todos';
 
-type Tab = 'day' | 'week' | 'month' | 'calendar' | 'status';
+type Tab = 'day' | 'week' | 'month' | 'status';
 const TAB_KEY = 'ascend.prod.tab';
 
 function readTab(): Tab {
   try {
     const t = window.localStorage.getItem(TAB_KEY);
-    return t === 'week' || t === 'month' || t === 'calendar' || t === 'status' ? t : 'day';
+    return t === 'week' || t === 'month' || t === 'status' ? t : 'day';
   } catch {
     return 'day';
   }
@@ -93,7 +92,6 @@ export function Productivity() {
             { value: 'day', label: 'Day' },
             { value: 'week', label: 'Week' },
             { value: 'month', label: 'Month' },
-            { value: 'calendar', label: 'Calendar' },
             { value: 'status', label: 'Status' },
           ]}
         />
@@ -102,7 +100,6 @@ export function Productivity() {
       {tab === 'day' && <DayView day={day} setDay={setDay} />}
       {tab === 'week' && <WeekView day={day} setDay={setDay} openDay={openDay} />}
       {tab === 'month' && <MonthView day={day} setDay={setDay} openDay={openDay} openWeek={(d) => (setDay(d), setTab('week'))} />}
-      {tab === 'calendar' && <HabitCalendar openDay={openDay} />}
       {tab === 'status' && <StatusView />}
     </div>
   );

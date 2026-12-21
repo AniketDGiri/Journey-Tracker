@@ -1,5 +1,5 @@
 /**
- * Planner → Calendar: a wall calendar of the day's big areas. Each day shows a tag per area,
+ * Growth → Growth Calendar: a wall calendar of the day's big areas. Each day shows a tag per area,
  * struck through once that area is done; a day with every area done is crossed out.
  */
 

@@ -26,9 +26,9 @@ export interface PlannerPrefs {
   templates?: DayTemplate[];
   /** The Growth day has been offered once; after that it stays only if kept (it can be deleted). */
   growthAdded?: boolean;
-  /** Planner → Calendar: the day's categories. Absent: Career, Fitness, Personal. */
+  /** Growth Calendar: the day's categories. Absent: Career, Fitness, Personal. */
   habitCats?: HabitCat[];
-  /** Planner → Calendar: day → ids of the categories done that day. */
+  /** Growth Calendar: day → ids of the categories done that day. */
   habits?: Record<DayKey, string[]>;
 }
 
