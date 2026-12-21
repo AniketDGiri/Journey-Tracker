@@ -215,7 +215,33 @@ export function takeDayToOpen(): DayKey | undefined {
   }
 }
 
-/** Productivity → To-do, its own page below the Planner. */
+const OPEN_MONTH_KEY = 'ascend.prod.openMonth';
+
+/** The month another page asked the Planner to open (its first day), once. */
+export function takeMonthToOpen(): DayKey | undefined {
+  try {
+    const d = window.sessionStorage.getItem(OPEN_MONTH_KEY);
+    window.sessionStorage.removeItem(OPEN_MONTH_KEY);
+    return d ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Opens a month ("2026-12") in the Planner's Month view from another page. */
+export function useOpenPlannerMonth(): (month: string) => void {
+  const { navigate } = useUI();
+  return (month: string) => {
+    try {
+      window.sessionStorage.setItem(OPEN_MONTH_KEY, `${month}-01`);
+    } catch {
+      /* the Planner opens where it was */
+    }
+    navigate('productivity');
+    window.scrollTo({ top: 0 });
+  };
+}
+
 /** Opens a day in the Planner from another page. */
 export function useOpenPlannerDay(): (d: DayKey) => void {
   const { navigate } = useUI();

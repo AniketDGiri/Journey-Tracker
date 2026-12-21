@@ -35,6 +35,9 @@ import { TodoPage } from './components/todos';
 import { LifeStrip, LifeWatcher } from './components/life';
 import { LIFE_HIDDEN, LIFE_ROUTES } from './lib/features';
 import { Money } from './views/Money';
+import { Overview } from './views/Overview';
+import { Year } from './views/Year';
+import { Goals } from './views/Goals';
 import { MoneySheetWatcher } from './components/MoneySync';
 import { SheetMirrorWatcher } from './components/SheetMirror';
 import { cn } from './lib/cn';
@@ -174,6 +177,10 @@ function Routes() {
   if (route === 'productivity') return <Productivity />;
   if (route === 'todo') return <TodoPage />;
   if (route === 'money') return <Money />;
+  // The life plan doesn't depend on study onboarding either.
+  if (route === 'overview') return <Overview />;
+  if (route === 'year') return <Year />;
+  if (route === 'goals') return <Goals />;
   if (route === 'calendar') return <GrowthCalendarPage />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {

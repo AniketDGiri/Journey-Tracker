@@ -2,6 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   Binary,
+  ChartGantt,
+  Compass,
+  Target,
   CalendarCheck,
   Boxes,
   CalendarRange,
@@ -39,7 +42,7 @@ type Group = 'growth' | 'study' | 'productivity' | 'life' | 'system';
 const GROUPS: { id: Group; label: string }[] = [
   { id: 'growth', label: 'Growth' },
   { id: 'study', label: 'Study' },
-  { id: 'productivity', label: 'Productivity' },
+  { id: 'productivity', label: 'Plan' },
   { id: 'life', label: 'Life' },
   { id: 'system', label: 'System' },
 ].filter((g) => !(LIFE_HIDDEN && g.id === 'life')) as { id: Group; label: string }[];
@@ -55,6 +58,9 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
   { route: 'revision', label: 'Revision', icon: RotateCcw, group: 'study' },
   { route: 'sessions', label: 'Study Time', icon: Clock, group: 'study' },
   { route: 'analytics', label: 'Analytics', icon: BarChart3, group: 'study' },
+  { route: 'overview', label: 'Overview', icon: Compass, group: 'productivity' },
+  { route: 'year', label: 'Year', icon: ChartGantt, group: 'productivity' },
+  { route: 'goals', label: 'Goals', icon: Target, group: 'productivity' },
   { route: 'productivity', label: 'Planner', icon: ListChecks, group: 'productivity' },
   { route: 'todo', label: 'To-do', icon: ListTodo, group: 'productivity' },
   { route: 'money', label: 'Money', icon: Wallet, group: 'productivity' },
@@ -233,7 +239,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
               {more && (
                 <div className="absolute right-0 top-11 z-30 max-h-[calc(100vh-4.5rem)] w-52 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-2xl [max-height:calc(100dvh-4.5rem)]" onClick={() => setMore(false)}>
                   {navItems
-                    .filter((n) => ['calendar', 'plan', 'sessions', 'dashboard', 'analytics', 'productivity', 'todo', 'money', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
+                    .filter((n) => ['calendar', 'plan', 'sessions', 'dashboard', 'analytics', 'overview', 'year', 'goals', 'productivity', 'todo', 'money', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
                     .map(({ route: r, label, icon: Icon }) => (
                       <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
                         <Icon size={16} aria-hidden="true" /> {label}

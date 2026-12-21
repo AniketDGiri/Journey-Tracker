@@ -6,6 +6,7 @@ import type { BlockEvent, ProductivityState } from './productivity';
 import type { Question, QuestionTopic } from './questions';
 import type { TodoState } from './todos';
 import type { MoneyState } from './money';
+import type { LifePlanState } from './lifePlan';
 import type { PlannerPrefs } from './templates';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
@@ -325,6 +326,8 @@ export interface AppState {
   questionTopics?: QuestionTopic[];
   /** Money tracker (Productivity → Money): entries, budgets and the shared sheet. Absent until first used. */
   money?: MoneyState;
+  /** Life plan (Plan → Overview, Year, Goals): areas, goals and milestones. Absent until first used. */
+  lifePlan?: LifePlanState;
   /** The to-do inbox (Productivity → To-do) and the area/hour of planned tasks. Absent until first used. */
   todos?: TodoState;
   /**

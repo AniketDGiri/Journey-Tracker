@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
+import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
 import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
 
 /**
@@ -47,6 +47,9 @@ interface Outbox {
 
 /** An outbox this old belongs to a tab that closed before its save went through. */
 const ABANDONED_MS = 60_000;
+
+/** Saves above this many bytes are getting close to Firestore's 1 MiB document limit. */
+const SIZE_WARN = 750 * 1024;
 
 export class FirestoreAdapter implements StorageAdapter {
   private pending: AppState | null = null;
@@ -126,6 +129,7 @@ export class FirestoreAdapter implements StorageAdapter {
       if (state.questionReviews) window.localStorage.setItem(this.questionsKey + '.reviews', JSON.stringify(state.questionReviews));
       if (state.questionTopics) window.localStorage.setItem(this.questionsKey + '.topics', JSON.stringify(state.questionTopics));
       if (state.money) window.localStorage.setItem(this.moneyKey, JSON.stringify(state.money));
+      if (state.lifePlan) window.localStorage.setItem(this.moneyKey.replace('money', 'lifePlan'), JSON.stringify(state.lifePlan));
       if (state.todos) window.localStorage.setItem(this.todosKey, JSON.stringify(state.todos));
       if (state.timeBlocks) window.localStorage.setItem(this.todosKey + '.blocks', JSON.stringify(state.timeBlocks));
       if (state.plannerPrefs) window.localStorage.setItem(this.todosKey + '.prefs', JSON.stringify(state.plannerPrefs));
@@ -186,6 +190,15 @@ export class FirestoreAdapter implements StorageAdapter {
 
   private get moneyKey() {
     return `ascend.money.${this.uid}`;
+  }
+
+  private savedLifePlan(): AppState['lifePlan'] {
+    try {
+      const raw = window.localStorage.getItem(this.moneyKey.replace('money', 'lifePlan'));
+      return raw ? cleanLifePlan(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private savedMoney(): AppState['money'] {
@@ -341,6 +354,15 @@ export class FirestoreAdapter implements StorageAdapter {
       }
     }
 
+    if (state && !state.lifePlan) {
+      const lifePlan = this.savedLifePlan();
+      if (lifePlan) {
+        state = { ...state, lifePlan };
+        changed = true;
+        this.notice = 'Restored your life plan, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
     if (state && !state.money) {
       const money = this.savedMoney();
       if (money) {
@@ -385,6 +407,10 @@ export class FirestoreAdapter implements StorageAdapter {
         this.notice = 'Restored your day templates, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
+
+    // Everything is one Firestore document, which holds at most 1 MiB: warn well before that.
+    const size = new Blob([JSON.stringify(state ?? raw ?? null)]).size;
+    if (size > SIZE_WARN && !this.notice) this.notice = `Your data is ${Math.round(size / 1024)} KB of the 1,024 KB one save can hold. It still saves, but it’s time to move some of it into its own document: ask for it to be split.`;
 
     if (changed && state) void this.save(state).catch(() => {});
     return changed ? state : raw;

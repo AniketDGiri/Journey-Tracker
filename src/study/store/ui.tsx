@@ -3,8 +3,8 @@ import type { Domain } from '../domain/types';
 
 /** UI-only state: routing and which global sheet is open. Never persisted. */
 
-export type Route = 'dashboard' | 'plan' | 'dsa' | 'hld' | 'lld' | 'revision' | 'sessions' | 'quests' | 'analytics' | 'settings' | 'personal' | 'time' | 'workout' | 'nutrition' | 'life' | 'productivity' | 'todo' | 'money' | 'calendar';
-const ROUTES: Route[] = ['dashboard', 'plan', 'dsa', 'hld', 'lld', 'revision', 'sessions', 'quests', 'analytics', 'settings', 'personal', 'time', 'workout', 'nutrition', 'life', 'productivity', 'todo', 'money', 'calendar'];
+export type Route = 'dashboard' | 'plan' | 'dsa' | 'hld' | 'lld' | 'revision' | 'sessions' | 'quests' | 'analytics' | 'settings' | 'personal' | 'time' | 'workout' | 'nutrition' | 'life' | 'productivity' | 'todo' | 'money' | 'calendar' | 'overview' | 'year' | 'goals';
+const ROUTES: Route[] = ['dashboard', 'plan', 'dsa', 'hld', 'lld', 'revision', 'sessions', 'quests', 'analytics', 'settings', 'personal', 'time', 'workout', 'nutrition', 'life', 'productivity', 'todo', 'money', 'calendar', 'overview', 'year', 'goals'];
 
 export type Sheet =
   /** `mode: 'new'` opens straight on a blank item form, pre-set to `topicId`. `date` pre-sets the day it was done. */

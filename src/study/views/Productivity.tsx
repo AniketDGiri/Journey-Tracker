@@ -34,7 +34,7 @@ import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { SystemTag, SystemWindow } from '../components/system';
 import { CommitInput, CommitTextarea, ProdStrip, Tick, useProd } from '../components/productivity';
 import { LIFE_RANKS } from '../engine/life';
-import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen } from '../components/todos';
+import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen, takeMonthToOpen } from '../components/todos';
 import { DayTimeline } from '../components/timeline';
 import { CalendarSync } from '../components/calendarSync';
 import { StudyPlanTasks } from '../components/studyTasks';
@@ -78,6 +78,12 @@ export function Productivity() {
   useEffect(() => {
     const d = takeDayToOpen();
     if (d) openDay(d);
+    // Sent here from the Year plan to look at one month.
+    const m = takeMonthToOpen();
+    if (m) {
+      setDay(m);
+      setTab('month');
+    }
   }, []);
 
   return (

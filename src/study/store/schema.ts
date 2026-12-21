@@ -10,6 +10,7 @@ import { HABIT_TONES, type HabitTone } from '../domain/habits';
 import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, type MoneyEntry, type MoneyState } from '../domain/money';
+import { AREA_TONES, GOAL_TYPES, PRIORITIES, emptyLifePlan, type AreaTone, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -150,6 +151,7 @@ export function migrate(raw: unknown): AppState {
     questionReviews: cleanQuestionReviews(payload.questionReviews),
     questionTopics: cleanQuestionTopics(payload.questionTopics),
     money: cleanMoney(payload.money),
+    lifePlan: cleanLifePlan(payload.lifePlan),
     todos: cleanTodos(payload.todos),
     timeBlocks: cleanTimeBlocks(payload.timeBlocks),
     plannerPrefs: cleanPlannerPrefs(payload.plannerPrefs),
@@ -395,6 +397,61 @@ export function cleanTodos(v: unknown): TodoState | undefined {
     }
   }
   return { inbox, meta };
+}
+
+/** The life plan, or nothing if never used (see store/sync `keepAdded`). */
+export function cleanLifePlan(v: unknown): LifePlanState | undefined {
+  if (!isObj(v)) return undefined;
+  const text = (x: unknown, n = 200) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
+  const ids = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && !!s) : []);
+  const month = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}$/.test(x) ? x : undefined);
+  const areas = Array.isArray(v.areas)
+    ? v.areas
+        .filter((a): a is Record<string, unknown> => isObj(a) && typeof a.id === 'string' && !!text(a.name, 60))
+        .map((a) => ({
+          id: a.id as string,
+          name: text(a.name, 60),
+          tone: (AREA_TONES.includes(a.tone as AreaTone) ? a.tone : 'slate') as AreaTone,
+          objective: text(a.objective, 300),
+          ...(a.archived === true ? { archived: true as const } : {}),
+        }))
+    : emptyLifePlan().areas;
+  const goals = (Array.isArray(v.goals) ? v.goals : [])
+    .filter((g): g is Record<string, unknown> => isObj(g) && typeof g.id === 'string' && !!text(g.title) && typeof g.areaId === 'string' && !!month(g.start) && isDayKey(g.target))
+    .map((g) => {
+      const m = isObj(g.measure) ? g.measure : undefined;
+      const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+      const measure = m && n(m.start) !== undefined && n(m.target) !== undefined && n(m.target) !== n(m.start) ? { unit: text(m.unit, 20), start: n(m.start)!, target: n(m.target)!, current: n(m.current) ?? n(m.start)! } : undefined;
+      return {
+        id: g.id as string,
+        areaId: g.areaId as string,
+        title: text(g.title),
+        description: text(g.description, 1000),
+        type: (GOAL_TYPES.some((t) => t.id === g.type) ? g.type : 'secondary') as GoalType,
+        priority: (PRIORITIES.some((p) => p.id === g.priority) ? g.priority : 'medium') as Priority,
+        start: month(g.start)!,
+        target: g.target as string,
+        outcome: text(g.outcome, 500),
+        state: (['active', 'paused', 'dropped', 'archived'].includes(g.state as string) ? g.state : 'active') as LifePlanState['goals'][number]['state'],
+        ...(isDayKey(g.doneAt) ? { doneAt: g.doneAt as string } : {}),
+        ...(measure ? { measure } : {}),
+        dependsOn: ids(g.dependsOn),
+        createdAt: str(g.createdAt),
+        updatedAt: str(g.updatedAt),
+      };
+    });
+  const milestones = (Array.isArray(v.milestones) ? v.milestones : [])
+    .filter((m): m is Record<string, unknown> => isObj(m) && typeof m.id === 'string' && typeof m.goalId === 'string' && !!text(m.title) && isDayKey(m.due))
+    .map((m) => ({
+      id: m.id as string,
+      goalId: m.goalId as string,
+      title: text(m.title),
+      due: m.due as string,
+      ...(isDayKey(m.doneAt) ? { doneAt: m.doneAt as string } : {}),
+      dependsOn: ids(m.dependsOn),
+      createdAt: str(m.createdAt),
+    }));
+  return { areas, goals, milestones };
 }
 
 /** The money tracker, or nothing if never used (see store/sync `keepAdded`). */

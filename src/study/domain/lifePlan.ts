@@ -1,0 +1,120 @@
+import type { DayKey, Iso } from './types';
+
+/**
+ * The Life plan (Plan → Overview, Year, Goals): life areas, the goals set in them, and the
+ * milestones each goal is broken into. Status and progress are never typed in: they are worked
+ * out from milestones, dates and measured numbers (see engine/lifePlan).
+ */
+
+/** "2026-12" */
+export type MonthKey = string;
+
+export type AreaTone = 'arc' | 'violet' | 'jade' | 'ember' | 'rose' | 'sky' | 'amber' | 'slate';
+
+export interface LifeArea {
+  id: string;
+  name: string;
+  tone: AreaTone;
+  /** What this area is about this year, in one line. */
+  objective: string;
+  archived?: true;
+}
+
+/** How important a goal is to this year, which caps how many can run at once. */
+export type GoalType = 'primary' | 'secondary' | 'maintenance' | 'future';
+export type Priority = 'critical' | 'high' | 'medium' | 'low';
+/** Set by hand; everything else about status is derived. */
+export type GoalState = 'active' | 'paused' | 'dropped' | 'archived';
+
+/** A number the goal moves, e.g. weight 82 → 75 kg, savings 0 → 3,00,000 ₹. */
+export interface GoalMeasure {
+  unit: string;
+  start: number;
+  target: number;
+  current: number;
+}
+
+export interface LifeGoal {
+  id: string;
+  areaId: string;
+  title: string;
+  description: string;
+  type: GoalType;
+  priority: Priority;
+  /** First month of work. */
+  start: MonthKey;
+  /** The day it should be achieved by. */
+  target: DayKey;
+  /** What "done" looks like. */
+  outcome: string;
+  state: GoalState;
+  /** Marked achieved on this day. */
+  doneAt?: DayKey;
+  measure?: GoalMeasure;
+  /** Goals that must be achieved first. */
+  dependsOn: string[];
+  createdAt: Iso;
+  updatedAt: Iso;
+}
+
+export interface Milestone {
+  id: string;
+  goalId: string;
+  title: string;
+  /** Due by this day (a monthly milestone is due at the end of its month). */
+  due: DayKey;
+  doneAt?: DayKey;
+  /** Milestones (of any goal) that must be done first. */
+  dependsOn: string[];
+  createdAt: Iso;
+}
+
+export interface LifePlanState {
+  areas: LifeArea[];
+  goals: LifeGoal[];
+  milestones: Milestone[];
+}
+
+export const DEFAULT_AREAS: LifeArea[] = [
+  { id: 'career', name: 'Career & Professional Growth', tone: 'arc', objective: '' },
+  { id: 'learning', name: 'Learning & Skill Development', tone: 'violet', objective: '' },
+  { id: 'fitness', name: 'Fitness & Health', tone: 'jade', objective: '' },
+  { id: 'finance', name: 'Personal Finance', tone: 'amber', objective: '' },
+  { id: 'travel', name: 'Travel & Experiences', tone: 'sky', objective: '' },
+  { id: 'family', name: 'Family & Relationships', tone: 'rose', objective: '' },
+  { id: 'projects', name: 'Personal Projects & Hobbies', tone: 'slate', objective: '' },
+];
+
+export const emptyLifePlan = (): LifePlanState => ({ areas: DEFAULT_AREAS.map((a) => ({ ...a })), goals: [], milestones: [] });
+
+export const AREA_TONES: AreaTone[] = ['arc', 'violet', 'jade', 'amber', 'sky', 'rose', 'slate', 'ember'];
+
+/** Area colours as hex, so charts (SVG) and chips share them in both themes. */
+export const TONE_HEX: Record<AreaTone, string> = {
+  arc: '#3b82f6',
+  violet: '#8b5cf6',
+  jade: '#10b981',
+  ember: '#f97316',
+  rose: '#f43f5e',
+  sky: '#0ea5e9',
+  amber: '#f59e0b',
+  slate: '#64748b',
+};
+
+export const GOAL_TYPES: { id: GoalType; label: string; hint: string }[] = [
+  { id: 'primary', label: 'Primary', hint: 'This year’s main bets. Keep it to about three.' },
+  { id: 'secondary', label: 'Secondary', hint: 'Matters, but gives way to primary goals.' },
+  { id: 'maintenance', label: 'Maintenance', hint: 'Keep it going (health, savings habit).' },
+  { id: 'future', label: 'Future', hint: 'Parked for later: not worked on yet.' },
+];
+
+export const PRIORITIES: { id: Priority; label: string }[] = [
+  { id: 'critical', label: 'Critical' },
+  { id: 'high', label: 'High' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'low', label: 'Low' },
+];
+
+/** More than this many active primary goals, or primary + secondary, is too much at once. */
+export const MAX_PRIMARY = 3;
+export const MAX_FOCUS = 5;
