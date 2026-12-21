@@ -14,14 +14,16 @@ import { tickProps, useDropTarget } from './todos';
 import { useUI } from '../store/ui';
 
 /**
- * The day as a calendar: blocks (the purpose of each hour) on the left, tasks on the clock on the
- * right, each as tall as it lasts. Drag to move, drag the bottom edge to resize.
+ * The day as a calendar, in one column: blocks (the purpose of each stretch of time) with the tasks
+ * on the clock inside them, each as tall as it lasts. Drag to move, drag the bottom edge to resize.
  */
 
 /** Pixels per minute: an hour is 60 px tall. */
 const PPM = 1;
 /** Tasks move and resize in quarter hours; blocks in whole hours. */
 const SNAP = 15;
+/** Pixels a block's title line takes; tasks in the block start below it. */
+const BLOCK_HEADER = 18;
 const snap = (m: number) => Math.round(m / SNAP) * SNAP;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -115,7 +117,7 @@ function MiniTick({ done, label, onClick, disabled }: { done: boolean; label: st
 
 function ResizeHandle({ props, label }: { props: ReturnType<ReturnType<typeof useAdjust>['handlers']>; label: string }) {
   return (
-    <span {...props} title={label} aria-hidden="true" className="group/rs absolute inset-x-0 bottom-0 flex h-2.5 cursor-ns-resize touch-none items-end justify-center">
+    <span {...props} title={label} aria-hidden="true" className="group/rs absolute inset-x-0 bottom-0 z-[15] flex h-2.5 cursor-ns-resize touch-none items-end justify-center">
       <span className="mb-0.5 h-1 w-8 rounded-full bg-ink-faint/50 opacity-0 transition-opacity group-hover/rs:opacity-100 [@media(hover:none)]:opacity-70" />
     </span>
   );
@@ -223,8 +225,12 @@ export function DayTimeline({ day }: { day: DayKey }) {
     (d, e) => {
       const rect = col.current?.getBoundingClientRect();
       if (!rect) return;
-      const at = clamp(Math.floor((e.clientY - rect.top) / PPM / SNAP) * SNAP + dayStart, dayStart, dayEnd - SNAP);
-      act((s, c) => setTaskStart(s, day, d.id, at, c), { success: `${d.title} at ${clockTime(at)}` });
+      const point = clamp(Math.floor((e.clientY - rect.top) / PPM / SNAP) * SNAP + dayStart, dayStart, dayEnd - SNAP);
+      const host = blocks.find((b) => point >= b.start && point < b.end);
+      // Dropped on a block: it joins the block, after the tasks already in it (if they leave room).
+      const after = host ? Math.max(host.start, ...tasksIn(state, day, host).filter((t) => t.id !== d.id).map((t) => (taskStart(state, t.id) ?? 0) + Math.max(SNAP, t.min))) : point;
+      const at = host ? (after <= host.end - SNAP ? after : point) : point;
+      act((s, c) => setTaskStart(s, day, d.id, at, c), { success: host ? `${d.title} added to ${host.text} at ${clockTime(at)}` : `${d.title} at ${clockTime(at)}` });
     },
   );
 
@@ -233,8 +239,7 @@ export function DayTimeline({ day }: { day: DayKey }) {
       <TemplateBar day={day} />
       <div className="mb-1 flex text-[10px] uppercase tracking-wider text-ink-faint">
         <span className="w-12 shrink-0" />
-        <span className="w-[42%] pl-2">Blocks</span>
-        <span className="flex-1 pl-2">Tasks</span>
+        <span className="flex-1 pl-2">Blocks and their tasks</span>
       </div>
       <div ref={scroller} className="max-h-[640px] overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface-2/30">
         <div className="relative flex" style={{ height: (dayEnd - dayStart) * PPM + 8 }}>
@@ -253,7 +258,6 @@ export function DayTimeline({ day }: { day: DayKey }) {
                 <div className="absolute inset-x-0 top-[30px] border-t border-dashed border-line/30" />
               </div>
             ))}
-            <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-[42%] border-l border-line/40" />
 
             {/* Free hours: click to add a block */}
             {free.map((f) => (
@@ -267,7 +271,7 @@ export function DayTimeline({ day }: { day: DayKey }) {
                   setEditing({ start: at, end: Math.min(at + 60, f.gapEnd) });
                 }}
                 aria-label={`Add a block at ${clockTime(f.start)}`}
-                className="group absolute left-0 flex w-[42%] items-center justify-center text-[11px] text-ink-faint"
+                className="group absolute inset-x-0 flex items-center justify-center text-[11px] text-ink-faint"
                 style={{ top: y(f.start), height: (f.end - f.start) * PPM }}
               >
                 <span className="flex items-center gap-1 rounded-md px-2 py-1 opacity-0 transition-opacity group-hover:bg-surface-3 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-40">
@@ -280,7 +284,7 @@ export function DayTimeline({ day }: { day: DayKey }) {
               <BlockEvent key={b.id} day={day} b={b} others={blocks} dayStart={dayStart} dayEnd={dayEnd} onEdit={() => setEditing({ start: b.start, end: b.end, block: b })} />
             ))}
             {placed.map((p) => (
-              <TaskEvent key={p.task.id} day={day} p={p} dayStart={dayStart} dayEnd={dayEnd} />
+              <TaskEvent key={p.task.id} day={day} p={p} dayStart={dayStart} dayEnd={dayEnd} floor={blocks.find((b) => p.start >= b.start && p.start < b.end)?.start} />
             ))}
 
             {isToday && now >= dayStart && now <= dayEnd && (
@@ -430,7 +434,7 @@ function BlockEvent({ day, b, others, dayStart, dayEnd, onEdit }: { day: DayKey;
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onEdit())}
       aria-label={`${b.text}, ${clockTime(b.start)} to ${clockTime(b.end)}. Edit`}
       className={cn(
-        'absolute left-1 w-[calc(42%-8px)] cursor-grab select-none overflow-hidden rounded-md border border-l-[3px] px-1.5 py-0.5 text-[11px] active:cursor-grabbing',
+        'absolute inset-x-1 cursor-grab select-none overflow-hidden rounded-md border border-l-[3px] px-1.5 py-0.5 text-[11px] active:cursor-grabbing',
         CAT_STYLE[b.cat],
         b.done && 'opacity-70',
         drag && 'z-30 shadow-lg ring-1 ring-violet/60',
@@ -441,19 +445,18 @@ function BlockEvent({ day, b, others, dayStart, dayEnd, onEdit }: { day: DayKey;
         <span {...handlers('move')} className="-ml-0.5 shrink-0 touch-none text-ink-faint [@media(hover:hover)]:hidden" aria-hidden="true">
           <GripVertical size={12} />
         </span>
+        <span className={cn('mt-[3px] h-1.5 w-1.5 shrink-0 rounded-sm', cat.dot)} aria-hidden="true" />
         <span className={cn('min-w-0 flex-1 truncate font-medium leading-tight', b.done && 'text-ink-muted line-through decoration-ink-faint')}>{b.text}</span>
+        <span className="num shrink-0 text-[10px] leading-tight text-ink-muted">
+          {clockTime(start)}–{clockTime(end)} · {mins >= 60 ? `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ''}` : `${mins}m`}
+          {inside ? ` · ${inside} task${inside === 1 ? '' : 's'}` : ''}
+        </span>
         <MiniTick
           done={!!b.done}
           label={b.done ? `${b.text}: not done` : `${b.text}: done${inside ? ` (and its ${inside} task${inside === 1 ? '' : 's'})` : ''}`}
           onClick={() => act((s, c) => setBlockDone(s, day, b.id, !b.done, c), { silent: true })}
         />
       </div>
-      {height >= 30 && (
-        <p className="num mt-0.5 flex items-center gap-1 truncate text-[10px] text-ink-muted">
-          <span className={cn('h-1.5 w-1.5 shrink-0 rounded-sm', cat.dot)} aria-hidden="true" />
-          {clockTime(start)}–{clockTime(end)} · {mins >= 60 ? `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ''}` : `${mins}m`}
-        </p>
-      )}
       <ResizeHandle props={handlers('resize')} label="Drag to change how long" />
     </div>
   );
@@ -536,7 +539,7 @@ function BlockEditor({ day, editing, top, onClose }: { day: DayKey; editing: Edi
 
 // ── A task ───────────────────────────────────────────────────────────────
 
-function TaskEvent({ day, p, dayStart, dayEnd }: { day: DayKey; p: Placed; dayStart: number; dayEnd: number }) {
+function TaskEvent({ day, p, dayStart, dayEnd, floor }: { day: DayKey; p: Placed; dayStart: number; dayEnd: number; floor?: number }) {
   const store = useStore();
   const { state, act } = store;
   const { open } = useUI();
@@ -557,13 +560,15 @@ function TaskEvent({ day, p, dayStart, dayEnd }: { day: DayKey; p: Placed; daySt
   });
   const start = drag?.mode === 'move' ? moveTo(drag.dy) : p.start;
   const mins = drag?.mode === 'resize' ? sizeTo(drag.dy) : len;
-  const height = Math.max(20, Math.min(mins, dayEnd - start) * PPM - 2);
-  const lane = 58;
+  // A task in a block sits below the block's title line, so both stay readable.
+  const timeTop = (start - dayStart) * PPM + 1;
+  const top = !drag && floor !== undefined ? Math.max(timeTop, (floor - dayStart) * PPM + 1 + BLOCK_HEADER) : timeTop;
+  const height = Math.max(20, timeTop + Math.min(mins, dayEnd - start) * PPM - 2 - top);
   const style: CSSProperties = {
-    top: (start - dayStart) * PPM + 1,
+    top,
     height,
-    left: drag ? '42%' : `calc(42% + ${(lane / p.cols) * p.col}% + 4px)`,
-    width: drag ? `calc(${lane}% - 8px)` : `calc(${lane / p.cols}% - 8px)`,
+    left: drag ? 14 : `calc(14px + (100% - 26px) * ${p.col / p.cols})`,
+    width: drag ? 'calc(100% - 26px)' : `calc((100% - 26px) / ${p.cols} - 4px)`,
   };
   return (
     <div
