@@ -69,11 +69,36 @@ export interface Milestone {
   createdAt: Iso;
 }
 
+export type EventKind = 'event' | 'deadline' | 'payment' | 'trip';
+
+/** Something on the calendar that isn't a milestone: a birthday, a bill, a trip day. */
+export interface LifeEvent {
+  id: string;
+  date: DayKey;
+  title: string;
+  kind: EventKind;
+  areaId?: string;
+  createdAt: Iso;
+}
+
 export interface LifePlanState {
   areas: LifeArea[];
   goals: LifeGoal[];
   milestones: Milestone[];
+  /** Calendar entries (Planner → Month). */
+  events: LifeEvent[];
+  /** Planner task id → the milestone it works towards (a weekly action). */
+  taskLinks: Record<string, string>;
+  /** Week (its Monday) → the milestone behind each of its three priorities ('' = none). */
+  weekLinks: Record<DayKey, string[]>;
 }
+
+export const EVENT_KINDS: { id: EventKind; label: string }[] = [
+  { id: 'event', label: 'Event' },
+  { id: 'deadline', label: 'Deadline' },
+  { id: 'payment', label: 'Payment' },
+  { id: 'trip', label: 'Trip' },
+];
 
 export const DEFAULT_AREAS: LifeArea[] = [
   { id: 'career', name: 'Career & Professional Growth', tone: 'arc', objective: '' },
@@ -85,7 +110,7 @@ export const DEFAULT_AREAS: LifeArea[] = [
   { id: 'projects', name: 'Personal Projects & Hobbies', tone: 'slate', objective: '' },
 ];
 
-export const emptyLifePlan = (): LifePlanState => ({ areas: DEFAULT_AREAS.map((a) => ({ ...a })), goals: [], milestones: [] });
+export const emptyLifePlan = (): LifePlanState => ({ areas: DEFAULT_AREAS.map((a) => ({ ...a })), goals: [], milestones: [], events: [], taskLinks: {}, weekLinks: {} });
 
 export const AREA_TONES: AreaTone[] = ['arc', 'violet', 'jade', 'amber', 'sky', 'rose', 'slate', 'ember'];
 

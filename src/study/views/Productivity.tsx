@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { ArrowRight, Award, CalendarClock, Check, ChevronLeft, Clock, Zap, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Award, CalendarClock, Diamond, Check, ChevronLeft, Clock, Zap, ChevronRight, CornerDownRight, Flame, Plus, TriangleAlert } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { BLOCK_CATEGORIES, OUTCOMES, type Outcome } from '../domain/productivity';
 import { useStore } from '../store/AppStore';
@@ -38,6 +38,9 @@ import { AddFromTodos, DayTaskRow, TaskListEnd, TopTasks, takeDayToOpen, takeMon
 import { DayTimeline } from '../components/timeline';
 import { CalendarSync } from '../components/calendarSync';
 import { StudyPlanTasks } from '../components/studyTasks';
+import { MonthPlanSection, WeekPlanSection } from '../components/periodPlan';
+import { weekPriorityMilestone } from '../engine/periods';
+import { setMilestoneDone } from '../engine/lifePlan';
 import { addTodo, adhocOn, carryOverTasks, replanCandidates, replanRest, taskStart } from '../engine/todos';
 import { MAIN_TASKS, type TodoArea } from '../domain/todos';
 
@@ -172,7 +175,12 @@ function OutcomeList({ scope, day, outcomes, placeholders }: { scope: Scope; day
         const o = outcomes[i] ?? { text: '', done: false };
         return (
           <li key={i} className="flex items-center gap-2.5">
-            <span className={cn('num grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold', i === 0 ? 'bg-violet text-white shadow-glow' : 'bg-surface-3 text-ink-soft')}>{i + 1}</span>
+            <span
+              className={cn('num grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold', i === 0 ? 'bg-violet text-white shadow-glow' : 'bg-surface-3 text-ink-soft')}
+              title={scope === 'week' && weekPriorityMilestone(state, day, i) ? 'Linked to a goal milestone: ticking it ticks the milestone too' : undefined}
+            >
+              {scope === 'week' && weekPriorityMilestone(state, day, i) ? <Diamond size={13} aria-label="Linked to a milestone" /> : i + 1}
+            </span>
             <CommitInput
               value={o.text}
               placeholder={placeholders[i]}
@@ -185,7 +193,11 @@ function OutcomeList({ scope, day, outcomes, placeholders }: { scope: Scope; day
               label={o.done ? `Outcome ${i + 1} not done` : `Mark outcome ${i + 1} done`}
               disabled={!o.text.trim()}
               onClick={() =>
-                act((s, c) => setOutcome(s, scope, day, i, { done: !o.done }, c), {
+                act((s, c) => {
+                  const next = setOutcome(s, scope, day, i, { done: !o.done }, c);
+                  const m = scope === 'week' ? weekPriorityMilestone(s, day, i) : undefined;
+                  return m && !!m.doneAt === o.done ? setMilestoneDone(next, m.id, o.done ? null : c.today, c) : next;
+                }, {
                   silent: o.done,
                   success: `${scope === 'day' && i === 0 ? 'Main Quest complete' : 'Outcome achieved'}${game ? ` · +${xp} XP` : ''}`,
                 })
@@ -639,6 +651,7 @@ function WeekView({ day, setDay, openDay }: { day: DayKey; setDay: (d: DayKey) =
           </ul>
         </Panel>
       </div>
+      <WeekPlanSection day={day} openDay={openDay} />
     </div>
   );
 }
@@ -741,6 +754,7 @@ function MonthView({ day, setDay, openDay, openWeek }: { day: DayKey; setDay: (d
           </Panel>
         </div>
       </div>
+      <MonthPlanSection day={day} openDay={openDay} />
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { HABIT_TONES, type HabitTone } from '../domain/habits';
 import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, type MoneyEntry, type MoneyState } from '../domain/money';
-import { AREA_TONES, GOAL_TYPES, PRIORITIES, emptyLifePlan, type AreaTone, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
+import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, PRIORITIES, emptyLifePlan, type AreaTone, type EventKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -451,7 +451,21 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
       dependsOn: ids(m.dependsOn),
       createdAt: str(m.createdAt),
     }));
-  return { areas, goals, milestones };
+  const events = (Array.isArray(v.events) ? v.events : [])
+    .filter((e): e is Record<string, unknown> => isObj(e) && typeof e.id === 'string' && isDayKey(e.date) && !!text(e.title))
+    .map((e) => ({
+      id: e.id as string,
+      date: e.date as string,
+      title: text(e.title),
+      kind: (EVENT_KINDS.some((k) => k.id === e.kind) ? e.kind : 'event') as EventKind,
+      ...(typeof e.areaId === 'string' && e.areaId ? { areaId: e.areaId } : {}),
+      createdAt: str(e.createdAt),
+    }));
+  const taskLinks: Record<string, string> = {};
+  if (isObj(v.taskLinks)) for (const [k, m] of Object.entries(v.taskLinks)) if (typeof m === 'string' && m) taskLinks[k] = m;
+  const weekLinks: Record<string, string[]> = {};
+  if (isObj(v.weekLinks)) for (const [k, l] of Object.entries(v.weekLinks)) if (isDayKey(k) && Array.isArray(l)) weekLinks[k] = l.slice(0, 3).map((x) => (typeof x === 'string' ? x : ''));
+  return { areas, goals, milestones, events, taskLinks, weekLinks };
 }
 
 /** The money tracker, or nothing if never used (see store/sync `keepAdded`). */
