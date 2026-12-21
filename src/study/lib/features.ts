@@ -6,5 +6,8 @@
 /** The Life section: Daily Quest, Personal, Time, Workout and Nutrition. Hidden since 2026-12-22. */
 export const LIFE_HIDDEN = true;
 
-/** The routes of the Life section. */
-export const LIFE_ROUTES = ['life', 'personal', 'time', 'workout', 'nutrition'] as const;
+/**
+ * The Life section's routes that stay hidden. Workout is not among them: the Fitness page (Plan)
+ * logs workouts through it (agreed 2026-12-22), though it has no menu entry of its own.
+ */
+export const LIFE_ROUTES = ['life', 'personal', 'time', 'nutrition'] as const;

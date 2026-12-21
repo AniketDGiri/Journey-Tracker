@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, Link2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { GOAL_TYPES, PRIORITIES, TONE_HEX, type GoalMeasure, type GoalType, type LifeArea, type LifeGoal, type Milestone, type Priority } from '../domain/lifePlan';
+import { GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, TONE_HEX, type GoalMeasure, type MeasureSource, type GoalType, type LifeArea, type LifeGoal, type Milestone, type Priority } from '../domain/lifePlan';
 import { STATUS_META, addGoal, addMilestone, deleteMilestone, lifePlanOf, monthEnd, monthOf, setMilestoneDone, updateGoal, updateMilestone, type GoalInput, type GoalStatus, type GoalView } from '../engine/lifePlan';
 import { addMonths, formatDay } from '../lib/date';
 import { cn } from '../lib/cn';
@@ -63,6 +63,7 @@ interface Draft {
   mStart: string;
   mTarget: string;
   mNow: string;
+  source: MeasureSource;
   dependsOn: string[];
 }
 
@@ -82,6 +83,7 @@ function draftOf(goal: LifeGoal | undefined, areaId: string | undefined, today: 
       mStart: goal.measure ? String(goal.measure.start) : '',
       mTarget: goal.measure ? String(goal.measure.target) : '',
       mNow: goal.measure ? String(goal.measure.current) : '',
+      source: goal.measure?.source ?? 'manual',
       dependsOn: goal.dependsOn,
     };
   return {
@@ -98,6 +100,7 @@ function draftOf(goal: LifeGoal | undefined, areaId: string | undefined, today: 
     mStart: '',
     mTarget: '',
     mNow: '',
+    source: 'manual',
     dependsOn: [],
   };
 }
@@ -123,7 +126,9 @@ export function GoalEditor({ open, onClose, goal, areaId, onSaved }: { open: boo
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const num = (s: string) => Number(s.replace(/[₹,\s]/g, ''));
-    const measure: GoalMeasure | null = d.measured ? { unit: d.unit, start: num(d.mStart), target: num(d.mTarget), current: d.mNow.trim() ? num(d.mNow) : num(d.mStart) } : null;
+    const measure: GoalMeasure | null = d.measured
+      ? { unit: d.unit, start: num(d.mStart), target: num(d.mTarget), current: d.mNow.trim() && d.source === 'manual' ? num(d.mNow) : num(d.mStart), ...(d.source !== 'manual' ? { source: d.source } : {}) }
+      : null;
     const input: GoalInput = { areaId: d.areaId, title: d.title, description: d.description, type: d.type, priority: d.priority, start: d.start, target: d.target, outcome: d.outcome, measure, dependsOn: d.dependsOn };
     let id = goal?.id ?? '';
     const ok = act(
@@ -218,7 +223,27 @@ export function GoalEditor({ open, onClose, goal, areaId, onSaved }: { open: boo
             </label>
           </div>
           {d.measured && (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Field label="Where does “now” come from?" htmlFor="g-src" hint={d.source === 'manual' ? 'You update the number yourself on the goal.' : 'Read from your data, so progress moves on its own. For saved, invested and workouts, From is what you start the count at (usually 0).'}>
+              <select
+                id="g-src"
+                className="st-input w-full"
+                value={d.source}
+                onChange={(e) => {
+                  const source = e.target.value as MeasureSource;
+                  const unit = MEASURE_SOURCES.find((x) => x.id === source)?.unit;
+                  set({ source, ...(unit && !d.unit ? { unit } : {}), ...(source !== 'manual' && source !== 'weight' && !d.mStart ? { mStart: '0' } : {}) });
+                }}
+              >
+                {MEASURE_SOURCES.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {d.measured && (
+            <div className={cn('grid grid-cols-2 gap-3', d.source === 'manual' ? 'sm:grid-cols-4' : 'sm:grid-cols-3')}>
               <Field label="Unit" htmlFor="g-unit">
                 <input id="g-unit" className="st-input w-full" value={d.unit} onChange={(e) => set({ unit: e.target.value })} placeholder="kg" />
               </Field>
@@ -228,9 +253,11 @@ export function GoalEditor({ open, onClose, goal, areaId, onSaved }: { open: boo
               <Field label="To" htmlFor="g-mt">
                 <input id="g-mt" className="st-input num w-full" inputMode="decimal" value={d.mTarget} onChange={(e) => set({ mTarget: e.target.value })} placeholder="75" />
               </Field>
-              <Field label="Now" htmlFor="g-mn">
-                <input id="g-mn" className="st-input num w-full" inputMode="decimal" value={d.mNow} onChange={(e) => set({ mNow: e.target.value })} placeholder="same as From" />
-              </Field>
+              {d.source === 'manual' && (
+                <Field label="Now" htmlFor="g-mn">
+                  <input id="g-mn" className="st-input num w-full" inputMode="decimal" value={d.mNow} onChange={(e) => set({ mNow: e.target.value })} placeholder="same as From" />
+                </Field>
+              )}
             </div>
           )}
         </fieldset>

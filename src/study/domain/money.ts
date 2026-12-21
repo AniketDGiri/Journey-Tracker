@@ -32,6 +32,46 @@ export interface MoneySheet {
   secret: string;
 }
 
+export interface Loan {
+  id: string;
+  name: string;
+  /** Total to repay. */
+  total: number;
+  /** Already repaid when it was added here. */
+  paidBefore: number;
+  /** Monthly EMI. */
+  emi: number;
+}
+
+export interface Purchase {
+  id: string;
+  name: string;
+  amount: number;
+  /** "2027-03" */
+  month: string;
+  /** Put aside for it so far. */
+  saved: number;
+  doneAt?: string;
+}
+
+/** Finance plan: what you aim to save, invest and repay. 0 = not set. */
+export interface MoneyTargets {
+  annualSavings: number;
+  monthlySavings: number;
+  monthlyInvest: number;
+  emergencyTarget: number;
+  emergencyNow: number;
+  loans: Loan[];
+  purchases: Purchase[];
+}
+
+export const emptyTargets = (): MoneyTargets => ({ annualSavings: 0, monthlySavings: 0, monthlyInvest: 0, emergencyTarget: 0, emergencyNow: 0, loans: [], purchases: [] });
+
+/** Money put into savings or investments is kept, not spent (decided 2026-12-22). */
+export const isSavingCategory = (c: string) => /saving|invest/i.test(c);
+export const isLoanCategory = (c: string) => /emi|loan/i.test(c);
+export const isTravelCategory = (c: string) => /travel|trip/i.test(c);
+
 export interface MoneyState {
   entries: MoneyEntry[];
   /** Expense categories, in the order shown. */
@@ -44,6 +84,7 @@ export interface MoneyState {
   budgets: Record<string, number>;
   /** The shared Google Sheet, once connected. */
   sheet?: MoneySheet;
+  targets: MoneyTargets;
 }
 
 export const DEFAULT_CATEGORIES = [
@@ -67,7 +108,7 @@ export const DEFAULT_INCOME = ['Salary', 'Bonus', 'Interest & returns', 'Other i
 export const DEFAULT_PEOPLE = ['Me', 'Wife'];
 export const METHODS = ['UPI', 'Card', 'Cash', 'Bank transfer', 'Auto-debit'];
 
-export const emptyMoney = (): MoneyState => ({ entries: [], categories: [...DEFAULT_CATEGORIES], incomeCategories: [...DEFAULT_INCOME], people: [...DEFAULT_PEOPLE], budgets: {} });
+export const emptyMoney = (): MoneyState => ({ entries: [], categories: [...DEFAULT_CATEGORIES], incomeCategories: [...DEFAULT_INCOME], people: [...DEFAULT_PEOPLE], budgets: {}, targets: emptyTargets() });
 
 /** "₹12,345" (whole rupees; paise only when there are any). */
 export const rupees = (n: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: Number.isInteger(n) ? 0 : 2 }).format(n);

@@ -27,7 +27,7 @@ This is a separate sheet from the [Journey Tracker mirror](README.md), so sharin
 | Tab | What it is |
 | --- | --- |
 | **Expenses** | The shared ledger. One row per expense or income. |
-| **Monthly** | Totals by category and month for the year in cell **B1** (change it to see another year), plus total spent, income and saved. Formulas, so they update as soon as anyone adds a row. |
+| **Monthly** | Totals by category and month for the year in cell **B1** (change it to see another year), plus total spent, invested, income and saved. Money put into "Savings & investments" counts as invested (kept), not spent, the same as in the app. Formulas, so they update as soon as anyone adds a row. |
 | Lists (hidden) | The categories, people and payment methods behind the dropdowns. Comes from the app's Money → Setup. |
 
 ## Adding a row in the sheet (for your wife)
@@ -45,6 +45,8 @@ On the **Expenses** tab, fill a new row:
 | Paid with | UPI, Card, Cash… (optional). |
 
 Leave **ID** and **Updated** empty: the sheet fills them in. A row needs at least a date and an amount before it's picked up. To delete an entry, delete its row.
+
+**Updating the script:** a newer [MoneySheet.gs](MoneySheet.gs) adds the Invested row. To get it, paste the new script over the old one, put your key back on the `const SECRET` line, and deploy a new version (Deploy → Manage deployments → Edit → Version: New version). The URL stays the same.
 
 ## If something goes wrong
 

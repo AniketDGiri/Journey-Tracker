@@ -9,8 +9,8 @@ import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type
 import { HABIT_TONES, type HabitTone } from '../domain/habits';
 import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
-import { emptyMoney, type MoneyEntry, type MoneyState } from '../domain/money';
-import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, PRIORITIES, emptyLifePlan, type AreaTone, type EventKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
+import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
+import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type MeasureSource, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -421,7 +421,8 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
     .map((g) => {
       const m = isObj(g.measure) ? g.measure : undefined;
       const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
-      const measure = m && n(m.start) !== undefined && n(m.target) !== undefined && n(m.target) !== n(m.start) ? { unit: text(m.unit, 20), start: n(m.start)!, target: n(m.target)!, current: n(m.current) ?? n(m.start)! } : undefined;
+      const source = m && MEASURE_SOURCES.some((x) => x.id === m.source) && m.source !== 'manual' ? (m.source as MeasureSource) : undefined;
+      const measure = m && n(m.start) !== undefined && n(m.target) !== undefined && n(m.target) !== n(m.start) ? { unit: text(m.unit, 20), start: n(m.start)!, target: n(m.target)!, current: n(m.current) ?? n(m.start)!, ...(source ? { source } : {}) } : undefined;
       return {
         id: g.id as string,
         areaId: g.areaId as string,
@@ -465,7 +466,55 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
   if (isObj(v.taskLinks)) for (const [k, m] of Object.entries(v.taskLinks)) if (typeof m === 'string' && m) taskLinks[k] = m;
   const weekLinks: Record<string, string[]> = {};
   if (isObj(v.weekLinks)) for (const [k, l] of Object.entries(v.weekLinks)) if (isDayKey(k) && Array.isArray(l)) weekLinks[k] = l.slice(0, 3).map((x) => (typeof x === 'string' ? x : ''));
-  return { areas, goals, milestones, events, taskLinks, weekLinks };
+  const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined);
+  const trips: Trip[] = (Array.isArray(v.trips) ? v.trips : [])
+    .filter((t): t is Record<string, unknown> => isObj(t) && typeof t.id === 'string' && !!text(t.name) && isDayKey(t.start) && isDayKey(t.end))
+    .map((t) => ({
+      id: t.id as string,
+      name: text(t.name, 120),
+      destination: text(t.destination, 120),
+      start: t.start as string,
+      end: (t.end as string) < (t.start as string) ? (t.start as string) : (t.end as string),
+      travellers: Math.max(1, Math.round(num(t.travellers) ?? 1)),
+      budget: Math.max(0, num(t.budget) ?? 0),
+      notes: text(t.notes, 2000),
+      ...(t.cancelled === true ? { cancelled: true as const } : {}),
+      tasks: (Array.isArray(t.tasks) ? t.tasks : [])
+        .filter((k): k is Record<string, unknown> => isObj(k) && typeof k.id === 'string' && !!text(k.title) && isDayKey(k.due))
+        .map((k) => ({
+          id: k.id as string,
+          title: text(k.title),
+          due: k.due as string,
+          kind: (TRIP_TASK_KINDS.some((x) => x.id === k.kind) ? k.kind : 'other') as TripTaskKind,
+          ...(isDayKey(k.doneAt) ? { doneAt: k.doneAt as string } : {}),
+          ...(num(k.cost) !== undefined && (k.cost as number) > 0 ? { cost: k.cost as number } : {}),
+          ...(text(k.ref, 200) ? { ref: text(k.ref, 200) } : {}),
+        })),
+      itinerary: (Array.isArray(t.itinerary) ? t.itinerary : [])
+        .filter((k): k is Record<string, unknown> => isObj(k) && typeof k.id === 'string' && isDayKey(k.day) && !!text(k.text))
+        .map((k) => ({ id: k.id as string, day: k.day as string, text: text(k.text, 500) })),
+      createdAt: str(t.createdAt),
+      updatedAt: str(t.updatedAt),
+    }));
+  const f = isObj(v.fitness) ? v.fitness : undefined;
+  const base = defaultFitnessPlan();
+  const fitness: FitnessPlan = f
+    ? {
+        schedule: Array.from({ length: 7 }, (_, i) => {
+          const slot = Array.isArray(f.schedule) ? (f.schedule as unknown[])[i] : undefined;
+          return SCHEDULE_SLOTS.some((x) => x.id === slot) ? (slot as ScheduleSlot) : base.schedule[i];
+        }),
+        sessionsPerWeek: Math.max(0, Math.min(14, Math.round(num(f.sessionsPerWeek) ?? base.sessionsPerWeek))),
+        cardioMinPerWeek: Math.max(0, Math.min(2000, Math.round(num(f.cardioMinPerWeek) ?? base.cardioMinPerWeek))),
+        measurements: (Array.isArray(f.measurements) ? f.measurements : [])
+          .filter((x): x is Record<string, unknown> => isObj(x) && typeof x.id === 'string' && isDayKey(x.date))
+          .map((x) => {
+            const pos = (k: string) => (num(x[k]) !== undefined && (x[k] as number) > 0 ? { [k]: x[k] as number } : {});
+            return { id: x.id as string, date: x.date as string, ...pos('waist'), ...pos('chest'), ...pos('arms'), ...pos('hips'), ...pos('bodyFat') };
+          }),
+      }
+    : base;
+  return { areas, goals, milestones, events, taskLinks, weekLinks, trips, fitness };
 }
 
 /** The money tracker, or nothing if never used (see store/sync `keepAdded`). */
@@ -492,6 +541,22 @@ export function cleanMoney(v: unknown): MoneyState | undefined {
   const budgets: Record<string, number> = {};
   if (isObj(v.budgets)) for (const [k, n] of Object.entries(v.budgets)) if (typeof n === 'number' && Number.isFinite(n) && n > 0) budgets[k] = n;
   const sheet = isObj(v.sheet) && typeof v.sheet.url === 'string' && typeof v.sheet.secret === 'string' ? { url: v.sheet.url, secret: v.sheet.secret } : undefined;
+  const tg = isObj(v.targets) ? v.targets : {};
+  const amt = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? Math.round(x) : 0);
+  const targets: MoneyTargets = {
+    ...emptyTargets(),
+    annualSavings: amt(tg.annualSavings),
+    monthlySavings: amt(tg.monthlySavings),
+    monthlyInvest: amt(tg.monthlyInvest),
+    emergencyTarget: amt(tg.emergencyTarget),
+    emergencyNow: amt(tg.emergencyNow),
+    loans: (Array.isArray(tg.loans) ? tg.loans : [])
+      .filter((l): l is Record<string, unknown> => isObj(l) && typeof l.id === 'string' && !!text(l.name, 80))
+      .map((l) => ({ id: l.id as string, name: text(l.name, 80), total: amt(l.total), paidBefore: amt(l.paidBefore), emi: amt(l.emi) })),
+    purchases: (Array.isArray(tg.purchases) ? tg.purchases : [])
+      .filter((x): x is Record<string, unknown> => isObj(x) && typeof x.id === 'string' && !!text(x.name, 80) && typeof x.month === 'string' && /^\d{4}-\d{2}$/.test(x.month))
+      .map((x) => ({ id: x.id as string, name: text(x.name, 80), amount: amt(x.amount), month: x.month as string, saved: amt(x.saved), ...(isDayKey(x.doneAt) ? { doneAt: x.doneAt as string } : {}) })),
+  };
   return {
     entries,
     categories: list(v.categories, base.categories),
@@ -499,6 +564,7 @@ export function cleanMoney(v: unknown): MoneyState | undefined {
     people: list(v.people, base.people),
     budgets,
     ...(sheet ? { sheet } : {}),
+    targets,
   };
 }
 

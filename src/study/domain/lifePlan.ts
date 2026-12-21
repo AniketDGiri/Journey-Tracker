@@ -26,12 +26,25 @@ export type Priority = 'critical' | 'high' | 'medium' | 'low';
 /** Set by hand; everything else about status is derived. */
 export type GoalState = 'active' | 'paused' | 'dropped' | 'archived';
 
+/** Where a measured goal's "now" comes from: typed in, or read from data the app already has. */
+export type MeasureSource = 'manual' | 'weight' | 'saved' | 'invested' | 'workouts';
+
+export const MEASURE_SOURCES: { id: MeasureSource; label: string; unit: string }[] = [
+  { id: 'manual', label: 'I update it', unit: '' },
+  { id: 'weight', label: 'Latest weigh-in', unit: 'kg' },
+  { id: 'saved', label: 'Money saved since the start month', unit: '₹' },
+  { id: 'invested', label: 'Money invested since the start month', unit: '₹' },
+  { id: 'workouts', label: 'Workouts since the start month', unit: 'workouts' },
+];
+
 /** A number the goal moves, e.g. weight 82 → 75 kg, savings 0 → 3,00,000 ₹. */
 export interface GoalMeasure {
   unit: string;
   start: number;
   target: number;
   current: number;
+  /** Missing = manual. */
+  source?: MeasureSource;
 }
 
 export interface LifeGoal {
@@ -81,6 +94,101 @@ export interface LifeEvent {
   createdAt: Iso;
 }
 
+// ── Travel ──
+
+export type TripTaskKind = 'research' | 'booking' | 'document' | 'packing' | 'other';
+
+export const TRIP_TASK_KINDS: { id: TripTaskKind; label: string }[] = [
+  { id: 'research', label: 'Research' },
+  { id: 'booking', label: 'Booking' },
+  { id: 'document', label: 'Documents' },
+  { id: 'packing', label: 'Packing' },
+  { id: 'other', label: 'Other' },
+];
+
+export interface TripTask {
+  id: string;
+  title: string;
+  due: DayKey;
+  kind: TripTaskKind;
+  doneAt?: DayKey;
+  /** What it cost (bookings), counted in the trip's actual spend. */
+  cost?: number;
+  /** Booking reference, PNR, link… */
+  ref?: string;
+}
+
+export interface ItineraryItem {
+  id: string;
+  day: DayKey;
+  text: string;
+}
+
+export interface Trip {
+  id: string;
+  name: string;
+  destination: string;
+  start: DayKey;
+  end: DayKey;
+  travellers: number;
+  /** Estimated total budget, ₹. */
+  budget: number;
+  notes: string;
+  cancelled?: true;
+  tasks: TripTask[];
+  itinerary: ItineraryItem[];
+  createdAt: Iso;
+  updatedAt: Iso;
+}
+
+/** A starting preparation timeline, by days before departure (edit or delete any of it). */
+export const TRIP_TEMPLATE: { title: string; kind: TripTaskKind; before: number }[] = [
+  { title: 'Research destinations and rough costs', kind: 'research', before: 120 },
+  { title: 'Decide destination, dates and budget', kind: 'research', before: 90 },
+  { title: 'Book flights / trains', kind: 'booking', before: 60 },
+  { title: 'Book stays', kind: 'booking', before: 55 },
+  { title: 'Passports, visas, insurance', kind: 'document', before: 45 },
+  { title: 'Plan the itinerary day by day', kind: 'research', before: 30 },
+  { title: 'Apply for leave', kind: 'document', before: 30 },
+  { title: 'Pack and confirm bookings', kind: 'packing', before: 2 },
+];
+
+// ── Fitness ──
+
+export type ScheduleSlot = 'gym' | 'cardio' | 'rest' | 'sport' | '';
+
+export const SCHEDULE_SLOTS: { id: ScheduleSlot; label: string }[] = [
+  { id: 'gym', label: 'Gym' },
+  { id: 'cardio', label: 'Cardio' },
+  { id: 'sport', label: 'Sport' },
+  { id: 'rest', label: 'Rest' },
+  { id: '', label: '—' },
+];
+
+export interface Measurement {
+  id: string;
+  date: DayKey;
+  /** cm */
+  waist?: number;
+  chest?: number;
+  arms?: number;
+  hips?: number;
+  /** % */
+  bodyFat?: number;
+}
+
+export interface FitnessPlan {
+  /** Monday … Sunday: what that day is for. */
+  schedule: ScheduleSlot[];
+  /** Strength sessions a week. */
+  sessionsPerWeek: number;
+  /** Cardio minutes a week. */
+  cardioMinPerWeek: number;
+  measurements: Measurement[];
+}
+
+export const defaultFitnessPlan = (): FitnessPlan => ({ schedule: ['gym', 'gym', 'gym', 'rest', 'gym', 'gym', 'rest'], sessionsPerWeek: 5, cardioMinPerWeek: 60, measurements: [] });
+
 export interface LifePlanState {
   areas: LifeArea[];
   goals: LifeGoal[];
@@ -91,6 +199,8 @@ export interface LifePlanState {
   taskLinks: Record<string, string>;
   /** Week (its Monday) → the milestone behind each of its three priorities ('' = none). */
   weekLinks: Record<DayKey, string[]>;
+  trips: Trip[];
+  fitness: FitnessPlan;
 }
 
 export const EVENT_KINDS: { id: EventKind; label: string }[] = [
@@ -110,7 +220,7 @@ export const DEFAULT_AREAS: LifeArea[] = [
   { id: 'projects', name: 'Personal Projects & Hobbies', tone: 'slate', objective: '' },
 ];
 
-export const emptyLifePlan = (): LifePlanState => ({ areas: DEFAULT_AREAS.map((a) => ({ ...a })), goals: [], milestones: [], events: [], taskLinks: {}, weekLinks: {} });
+export const emptyLifePlan = (): LifePlanState => ({ areas: DEFAULT_AREAS.map((a) => ({ ...a })), goals: [], milestones: [], events: [], taskLinks: {}, weekLinks: {}, trips: [], fitness: defaultFitnessPlan() });
 
 export const AREA_TONES: AreaTone[] = ['arc', 'violet', 'jade', 'amber', 'sky', 'rose', 'slate', 'ember'];
 

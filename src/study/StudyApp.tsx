@@ -38,6 +38,8 @@ import { Money } from './views/Money';
 import { Overview } from './views/Overview';
 import { Year } from './views/Year';
 import { Goals } from './views/Goals';
+import { Travel } from './views/Travel';
+import { Fitness } from './views/Fitness';
 import { MoneySheetWatcher } from './components/MoneySync';
 import { SheetMirrorWatcher } from './components/SheetMirror';
 import { cn } from './lib/cn';
@@ -171,7 +173,7 @@ function Routes() {
   if (route === 'life') return <LifeSystem />;
   if (route === 'time') return <div className="legacy"><TimeWorkspace /></div>;
   // Training and nutrition are independent of study onboarding too.
-  if (route === 'workout') return <WithLife><Workout /></WithLife>;
+  if (route === 'workout') return LIFE_HIDDEN ? <Workout /> : <WithLife><Workout /></WithLife>;
   if (route === 'nutrition') return <WithLife><Nutrition /></WithLife>;
   // Planning the day, week and month doesn't depend on study onboarding either.
   if (route === 'productivity') return <Productivity />;
@@ -181,6 +183,8 @@ function Routes() {
   if (route === 'overview') return <Overview />;
   if (route === 'year') return <Year />;
   if (route === 'goals') return <Goals />;
+  if (route === 'travel') return <Travel />;
+  if (route === 'fitness') return <Fitness />;
   if (route === 'calendar') return <GrowthCalendarPage />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {

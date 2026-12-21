@@ -1,14 +1,20 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowRight, CalendarDays, Check, Compass, Flag, ListOrdered, Plus, Target } from 'lucide-react';
 import { useStore } from '../store/AppStore';
+import { readPlan } from '../engine/lifePlanRead';
 import { useUI } from '../store/ui';
-import { STATUS_META, byImportance, goalView, goalsInYear, isActive, isCounted, lifePlanOf, milestonesInMonth, monthOf, overdueMilestones, setMilestoneDone, summarize, upcomingMilestones } from '../engine/lifePlan';
+import { STATUS_META, byImportance, goalView, goalsInYear, isActive, isCounted, milestonesInMonth, monthOf, overdueMilestones, setMilestoneDone, summarize, upcomingMilestones } from '../engine/lifePlan';
 import { weekPlan } from '../engine/productivity';
 import { formatDay, monthYear, startOfWeek, addDays } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Bar, Button, Empty, Panel } from '../components/ui';
 import { AreaDot, GoalEditor, GoalRow, useOpenGoal } from '../components/lifePlan';
 import { useOpenPlannerMonth } from '../components/todos';
+import { fitnessPlanOf, fitnessWeeks } from '../engine/fitnessPlan';
+import { entriesIn, moneyOf, targetsOf, totals, yearMonths } from '../engine/money';
+import { rupees } from '../domain/money';
+import { nextTrip } from '../engine/trips';
+import { Dumbbell, Plane, Wallet } from 'lucide-react';
 
 /**
  * Plan → Overview: the year at a glance. Built to answer, in a few seconds: what matters most this
@@ -17,7 +23,7 @@ import { useOpenPlannerMonth } from '../components/todos';
 export function Overview() {
   const { state, today, act } = useStore();
   const { navigate } = useUI();
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const year = Number(today.slice(0, 4));
   const month = monthOf(today);
   const views = useMemo(() => goalsInYear(p, year, today).filter(isCounted), [p, year, today]);
@@ -98,6 +104,8 @@ export function Overview() {
           <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" /> {sum.overloaded}
         </p>
       )}
+
+      <Signals />
 
       <div className="grid gap-5 lg:grid-cols-12">
         <Panel
@@ -320,6 +328,79 @@ function Header({ year, onAdd }: { year: number; onAdd: () => void }) {
       <Button size="sm" variant="primary" onClick={onAdd}>
         <Plus size={14} aria-hidden="true" /> New goal
       </Button>
+    </div>
+  );
+}
+
+/** Fitness, money and the next trip, each in one card: "am I keeping it up?" at a glance. */
+function Signals() {
+  const { state, today } = useStore();
+  const { navigate } = useUI();
+  const plan = fitnessPlanOf(state);
+  const weeks = fitnessWeeks(state, today, today, 4);
+  const thisWeek = weeks[weeks.length - 1];
+  const avg = weeks.reduce((n, w) => n + w.sessions, 0) / weeks.length;
+  const m = moneyOf(state);
+  const t = targetsOf(m);
+  const month = totals(entriesIn(m, today.slice(0, 7)));
+  const monthIdx = Number(today.slice(5, 7));
+  const yearSaved = yearMonths(m, today.slice(0, 4)).reduce((n, x) => n + x.t.saved, 0);
+  const pace = t.annualSavings ? (t.annualSavings * monthIdx) / 12 : 0;
+  const trip = nextTrip(state, today);
+  const card = 'st-panel flex flex-col gap-2 p-4 text-left transition-colors hover:border-violet/40';
+  const fitTone = avg >= plan.sessionsPerWeek ? 'text-jade' : avg >= plan.sessionsPerWeek * 0.75 ? 'text-ember-soft' : 'text-rose';
+  const moneyTone = !t.monthlySavings ? 'text-ink' : month.saved >= t.monthlySavings ? 'text-jade' : 'text-ember-soft';
+  return (
+    <div className="grid gap-3 md:grid-cols-3">
+      <button type="button" className={card} onClick={() => navigate('fitness')}>
+        <span className="st-label flex items-center gap-1.5">
+          <Dumbbell size={13} aria-hidden="true" /> Fitness
+        </span>
+        <span className={cn('num text-xl font-semibold', fitTone)}>
+          {thisWeek.sessions} / {plan.sessionsPerWeek} <span className="text-sm font-normal text-ink-muted">this week</span>
+        </span>
+        <span className="flex gap-1" aria-hidden="true">
+          {thisWeek.days.map((d) => (
+            <span key={d.day} className="h-1.5 flex-1 rounded-full" style={{ background: d.kind === 'gym' ? '#10b981' : d.kind === 'cardio' ? '#3b82f6' : d.kind === 'future' ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.3)' }} />
+          ))}
+        </span>
+        <span className="text-xs text-ink-muted">{avg.toFixed(1)} a week over the last 4 weeks</span>
+      </button>
+      <button type="button" className={card} onClick={() => navigate('money')}>
+        <span className="st-label flex items-center gap-1.5">
+          <Wallet size={13} aria-hidden="true" /> Saving
+        </span>
+        <span className={cn('num text-xl font-semibold', moneyTone)}>
+          {rupees(Math.round(month.saved))} <span className="text-sm font-normal text-ink-muted">this month{t.monthlySavings ? ` of ${rupees(t.monthlySavings)}` : ''}</span>
+        </span>
+        {t.annualSavings ? (
+          <>
+            <Bar value={yearSaved / t.annualSavings} tone={yearSaved >= pace ? 'jade' : 'ember'} label={`${rupees(Math.round(yearSaved))} of ${rupees(t.annualSavings)} saved this year`} />
+            <span className="text-xs text-ink-muted">
+              {rupees(Math.round(yearSaved))} this year · {yearSaved >= pace ? 'on pace' : `${rupees(Math.round(pace - yearSaved))} behind pace`}
+            </span>
+          </>
+        ) : (
+          <span className="text-xs text-ink-muted">Set savings targets in Money → Plan to see if you’re on pace.</span>
+        )}
+      </button>
+      <button type="button" className={card} onClick={() => navigate('travel')}>
+        <span className="st-label flex items-center gap-1.5">
+          <Plane size={13} aria-hidden="true" /> Next trip
+        </span>
+        {trip ? (
+          <>
+            <span className="truncate text-base font-semibold">{trip.trip.name}</span>
+            <span className={cn('text-xs', trip.behind ? 'text-ember-soft' : 'text-ink-muted')}>
+              {trip.daysToGo > 0 ? `In ${trip.daysToGo} days` : 'Travelling'} · {trip.trip.tasks.length ? `${trip.tasksDone}/${trip.trip.tasks.length} prepared` : 'no preparation tasks'}
+              {trip.behind ? ` · ${trip.overdue.length} overdue` : ''}
+            </span>
+            {trip.next && <span className="truncate text-xs text-violet-soft">Next: {trip.next.title}</span>}
+          </>
+        ) : (
+          <span className="text-sm text-ink-muted">No trip planned. Pick one now and book it months ahead.</span>
+        )}
+      </button>
     </div>
   );
 }

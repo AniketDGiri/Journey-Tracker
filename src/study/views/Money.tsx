@@ -8,40 +8,41 @@ import { addMonths, formatDay, monthYear, parseDayKey } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Bar, Button, Empty, Field, Panel, Segmented } from '../components/ui';
 import { syncMoneyNow, useMoneySync } from '../components/MoneySync';
+import { FinancePlan } from '../components/financePlan';
 
 /**
  * Productivity → Money: what comes in and where it goes, month by month and across the year,
  * with budgets per category. Optionally shared with a Google Sheet that your wife writes in too.
  */
 
-type View = 'month' | 'year' | 'setup';
+type View = 'month' | 'year' | 'plan' | 'setup';
 
 export function Money() {
   const { today } = useStore();
   const [view, setView] = useState<View>('month');
   const [month, setMonth] = useState(today.slice(0, 7));
   const first = `${month}-01`;
-  const shift = (n: number) => setMonth(view === 'year' ? `${Number(month.slice(0, 4)) + n}${month.slice(4)}` : addMonths(first, n).slice(0, 7));
-  const isNow = view === 'year' ? month.slice(0, 4) === today.slice(0, 4) : month === today.slice(0, 7);
+  const shift = (n: number) => setMonth((view === 'year' || view === 'plan') ? `${Number(month.slice(0, 4)) + n}${month.slice(4)}` : addMonths(first, n).slice(0, 7));
+  const isNow = (view === 'year' || view === 'plan') ? month.slice(0, 4) === today.slice(0, 4) : month === today.slice(0, 7);
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="num text-xs tracking-[0.18em] text-arc-soft">[ MONEY ]</p>
-          <h1 className="mt-1 text-2xl font-semibold">{view === 'year' ? month.slice(0, 4) : view === 'month' ? monthYear(first) : 'Money setup'}</h1>
+          <h1 className="mt-1 text-2xl font-semibold">{view === 'plan' ? `${month.slice(0, 4)} plan` : view === 'year' ? month.slice(0, 4) : view === 'month' ? monthYear(first) : 'Money setup'}</h1>
           <p className="mt-0.5 text-sm text-ink-muted">{view === 'setup' ? 'Budgets, categories and the shared Google Sheet.' : 'Where your money came from and where it went.'}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {view !== 'setup' && (
             <div className="flex items-center gap-1">
-              <Button size="icon" variant="ghost" onClick={() => shift(-1)} aria-label={view === 'year' ? 'Previous year' : 'Previous month'}>
+              <Button size="icon" variant="ghost" onClick={() => shift(-1)} aria-label={(view === 'year' || view === 'plan') ? 'Previous year' : 'Previous month'}>
                 <ChevronLeft size={16} />
               </Button>
               <Button size="sm" variant="secondary" disabled={isNow} onClick={() => setMonth(today.slice(0, 7))}>
-                {view === 'year' ? 'This year' : 'This month'}
+                {(view === 'year' || view === 'plan') ? 'This year' : 'This month'}
               </Button>
-              <Button size="icon" variant="ghost" onClick={() => shift(1)} aria-label={view === 'year' ? 'Next year' : 'Next month'}>
+              <Button size="icon" variant="ghost" onClick={() => shift(1)} aria-label={(view === 'year' || view === 'plan') ? 'Next year' : 'Next month'}>
                 <ChevronRight size={16} />
               </Button>
             </div>
@@ -53,6 +54,7 @@ export function Money() {
             options={[
               { value: 'month', label: 'Month' },
               { value: 'year', label: 'Year' },
+              { value: 'plan', label: 'Plan' },
               { value: 'setup', label: 'Setup' },
             ]}
           />
@@ -61,6 +63,7 @@ export function Money() {
       <SheetStrip onSetup={() => setView('setup')} />
       {view === 'month' && <MonthView month={month} />}
       {view === 'year' && <YearView year={month.slice(0, 4)} openMonth={(m) => (setMonth(m), setView('month'))} />}
+      {view === 'plan' && <FinancePlan year={month.slice(0, 4)} />}
       {view === 'setup' && <Setup />}
     </div>
   );
@@ -173,7 +176,7 @@ function MonthView({ month }: { month: string }) {
           icon={<ArrowUpRight size={15} />}
           sub={spentDelta === null ? (budgetTotal ? `Budget ${rupees(budgetTotal)}` : undefined) : `${spentDelta > 0 ? '+' : ''}${spentDelta}% vs last month${budgetTotal ? ` · budget ${rupees(budgetTotal)}` : ''}`}
         />
-        <Stat label="Saved" value={rupees(t.saved)} tone={t.saved < 0 ? 'rose' : 'arc'} icon={<PiggyBank size={15} />} sub={t.income ? `${Math.round((t.saved / t.income) * 100)}% of income` : 'Add your income to see the rate'} />
+        <Stat label="Saved" value={rupees(t.saved)} tone={t.saved < 0 ? 'rose' : 'arc'} icon={<PiggyBank size={15} />} sub={`${t.income ? `${Math.round((t.saved / t.income) * 100)}% of income` : 'Add your income to see the rate'}${t.invested ? ` · ${rupees(t.invested)} of it invested` : ''}`} />
       </div>
 
       <form onSubmit={submit} className={cn('st-panel flex flex-col gap-3 p-4 sm:p-5', editing && 'border-violet/50')} aria-label={editing ? 'Edit entry' : 'Add an entry'}>
@@ -388,7 +391,7 @@ function YearView({ year, openMonth }: { year: string; openMonth: (m: string) =>
       <div className="grid gap-3 sm:grid-cols-4">
         <Stat label="Income" value={rupees(all.income)} tone="jade" icon={<ArrowDownRight size={15} />} />
         <Stat label="Spent" value={rupees(all.spent)} tone="ember" icon={<ArrowUpRight size={15} />} sub={withData ? `${rupees(Math.round(all.spent / withData))} a month on average` : undefined} />
-        <Stat label="Saved" value={rupees(all.saved)} tone={all.saved < 0 ? 'rose' : 'arc'} icon={<PiggyBank size={15} />} sub={all.income ? `${Math.round((all.saved / all.income) * 100)}% of income` : undefined} />
+        <Stat label="Saved" value={rupees(all.saved)} tone={all.saved < 0 ? 'rose' : 'arc'} icon={<PiggyBank size={15} />} sub={all.income ? `${Math.round((all.saved / all.income) * 100)}% of income${all.invested ? ` · ${rupees(all.invested)} invested` : ''}` : undefined} />
         <Stat text label="Biggest category" value={cats.length ? [...all.byCategory.entries()].sort((a, b) => b[1] - a[1])[0][0] : '—'} tone="arc" icon={<Wallet size={15} />} sub={cats.length ? rupees([...all.byCategory.values()].sort((a, b) => b - a)[0]) : undefined} />
       </div>
 
@@ -403,6 +406,7 @@ function YearView({ year, openMonth }: { year: string; openMonth: (m: string) =>
                 <th className="w-[30%] py-2 pr-3 font-medium">
                   <span className="sr-only">Spent, as a bar</span>
                 </th>
+                <th className="py-2 pr-3 text-right font-medium">Invested</th>
                 <th className="py-2 text-right font-medium">Saved</th>
               </tr>
             </thead>
@@ -417,6 +421,7 @@ function YearView({ year, openMonth }: { year: string; openMonth: (m: string) =>
                   <td className="num py-2 pr-3 text-right text-jade">{t.income ? rupees(t.income) : '—'}</td>
                   <td className="num py-2 pr-3 text-right">{t.spent ? rupees(t.spent) : '—'}</td>
                   <td className="py-2 pr-3">{t.spent > 0 && <Bar value={t.spent / maxSpent} tone="ember" label={`${label(mm)} spent ${rupees(t.spent)}`} />}</td>
+                  <td className="num py-2 pr-3 text-right text-ink-soft">{t.invested ? rupees(t.invested) : '—'}</td>
                   <td className={cn('num py-2 text-right', t.saved < 0 ? 'text-rose' : 'text-arc-soft')}>{t.count ? rupees(t.saved) : '—'}</td>
                 </tr>
               ))}

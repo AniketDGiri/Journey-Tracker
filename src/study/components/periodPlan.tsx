@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { ArrowRight, CalendarPlus, Check, Diamond, Flag, ListPlus, Plus, Star, Trash2 } from 'lucide-react';
+import { ArrowRight, CalendarPlus, Check, Diamond, Flag, ListPlus, Plane, Plus, Star, Trash2 } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { EVENT_KINDS, TONE_HEX, type EventKind, type LifeGoal, type Milestone } from '../domain/lifePlan';
 import { byImportance, lifePlanOf, monthEnd, monthStart } from '../engine/lifePlan';
@@ -217,6 +217,13 @@ function MonthCalendar({ month, openDay }: { month: string; openDay: (d: string)
                     </span>
                   )}
                 </button>
+                {p.trips
+                  .filter((t) => !t.cancelled && t.start <= d && t.end >= d)
+                  .map((t) => (
+                    <span key={t.id} className="flex items-center gap-1 truncate rounded px-1 text-[10px] text-white" style={{ background: '#0ea5e9cc' }} title={`Trip: ${t.name}`}>
+                      <Plane size={9} className="shrink-0" aria-hidden="true" /> <span className="truncate">{t.name}</span>
+                    </span>
+                  ))}
                 {targets.map((g) => (
                   <span key={g.id} className="flex items-center gap-1 truncate rounded bg-violet/15 px-1 text-[10px] text-violet-soft" title={`Goal target: ${g.title}`}>
                     <Flag size={9} className="shrink-0" aria-hidden="true" /> <span className="truncate">{g.title}</span>

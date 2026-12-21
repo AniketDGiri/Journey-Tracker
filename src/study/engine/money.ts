@@ -1,5 +1,5 @@
 import type { AppState, DayKey } from '../domain/types';
-import { emptyMoney, type MoneyEntry, type MoneyKind, type MoneySheet, type MoneyState } from '../domain/money';
+import { emptyMoney, emptyTargets, isLoanCategory, isSavingCategory, isTravelCategory, type Loan, type MoneyEntry, type MoneyKind, type MoneySheet, type MoneyState, type MoneyTargets, type Purchase } from '../domain/money';
 import { isDayKey } from '../lib/date';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
@@ -155,8 +155,11 @@ export const monthKey = (day: DayKey) => day.slice(0, 7);
 
 export interface PeriodTotals {
   income: number;
+  /** Money gone: expenses other than savings and investments. */
   spent: number;
-  /** income − spent */
+  /** Put into savings or investments (an expense entry in such a category): kept, not spent. */
+  invested: number;
+  /** income − spent (what was invested is part of it). */
   saved: number;
   byCategory: Map<string, number>;
   byPerson: Map<string, number>;
@@ -168,9 +171,14 @@ export function totals(entries: MoneyEntry[]): PeriodTotals {
   const byPerson = new Map<string, number>();
   let income = 0;
   let spent = 0;
+  let invested = 0;
   for (const e of entries) {
     if (e.kind === 'income') {
       income += e.amount;
+      continue;
+    }
+    if (isSavingCategory(e.category)) {
+      invested += e.amount;
       continue;
     }
     spent += e.amount;
@@ -179,7 +187,7 @@ export function totals(entries: MoneyEntry[]): PeriodTotals {
     byPerson.set(who, (byPerson.get(who) ?? 0) + e.amount);
   }
   const r = (n: number) => Math.round(n * 100) / 100;
-  return { income: r(income), spent: r(spent), saved: r(income - spent), byCategory, byPerson, count: entries.length };
+  return { income: r(income), spent: r(spent), invested: r(invested), saved: r(income - spent), byCategory, byPerson, count: entries.length };
 }
 
 /** Entries of a month ("2026-12"), newest first. */
@@ -195,3 +203,72 @@ export function yearMonths(m: MoneyState, year: string): { month: string; t: Per
     return { month, t: totals(entriesIn(m, month)) };
   });
 }
+
+// ── Finance plan ─────────────────────────────────────────────────────────
+
+export const targetsOf = (m: MoneyState): MoneyTargets => m.targets ?? emptyTargets();
+
+const amount = (n: number, what: string) => {
+  if (!Number.isFinite(n) || n < 0 || n > 1e10) throw new ActionError(`Enter ${what} as an amount of zero or more.`);
+  return Math.round(n);
+};
+
+export function setTargets(state: AppState, patch: Partial<Pick<MoneyTargets, 'annualSavings' | 'monthlySavings' | 'monthlyInvest' | 'emergencyTarget' | 'emergencyNow'>>): AppState {
+  const clean: Partial<MoneyTargets> = {};
+  for (const [k, v] of Object.entries(patch)) (clean as Record<string, number>)[k] = amount(v as number, 'the target');
+  return withMoney(state, (m) => ({ ...m, targets: { ...targetsOf(m), ...clean } }));
+}
+
+export function saveLoan(state: AppState, input: Omit<Loan, 'id'> & { id?: string }): AppState {
+  const name = input.name.trim().slice(0, 80);
+  if (!name) throw new ActionError('Name the loan.');
+  const loan: Loan = { id: input.id ?? uid('loan'), name, total: amount(input.total, 'the total'), paidBefore: amount(input.paidBefore, 'what is already repaid'), emi: amount(input.emi, 'the EMI') };
+  if (!loan.total) throw new ActionError('Enter the total to repay.');
+  return withMoney(state, (m) => {
+    const t = targetsOf(m);
+    const loans = input.id ? t.loans.map((l) => (l.id === input.id ? loan : l)) : [...t.loans, loan];
+    return { ...m, targets: { ...t, loans } };
+  });
+}
+
+export function deleteLoan(state: AppState, id: string): AppState {
+  return withMoney(state, (m) => ({ ...m, targets: { ...targetsOf(m), loans: targetsOf(m).loans.filter((l) => l.id !== id) } }));
+}
+
+export function savePurchase(state: AppState, input: Omit<Purchase, 'id'> & { id?: string }): AppState {
+  const name = input.name.trim().slice(0, 80);
+  if (!name) throw new ActionError('Name the purchase.');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) throw new ActionError('Pick the month you plan to buy it.');
+  const p: Purchase = { id: input.id ?? uid('buy'), name, amount: amount(input.amount, 'the price'), month: input.month, saved: amount(input.saved, 'what is set aside'), ...(input.doneAt ? { doneAt: input.doneAt } : {}) };
+  if (!p.amount) throw new ActionError('Enter what it costs.');
+  return withMoney(state, (m) => {
+    const t = targetsOf(m);
+    const purchases = input.id ? t.purchases.map((x) => (x.id === input.id ? p : x)) : [...t.purchases, p];
+    return { ...m, targets: { ...t, purchases } };
+  });
+}
+
+export function deletePurchase(state: AppState, id: string): AppState {
+  return withMoney(state, (m) => ({ ...m, targets: { ...targetsOf(m), purchases: targetsOf(m).purchases.filter((x) => x.id !== id) } }));
+}
+
+/** Repaid so far: what was paid before, plus EMI/loan expenses whose note names the loan. */
+export function loanRepaid(m: MoneyState, loan: Loan): number {
+  const name = loan.name.toLowerCase();
+  const paid = liveEntries(m)
+    .filter((e) => e.kind === 'expense' && isLoanCategory(e.category) && e.note.toLowerCase().includes(name))
+    .reduce((n, e) => n + e.amount, 0);
+  return Math.min(loan.total, loan.paidBefore + paid);
+}
+
+/** Saved / invested between two days (inclusive), for goals measured by money. */
+export function savedBetween(m: MoneyState, from: DayKey, to: DayKey): { saved: number; invested: number } {
+  const t = totals(liveEntries(m).filter((e) => e.date >= from && e.date <= to));
+  return { saved: t.saved, invested: t.invested };
+}
+
+/** Travel spending (Travel & trips entries) between two days. */
+export const travelSpent = (m: MoneyState, from: DayKey, to: DayKey) =>
+  liveEntries(m)
+    .filter((e) => e.kind === 'expense' && isTravelCategory(e.category) && e.date >= from && e.date <= to)
+    .reduce((n, e) => n + e.amount, 0);

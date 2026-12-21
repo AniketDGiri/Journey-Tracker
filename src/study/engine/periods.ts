@@ -5,6 +5,7 @@ import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
 import { dayPlan, keptMinutes, setOutcome, weekPlan } from './productivity';
 import { minutesByDay } from './studytime';
+import { readPlan } from './lifePlanRead';
 import { addTodo } from './todos';
 import { goalView, isCounted, lifePlanOf, monthEnd, monthOf, monthStart, setMilestoneDone, type GoalView } from './lifePlan';
 
@@ -117,7 +118,7 @@ export interface MonthReport {
 }
 
 export function monthReport(state: AppState, month: string, today: DayKey): MonthReport {
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const from = monthStart(month);
   const to = monthEnd(month);
   const goals = p.goals

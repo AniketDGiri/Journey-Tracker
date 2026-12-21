@@ -147,18 +147,27 @@ function monthly(ss, cats) {
   }
   const last = 3 + body.length;
   const tot = last + 1;
+  // Money put into savings or investments is kept, not spent (same rule as the app).
+  const saving = function (c) { return /saving|invest/i.test(c); };
+  const rowsWhere = function (keep) { return cats.map(function (c, i) { return keep(c) ? i + 4 : 0; }).filter(Boolean); };
+  const spentRows = rowsWhere(function (c) { return !saving(c); });
+  const investRows = rowsWhere(saving);
+  const add = function (col, rows) { return rows.length ? '=' + rows.map(function (r) { return col + r; }).join('+') : '=0'; };
   const spent = ['Total spent'];
+  const invested = ['Invested'];
   const income = ['Income'];
   const saved = ['Saved'];
   for (let j = 0; j < 13; j++) {
     const col = String.fromCharCode(66 + j);
-    spent.push(body.length ? '=SUM(' + col + '4:' + col + last + ')' : '=0');
-    income.push(j < 12 ? sum(j + 1, L + '$B:$B,"Income"') : '=SUM(B' + (tot + 1) + ':M' + (tot + 1) + ')');
-    saved.push('=' + col + (tot + 1) + '-' + col + tot);
+    spent.push(add(col, spentRows));
+    invested.push(add(col, investRows));
+    income.push(j < 12 ? sum(j + 1, L + '$B:$B,"Income"') : '=SUM(B' + (tot + 2) + ':M' + (tot + 2) + ')');
+    saved.push('=' + col + (tot + 2) + '-' + col + tot);
   }
-  t.getRange(tot, 1, 3, 1).setValues([[spent[0]], [income[0]], [saved[0]]]).setFontWeight('bold');
-  t.getRange(tot, 2, 3, 13).setFormulas([spent.slice(1), income.slice(1), saved.slice(1)]).setFontWeight('bold');
-  t.getRange(4, 2, Math.max(1, body.length) + 3, 13).setNumberFormat('[$₹]#,##,##0');
+  t.getRange(tot, 1, 4, 1).setValues([[spent[0]], [invested[0]], [income[0]], [saved[0]]]).setFontWeight('bold');
+  t.getRange(tot, 2, 4, 13).setFormulas([spent.slice(1), invested.slice(1), income.slice(1), saved.slice(1)]).setFontWeight('bold');
+  t.getRange(tot + 3, 1).setNote('Income minus total spent. What was invested is part of it.');
+  t.getRange(4, 2, Math.max(1, body.length) + 4, 13).setNumberFormat('[$₹]#,##,##0');
   t.setFrozenRows(3);
   t.setFrozenColumns(1);
 }

@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Diamond, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Diamond, Plane, Plus } from 'lucide-react';
+import { useUI } from '../store/ui';
+import { TRIP_STATUS, tripsOf } from '../engine/trips';
+import { formatDay } from '../lib/date';
 import { useStore } from '../store/AppStore';
+import { readPlan } from '../engine/lifePlanRead';
 import { TONE_HEX } from '../domain/lifePlan';
-import { STATUS_META, byImportance, goalsInYear, isCounted, lifePlanOf, milestonesInMonth, summarize, type GoalStatus, type GoalView } from '../engine/lifePlan';
+import { STATUS_META, byImportance, goalsInYear, isCounted, milestonesInMonth, summarize, type GoalStatus, type GoalView } from '../engine/lifePlan';
 import { parseDayKey } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Button, Empty, Panel } from '../components/ui';
@@ -26,7 +30,7 @@ function yearPos(day: string, year: number): number {
 
 export function Year() {
   const { state, today } = useStore();
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [area, setArea] = useState('all');
   const [status, setStatus] = useState<GoalStatus | 'all'>('all');
@@ -39,6 +43,8 @@ export function Year() {
   const thisYear = Number(today.slice(0, 4));
   const todayPos = year === thisYear ? yearPos(today, year) : null;
   const areas = p.areas.filter((a) => views.some((v) => v.goal.areaId === a.id));
+  const { navigate } = useUI();
+  const trips = tripsOf(state, today).filter((v) => v.trip.end >= `${year}-01-01` && v.trip.tasks.reduce((mn, t) => (t.due < mn ? t.due : mn), v.trip.start) <= `${year}-12-31`);
 
   return (
     <div className="flex flex-col gap-5">
@@ -108,7 +114,7 @@ export function Year() {
           </div>
         }
       >
-        {all.length === 0 ? (
+        {all.length === 0 && trips.length === 0 ? (
           <Empty title={`No goals in ${year} yet`}>
             Add the few goals that would make {year} a good year, then give each monthly milestones. They show here as bars across the months.
             <div className="mt-3">
@@ -160,6 +166,40 @@ export function Year() {
                     ))}
                 </div>
               ))}
+              {trips.length > 0 && area === 'all' && status === 'all' && (
+                <div className="border-t border-line py-2">
+                  <p className="flex items-center gap-2 pb-1 text-xs font-semibold text-ink-soft">
+                    <Plane size={12} style={{ color: "#0ea5e9" }} aria-hidden="true" /> Trips
+                  </p>
+                  {trips.map((v) => {
+                    const prepFrom = v.trip.tasks.reduce((mn, t) => (t.due < mn ? t.due : mn), v.trip.start);
+                    const a = yearPos(prepFrom, year);
+                    const b = yearPos(v.trip.start, year);
+                    const c = Math.min(1, yearPos(v.trip.end, year) + 1 / 365);
+                    return (
+                      <div key={v.trip.id} className="grid grid-cols-[250px_1fr] items-center gap-3 py-1">
+                        <button type="button" onClick={() => navigate('travel')} className="flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 text-left hover:bg-surface-2" title={`${v.trip.name} · ${TRIP_STATUS[v.status].label}`}>
+                          <span className="h-4 w-1 shrink-0 rounded-full" style={{ background: "#0ea5e9" }} aria-hidden="true" />
+                          <span className={cn('min-w-0 flex-1 truncate text-sm', v.status === 'cancelled' && 'text-ink-muted line-through')}>{v.trip.name}</span>
+                          <span className="num shrink-0 text-[11px]" style={{ color: TRIP_STATUS[v.status].hex }}>
+                            {v.trip.tasks.length ? `${v.tasksDone}/${v.trip.tasks.length}` : TRIP_STATUS[v.status].label}
+                          </span>
+                        </button>
+                        <div className="relative h-7">
+                          <div className="absolute inset-0 grid grid-cols-12" aria-hidden="true">
+                            {MONTHS.map((m) => (
+                              <span key={m} className="border-l border-line/60" />
+                            ))}
+                          </div>
+                          {todayPos !== null && <span className="absolute inset-y-0 w-px bg-violet-soft/80" style={{ left: `${todayPos * 100}%` }} aria-hidden="true" />}
+                          {b > a && <span className="absolute top-2.5 h-2 rounded-l-md" style={{ left: `${a * 100}%`, width: `${(b - a) * 100}%`, background: v.behind ? '#f59e0b55' : '#0ea5e933', boxShadow: `inset 0 0 0 1px ${v.behind ? '#f59e0b99' : '#0ea5e966'}` }} title="Preparation" />}
+                          <button type="button" onClick={() => navigate('travel')} className="absolute top-1.5 h-4 rounded-md" style={{ left: `${b * 100}%`, width: `${Math.max(0.01, c - b) * 100}%`, background: v.status === 'cancelled' ? '#47556988' : '#0ea5e9' }} aria-label={`${v.trip.name}: ${formatDay(v.trip.start)} to ${formatDay(v.trip.end)}`} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-[11px] text-ink-muted">
                 {BAR_ORDER.map((s) => (
                   <span key={s} className="flex items-center gap-1.5">

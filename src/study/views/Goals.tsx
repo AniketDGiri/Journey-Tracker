@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Archive, ArchiveRestore, CalendarClock, Check, Flag, Pause, Play, Plus, Settings2, Target, Trash2, Undo2 } from 'lucide-react';
 import { useStore } from '../store/AppStore';
-import { AREA_TONES, GOAL_TYPES, TONE_HEX, type AreaTone, type GoalType, type LifeArea } from '../domain/lifePlan';
+import { readPlan } from '../engine/lifePlanRead';
+import { AREA_TONES, GOAL_TYPES, MEASURE_SOURCES, TONE_HEX, type AreaTone, type GoalType, type LifeArea } from '../domain/lifePlan';
 import { STATUS_META, addArea, byImportance, deleteGoal, goalView, isCounted, lifePlanOf, setGoalDone, setGoalState, setMeasureNow, shiftGoal, summarize, updateArea, type GoalStatus, type GoalView } from '../engine/lifePlan';
 import { formatDay, monthYear } from '../lib/date';
 import { cn } from '../lib/cn';
@@ -14,7 +15,7 @@ type StatusFilter = 'all' | 'active' | GoalStatus;
 
 export function Goals() {
   const { state, today } = useStore();
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const views = useMemo(() => p.goals.map((g) => goalView(p, g, today)), [p, today]);
   const [selected, setSelected] = useState<string | undefined>(() => takeGoalToOpen());
   const [area, setArea] = useState('all');
@@ -214,7 +215,10 @@ function GoalDetail({ v, onEdit, onDeleted }: { v: GoalView; onEdit: () => void;
           <span>{Math.round(v.elapsed * 100)}% of the time gone</span>
           {v.reason && <span className={STATUS_META[v.status].text}>{v.reason}</span>}
         </p>
-        {g.measure && live && !g.doneAt && (
+        {g.measure && g.measure.source && g.measure.source !== 'manual' && (
+          <p className="text-xs text-ink-muted">Now is read from: {MEASURE_SOURCES.find((x) => x.id === g.measure!.source)?.label.toLowerCase()}. It updates by itself.</p>
+        )}
+        {g.measure && (!g.measure.source || g.measure.source === 'manual') && live && !g.doneAt && (
           <form
             className="flex items-center gap-2"
             onSubmit={(e) => {
