@@ -9,7 +9,7 @@ Journey Tracker in a Google Sheet, both ways:
 
 1. Create a new Google Sheet ([sheets.new](https://sheets.new)) and name it, for example "Journey Tracker".
 2. In the sheet, open **Extensions → Apps Script**. Delete the sample code, paste in all of [JourneyMirror.gs](JourneyMirror.gs) and save.
-3. In the app, open **Settings → Google Sheet mirror** and copy the **Secret key**. In the script, replace `PASTE-YOUR-SECRET-KEY-HERE` with it and save again.
+3. In the app, open **Settings → Google Sheet mirror** and copy the **Secret key**. In the script, on the line `const SECRET = 'PASTE-YOUR-SECRET-KEY-HERE';` near the top, put your key between the quotes and save.
 4. In Apps Script, choose **Deploy → New deployment**, click the gear icon and pick **Web app**:
    - **Execute as:** Me
    - **Who has access:** Anyone

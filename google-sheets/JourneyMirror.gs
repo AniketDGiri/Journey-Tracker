@@ -17,6 +17,14 @@
  */
 
 const SECRET = 'PASTE-YOUR-SECRET-KEY-HERE';
+
+/**
+ * Whether SECRET is still the placeholder. Written without repeating the placeholder, so a
+ * "Replace all" of it (instead of editing only the line above) can't make this check always true.
+ */
+function secretUnset() {
+  return !SECRET || /^PASTE-YOUR-SECRET/.test(SECRET);
+}
 const BACKUP_DAYS = 60;
 const BACKUP_TAB = 'Backups';
 /** Google Sheets allows 50,000 characters per cell; backups are split into parts below that. */
@@ -41,7 +49,7 @@ const WAITING = 'Waiting for the app…';
 const SENDING = '⏳ Sending to the app…';
 
 function doGet() {
-  return reply({ ok: true, app: 'journey-mirror', version: 2, ready: SECRET !== 'PASTE-YOUR-SECRET-KEY-HERE' });
+  return reply({ ok: true, app: 'journey-mirror', version: 2, ready: !secretUnset() });
 }
 
 function doPost(e) {
@@ -51,8 +59,8 @@ function doPost(e) {
   } catch (err) {
     return reply({ ok: false, error: 'That was not a Journey Tracker request.' });
   }
-  if (SECRET === 'PASTE-YOUR-SECRET-KEY-HERE') {
-    return reply({ ok: false, error: 'Set SECRET in the Apps Script, then deploy a new version (Deploy → Manage deployments → Edit → New version).' });
+  if (secretUnset()) {
+    return reply({ ok: false, error: 'The deployed script has no secret key yet. Put the key on the "const SECRET" line, save, then deploy a new version: Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy. Saving alone does not change the web app.' });
   }
   if (body.secret !== SECRET) {
     return reply({ ok: false, error: 'Wrong secret key: it must match SECRET in the Apps Script (and the script must be redeployed after changing it).' });

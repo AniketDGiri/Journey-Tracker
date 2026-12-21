@@ -564,10 +564,10 @@ function SheetPanel() {
             <strong>Extensions → Apps Script</strong>: delete what is there, paste in <code>google-sheets/MoneySheet.gs</code> from this project (steps in <code>google-sheets/MONEY.md</code>), and save.
           </li>
           <li>
-            In the script, replace <code>PASTE-YOUR-SECRET-KEY-HERE</code> with the secret key below, and save again.
+            In the script, on the line <code>const SECRET = 'PASTE-YOUR-SECRET-KEY-HERE';</code> near the top, put the secret key below between the quotes, and save.
           </li>
           <li>
-            <strong>Deploy → New deployment → Web app</strong>. Execute as: <strong>Me</strong>. Who has access: <strong>Anyone</strong>. Deploy, and allow access when Google asks.
+            <strong>Deploy → New deployment → Web app</strong>. Execute as: <strong>Me</strong>. Who has access: <strong>Anyone</strong>. Deploy, and allow access when Google asks. After any later change to the script, deploy again with <strong>Manage deployments → Edit → Version: New version</strong>; saving alone doesn't update the web app.
           </li>
           <li>Paste the Web app URL (it ends in /exec) below and press Connect.</li>
           <li>
