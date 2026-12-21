@@ -215,7 +215,7 @@ function areaFor(p: ReturnType<typeof lifePlanOf>, id: string, word: RegExp): st
 }
 
 export function weekReport(state: AppState, weekDay: DayKey, today: DayKey): WeekReport {
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const start = startOfWeek(weekDay);
   const end = addDays(start, 6);
   const study = minutesByDay(state);
@@ -277,7 +277,7 @@ export function weekReport(state: AppState, weekDay: DayKey, today: DayKey): Wee
 
 /** The last `n` weeks up to the one containing `weekDay`: share of planned items done, and milestones done in each. */
 export function weekTrend(state: AppState, weekDay: DayKey, today: DayKey, n = 8): { start: DayKey; rate: number | null; milestones: number; planned: number }[] {
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const last = startOfWeek(weekDay);
   return Array.from({ length: n }, (_, i) => {
     const start = addDays(last, -7 * (n - 1 - i));

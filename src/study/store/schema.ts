@@ -1,4 +1,4 @@
-import type { AppState, Goal, MissReasonKind, QuestDays, RecallQuality, SubItem } from '../domain/types';
+import type { AppState, Domain, Goal, MissReasonKind, QuestDays, RecallQuality, SubItem } from '../domain/types';
 import { DEFAULT_QUEST_DAYS, DEFAULT_SETTINGS, SCHEMA_VERSION, emptyFitness } from '../domain/defaults';
 import { javaTrack } from '../domain/catalog';
 import { mergeAlgoCamp } from '../domain/algocamp';
@@ -10,7 +10,7 @@ import { HABIT_TONES, type HabitTone } from '../domain/habits';
 import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
-import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type MeasureSource, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
+import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -399,6 +399,17 @@ export function cleanTodos(v: unknown): TodoState | undefined {
   return { inbox, meta };
 }
 
+function cleanMilestoneLink(v: unknown): MilestoneLink | undefined {
+  if (!isObj(v)) return undefined;
+  const ids = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && !!s) : []);
+  if (v.kind === 'topic' && typeof v.topicId === 'string' && v.topicId) return { kind: 'topic', topicId: v.topicId };
+  if (v.kind === 'items' && ids(v.itemIds).length) return { kind: 'items', itemIds: ids(v.itemIds) };
+  if (v.kind === 'studyGoals' && ids(v.goalIds).length) return { kind: 'studyGoals', goalIds: ids(v.goalIds) };
+  if (v.kind === 'count' && typeof v.count === 'number' && v.count > 0 && isDayKey(v.since) && (v.domain === 'all' || DOMS.includes(v.domain as string)))
+    return { kind: 'count', what: v.what === 'questions' ? 'questions' : 'learned', domain: v.domain as Domain | 'all', count: Math.round(v.count), since: v.since as string };
+  return undefined;
+}
+
 /** The life plan, or nothing if never used (see store/sync `keepAdded`). */
 export function cleanLifePlan(v: unknown): LifePlanState | undefined {
   if (!isObj(v)) return undefined;
@@ -450,6 +461,7 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
       due: m.due as string,
       ...(isDayKey(m.doneAt) ? { doneAt: m.doneAt as string } : {}),
       dependsOn: ids(m.dependsOn),
+      ...(cleanMilestoneLink(m.link) ? { link: cleanMilestoneLink(m.link)! } : {}),
       createdAt: str(m.createdAt),
     }));
   const events = (Array.isArray(v.events) ? v.events : [])

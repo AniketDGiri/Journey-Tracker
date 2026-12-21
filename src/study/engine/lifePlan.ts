@@ -1,5 +1,5 @@
 import type { AppState, DayKey } from '../domain/types';
-import { MAX_FOCUS, MAX_PRIMARY, emptyLifePlan, type AreaTone, type GoalMeasure, type GoalState, type GoalType, type LifeArea, type LifeGoal, type LifePlanState, type Milestone, type MonthKey, type Priority } from '../domain/lifePlan';
+import { MAX_FOCUS, MAX_PRIMARY, emptyLifePlan, type AreaTone, type GoalMeasure, type GoalState, type GoalType, type LifeArea, type LifeGoal, type LifePlanState, type Milestone, type MilestoneLink, type MonthKey, type Priority } from '../domain/lifePlan';
 import { addDays, diffDays, endOfMonth, isDayKey } from '../lib/date';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
@@ -187,6 +187,8 @@ export interface MilestoneInput {
   title: string;
   due: DayKey;
   dependsOn: string[];
+  /** Study work it stands for (null = none). */
+  link?: MilestoneLink | null;
 }
 
 function checkMilestone(p: LifePlanState, input: MilestoneInput, id?: string): MilestoneInput {
@@ -195,7 +197,7 @@ function checkMilestone(p: LifePlanState, input: MilestoneInput, id?: string): M
   if (!isDayKey(input.due)) throw new ActionError('Pick when it’s due.');
   const deps = [...new Set(input.dependsOn)].filter((d) => d !== id && p.milestones.some((m) => m.id === d));
   if (id) for (const d of deps) if (milestoneDependsOn(p, d, id)) throw new ActionError('That would make milestones depend on each other in a circle.');
-  return { title, due: input.due, dependsOn: deps };
+  return { title, due: input.due, dependsOn: deps, link: input.link ?? null };
 }
 
 function milestoneDependsOn(p: LifePlanState, from: string, on: string, seen = new Set<string>()): boolean {
@@ -208,16 +210,23 @@ function milestoneDependsOn(p: LifePlanState, from: string, on: string, seen = n
 export function addMilestone(state: AppState, goalId: string, input: MilestoneInput, ctx: Ctx): { state: AppState; id: string } {
   const p = lifePlanOf(state);
   if (!p.goals.some((g) => g.id === goalId)) throw new ActionError('That goal no longer exists.');
-  const c = checkMilestone(p, input);
-  const m: Milestone = { id: uid('ms'), goalId, ...c, createdAt: ctx.now };
+  const { link, ...c } = checkMilestone(p, input);
+  const m: Milestone = { id: uid('ms'), goalId, ...c, ...(link ? { link } : {}), createdAt: ctx.now };
   return { state: withPlan(state, (pp) => ({ ...pp, milestones: [...pp.milestones, m] })), id: m.id };
 }
 
 export function updateMilestone(state: AppState, id: string, input: MilestoneInput): AppState {
   const p = lifePlanOf(state);
   if (!p.milestones.some((m) => m.id === id)) throw new ActionError('That milestone no longer exists.');
-  const c = checkMilestone(p, input, id);
-  return withPlan(state, (pp) => ({ ...pp, milestones: pp.milestones.map((m) => (m.id === id ? { ...m, ...c } : m)) }));
+  const { link, ...c } = checkMilestone(p, input, id);
+  return withPlan(state, (pp) => ({
+    ...pp,
+    milestones: pp.milestones.map((m) => {
+      if (m.id !== id) return m;
+      const { link: _l, ...rest } = m;
+      return { ...rest, ...c, ...(link ? { link } : {}) };
+    }),
+  }));
 }
 
 /** Done (on `day`, never a future one) or open again (null). Unmet dependencies block ticking. */
@@ -290,7 +299,8 @@ export function goalProgress(goal: LifeGoal, milestones: Milestone[]): number {
     return Math.max(0, Math.min(1, (current - start) / (target - start)));
   }
   if (!milestones.length) return 0;
-  return milestones.filter((m) => m.doneAt).length / milestones.length;
+  // A linked milestone part-way through its study work counts for that part.
+  return milestones.reduce((n, m) => n + (m.doneAt ? 1 : (m.auto?.progress ?? 0)), 0) / milestones.length;
 }
 
 /** Behind schedule by more than this share of the goal counts as at risk. */

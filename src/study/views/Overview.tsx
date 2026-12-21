@@ -14,7 +14,13 @@ import { fitnessPlanOf, fitnessWeeks } from '../engine/fitnessPlan';
 import { entriesIn, moneyOf, targetsOf, totals, yearMonths } from '../engine/money';
 import { rupees } from '../domain/money';
 import { nextTrip } from '../engine/trips';
-import { Dumbbell, Plane, Wallet } from 'lucide-react';
+import { Briefcase, Dumbbell, Plane, Wallet } from 'lucide-react';
+import { domainMastery } from '../engine/mastery';
+import { minutesByDay } from '../engine/studytime';
+import { completedOn } from '../engine/actions';
+import { isLearned } from '../engine/revision';
+import { DOMAIN_META } from '../domain/catalog';
+import { DOMAINS } from '../domain/types';
 
 /**
  * Plan → Overview: the year at a glance. Built to answer, in a few seconds: what matters most this
@@ -106,6 +112,8 @@ export function Overview() {
       )}
 
       <Signals />
+
+      <CareerCard />
 
       <div className="grid gap-5 lg:grid-cols-12">
         <Panel
@@ -402,5 +410,134 @@ function Signals() {
         )}
       </button>
     </div>
+  );
+}
+
+/**
+ * "Am I progressing towards my career switch?": the main career goal with its milestones (which
+ * may complete from study work), next to what the study side says about the last few weeks.
+ */
+function CareerCard() {
+  const { state, today, derived } = useStore();
+  const { navigate } = useUI();
+  const openGoal = useOpenGoal();
+  const p = readPlan(state, today);
+  const isCareer = (areaId: string) => areaId === 'career' || /career|job|work/i.test(p.areas.find((a) => a.id === areaId)?.name ?? '');
+  const career = p.goals
+    .filter((g) => isCareer(g.areaId))
+    .map((g) => goalView(p, g, today))
+    .filter((v) => isCounted(v) && v.status !== 'done')
+    .sort(byImportance)[0];
+  // Study pace: last 4 weeks against the 4 before.
+  const minutes = minutesByDay(state);
+  const sumMin = (from: number, to: number) => {
+    let n = 0;
+    for (let i = from; i < to; i++) n += minutes.get(addDays(today, -i)) ?? 0;
+    return n;
+  };
+  const recent = sumMin(0, 28);
+  const before = sumMin(28, 56);
+  const learned = (from: number, to: number) =>
+    state.items.filter((i) => {
+      if (!isLearned(i)) return false;
+      const d = completedOn(state, i);
+      return !!d && d > addDays(today, -to) && d <= addDays(today, -from);
+    }).length;
+  const learnedRecent = learned(0, 28);
+  const learnedBefore = learned(28, 56);
+  const trend = (a: number, b: number) => (b === 0 ? (a > 0 ? 'up' : 'flat') : a > b * 1.1 ? 'up' : a < b * 0.9 ? 'down' : 'flat');
+  const arrow = { up: '↑', down: '↓', flat: '→' } as const;
+  const tone = { up: 'text-jade', down: 'text-rose', flat: 'text-ink-muted' } as const;
+  const hoursTrend = trend(recent, before);
+  const learnedTrend = trend(learnedRecent, learnedBefore);
+  const linked = career?.milestones.filter((m) => m.link) ?? [];
+  const open = career?.milestones.filter((m) => !m.doneAt).slice(0, 3) ?? [];
+
+  return (
+    <Panel
+      title={
+        <span className="flex items-center gap-2">
+          <Briefcase size={13} aria-hidden="true" /> Career switch
+        </span>
+      }
+      action={
+        <Button size="sm" variant="ghost" onClick={() => navigate('dashboard')}>
+          Study dashboard <ArrowRight size={13} aria-hidden="true" />
+        </Button>
+      }
+    >
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="flex flex-col gap-3 lg:col-span-7">
+          {career ? (
+            <>
+              <button type="button" onClick={() => openGoal(career.goal.id)} className="text-left">
+                <span className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-medium">{career.goal.title}</span>
+                  <span className={cn('text-xs', STATUS_META[career.status].text)}>{STATUS_META[career.status].label}</span>
+                </span>
+                <span className="mt-2 flex items-center gap-3">
+                  <Bar value={career.progress} tone={career.status === 'delayed' || career.status === 'at-risk' ? 'ember' : 'violet'} label={`${Math.round(career.progress * 100)}% done`} />
+                  <span className="num shrink-0 text-sm font-semibold">{Math.round(career.progress * 100)}%</span>
+                </span>
+                <span className="mt-1 block text-xs text-ink-muted">
+                  Target {formatDay(career.goal.target, today).toLowerCase()} · {Math.round(career.elapsed * 100)}% of the time gone
+                  {linked.length > 0 && ` · ${linked.length} milestone${linked.length === 1 ? '' : 's'} counted from your study work`}
+                </span>
+              </button>
+              {open.length > 0 && (
+                <ul className="flex flex-col gap-1.5 border-t border-line pt-3 text-sm">
+                  {open.map((m) => (
+                    <li key={m.id} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">{m.title}</span>
+                      {m.auto ? (
+                        <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-ink-muted" title={m.auto.detail}>
+                          <span className="h-1.5 w-14 overflow-hidden rounded-full bg-surface-3">
+                            <span className="block h-full rounded-full bg-jade" style={{ width: `${m.auto.progress * 100}%` }} />
+                          </span>
+                          {Math.round(m.auto.progress * 100)}%
+                        </span>
+                      ) : (
+                        <span className={cn('shrink-0 text-[11px]', m.due < today ? 'text-rose' : 'text-ink-muted')}>{formatDay(m.due, today)}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!linked.length && <p className="text-[11px] text-ink-muted">Tip: link its milestones to your study work (a topic, items, Week Plan goals or a count) so they tick themselves as you learn.</p>}
+            </>
+          ) : (
+            <p className="text-sm text-ink-muted">No career goal yet. Add one in the Career area (e.g. “Switch to a senior backend role”) with monthly milestones linked to your DSA and System Design work.</p>
+          )}
+        </div>
+        <div className="flex flex-col gap-3 lg:col-span-5">
+          <div className="grid grid-cols-3 gap-2">
+            {DOMAINS.map((d) => {
+              const m = domainMastery(derived.stats, d);
+              return (
+                <div key={d} className="rounded-lg border border-line bg-surface-2/40 p-2.5">
+                  <p className="text-[11px] text-ink-muted">{DOMAIN_META[d].short}</p>
+                  <p className="num text-lg font-semibold">{m}%</p>
+                  <Bar value={m / 100} tone="arc" label={`${DOMAIN_META[d].label} mastery ${m}%`} />
+                </div>
+              );
+            })}
+          </div>
+          <dl className="grid grid-cols-2 gap-2 text-sm">
+            <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
+              <dt className="text-[11px] text-ink-muted">Study, last 4 weeks</dt>
+              <dd className="num font-semibold">
+                {(recent / 60).toFixed(1)} h <span className={cn('text-xs', tone[hoursTrend])}>{arrow[hoursTrend]} {(before / 60).toFixed(1)} h before</span>
+              </dd>
+            </div>
+            <div className="rounded-lg border border-line bg-surface-2/40 p-2.5">
+              <dt className="text-[11px] text-ink-muted">Items learned, last 4 weeks</dt>
+              <dd className="num font-semibold">
+                {learnedRecent} <span className={cn('text-xs', tone[learnedTrend])}>{arrow[learnedTrend]} {learnedBefore} before</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </Panel>
   );
 }

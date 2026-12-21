@@ -3,6 +3,7 @@ import type { LifeGoal, LifePlanState } from '../domain/lifePlan';
 import { lifePlanOf, monthStart } from './lifePlan';
 import { moneyOf, savedBetween } from './money';
 import { latestWeight, sessionsBetween } from './fitnessPlan';
+import { linkProgress } from './careerLinks';
 
 /**
  * The life plan as pages read it: goals measured from data the app already has (weight, money
@@ -16,9 +17,20 @@ export function readPlan(state: AppState, today: DayKey): LifePlanState {
   const hit = cache.get(state);
   if (hit && hit.today === today) return hit.plan;
   const p = lifePlanOf(state);
-  const plan = p.goals.some((g) => g.measure?.source && g.measure.source !== 'manual')
+  let plan = p.goals.some((g) => g.measure?.source && g.measure.source !== 'manual')
     ? { ...p, goals: p.goals.map((g) => (g.measure?.source && g.measure.source !== 'manual' ? { ...g, measure: { ...g.measure, current: measuredNow(state, g, today) } } : g)) }
     : p;
+  // Milestones linked to study work: progress from the study records, and done once that work is.
+  if (plan.milestones.some((m) => m.link)) {
+    plan = {
+      ...plan,
+      milestones: plan.milestones.map((m) => {
+        if (!m.link) return m;
+        const r = linkProgress(state, m.link, today);
+        return { ...m, auto: { progress: r.progress, detail: r.detail, done: r.done }, ...(!m.doneAt && r.done ? { doneAt: r.doneAt ?? today } : {}) };
+      }),
+    };
+  }
   cache.set(state, { today, plan });
   return plan;
 }

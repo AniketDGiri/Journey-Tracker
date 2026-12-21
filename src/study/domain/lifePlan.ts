@@ -1,4 +1,4 @@
-import type { DayKey, Iso } from './types';
+import type { DayKey, Domain, Iso } from './types';
 
 /**
  * The Life plan (Plan → Overview, Year, Goals): life areas, the goals set in them, and the
@@ -70,6 +70,20 @@ export interface LifeGoal {
   updatedAt: Iso;
 }
 
+/**
+ * Study work a milestone stands for, so it completes (and shows progress) from what the study
+ * side already records, with nothing typed twice:
+ * - topic: every item of a skill-tree topic learned
+ * - items: these items learned
+ * - studyGoals: these Week Plan goals done
+ * - count: so many items learned (or questions answered) in a domain since a day
+ */
+export type MilestoneLink =
+  | { kind: 'topic'; topicId: string }
+  | { kind: 'items'; itemIds: string[] }
+  | { kind: 'studyGoals'; goalIds: string[] }
+  | { kind: 'count'; what: 'learned' | 'questions'; domain: Domain | 'all'; count: number; since: DayKey };
+
 export interface Milestone {
   id: string;
   goalId: string;
@@ -79,7 +93,10 @@ export interface Milestone {
   doneAt?: DayKey;
   /** Milestones (of any goal) that must be done first. */
   dependsOn: string[];
+  link?: MilestoneLink;
   createdAt: Iso;
+  /** Filled in when reading (engine/lifePlanRead), never saved: progress of the linked study work. */
+  auto?: { progress: number; detail: string; done: boolean };
 }
 
 export type EventKind = 'event' | 'deadline' | 'payment' | 'trip';

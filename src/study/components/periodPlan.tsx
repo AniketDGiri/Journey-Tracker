@@ -3,6 +3,7 @@ import { ArrowRight, CalendarPlus, Check, Diamond, Flag, ListPlus, Plane, Plus, 
 import { useStore } from '../store/AppStore';
 import { EVENT_KINDS, TONE_HEX, type EventKind, type LifeGoal, type Milestone } from '../domain/lifePlan';
 import { byImportance, lifePlanOf, monthEnd, monthStart } from '../engine/lifePlan';
+import { readPlan } from '../engine/lifePlanRead';
 import { addEvent, carryMilestones, deleteEvent, eventsBetween, monthReport, planTaskFor, prioritizeMilestone, tickMilestone, weekReport, weekTrend } from '../engine/periods';
 import { addDays, daysBetween, formatDay, parseDayKey, shortWeekday, startOfWeek } from '../lib/date';
 import { cn } from '../lib/cn';
@@ -18,12 +19,16 @@ const hours = (min: number) => (min >= 60 ? `${(min / 60).toFixed(min % 60 ? 1 :
 
 function MilestoneTick({ m, size = 'md' }: { m: Milestone; size?: 'sm' | 'md' }) {
   const { act } = useStore();
+  // Done because its linked study work is done: nothing to tick here.
+  const auto = !!m.auto?.done;
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={!!m.doneAt}
       aria-label={m.doneAt ? `${m.title}: not done` : `${m.title}: done`}
+      disabled={auto}
+      title={auto ? `Done from your study work: ${m.auto!.detail}` : m.auto ? `Linked to study work: ${m.auto.detail}` : undefined}
       onClick={() => act((s, c) => tickMilestone(s, m.id, !m.doneAt, c), { success: m.doneAt ? undefined : `Milestone done · ${m.title}`, silent: !!m.doneAt })}
       className={cn('grid shrink-0 place-items-center rounded-md border-[1.5px] transition-colors', size === 'sm' ? 'h-4 w-4' : 'h-5 w-5', m.doneAt ? 'border-jade bg-jade/80 text-white' : 'border-line-strong hover:border-violet-soft')}
     >
@@ -174,7 +179,7 @@ const KIND_DOT: Record<EventKind, string> = { event: 'bg-violet-soft', deadline:
 /** The month as a calendar: milestones, goal targets and events on their days; click a day to plan it. */
 function MonthCalendar({ month, openDay }: { month: string; openDay: (d: string) => void }) {
   const { state, act, today } = useStore();
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const first = monthStart(month);
   const last = monthEnd(month);
   const cells = daysBetween(startOfWeek(first), addDays(startOfWeek(last), 6));
@@ -303,7 +308,7 @@ const dayPlan = (state: ReturnType<typeof useStore>['state'], d: string) => {
 
 export function WeekPlanSection({ day, openDay }: { day: string; openDay: (d: string) => void }) {
   const { state, act, today } = useStore();
-  const p = lifePlanOf(state);
+  const p = readPlan(state, today);
   const start = startOfWeek(day);
   const end = addDays(start, 6);
   const r = useMemo(() => weekReport(state, start, today), [state, start, today]);

@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, Link2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, Link2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, TONE_HEX, type GoalMeasure, type MeasureSource, type GoalType, type LifeArea, type LifeGoal, type Milestone, type Priority } from '../domain/lifePlan';
+import { GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, TONE_HEX, type GoalMeasure, type MeasureSource, type GoalType, type LifeArea, type LifeGoal, type Milestone, type MilestoneLink, type Priority } from '../domain/lifePlan';
 import { STATUS_META, addGoal, addMilestone, deleteMilestone, lifePlanOf, monthEnd, monthOf, setMilestoneDone, updateGoal, updateMilestone, type GoalInput, type GoalStatus, type GoalView } from '../engine/lifePlan';
 import { addMonths, formatDay } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Bar, Button, Field, Modal } from './ui';
+import { MilestoneLinkEditor } from './milestoneLink';
+import { linkLabel } from '../engine/careerLinks';
 
 /** Shared pieces of the Life plan pages (Overview, Year, Goals). */
 
@@ -309,6 +311,8 @@ export function MilestoneList({ v }: { v: GoalView }) {
                 role="checkbox"
                 aria-checked={!!m.doneAt}
                 aria-label={m.doneAt ? `${m.title}: not done` : `${m.title}: done`}
+                disabled={!!m.auto?.done}
+                title={m.auto?.done ? 'Done from your study work' : undefined}
                 onClick={() => act((s, c) => setMilestoneDone(s, m.id, m.doneAt ? null : c.today, c), { success: m.doneAt ? undefined : `Milestone done · ${m.title}`, silent: !!m.doneAt })}
                 className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border-[1.5px] transition-colors', m.doneAt ? 'border-jade bg-jade/80 text-white' : 'border-line-strong hover:border-violet-soft')}
               >
@@ -332,6 +336,15 @@ export function MilestoneList({ v }: { v: GoalView }) {
                     </span>
                   )}
                 </span>
+                {m.auto && (
+                  <span className="mt-1 flex items-center gap-2 text-[11px] text-ink-muted" title={m.link ? linkLabel(state, m.link) : undefined}>
+                    <BookOpen size={11} className="shrink-0 text-arc-soft" aria-hidden="true" />
+                    <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-surface-3">
+                      <span className="block h-full rounded-full bg-jade" style={{ width: `${m.auto.progress * 100}%` }} />
+                    </span>
+                    <span className="truncate">{m.auto.detail}</span>
+                  </span>
+                )}
               </span>
               <button type="button" onClick={() => setEditing(m.id)} aria-label={`Edit ${m.title}`} className="grid h-7 w-7 place-items-center rounded-md text-ink-faint hover:bg-surface-2 hover:text-ink">
                 <Pencil size={13} aria-hidden="true" />
@@ -368,15 +381,19 @@ function MilestoneForm({ goalId, m, onDone, keepOpen }: { goalId: string; m?: Mi
   const [title, setTitle] = useState(m?.title ?? '');
   const [due, setDue] = useState(m?.due ?? nextMonth);
   const [deps, setDeps] = useState<string[]>(m?.dependsOn ?? []);
+  const [link, setLink] = useState<MilestoneLink | null>(m?.link ?? null);
   const choices = p.milestones.filter((x) => x.id !== m?.id && x.goalId === goalId);
+  const incomplete = (link?.kind === 'items' && !link.itemIds.length) || (link?.kind === 'studyGoals' && !link.goalIds.length) || (link?.kind === 'topic' && !link.topicId);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const ok = act((s, c) => (m ? updateMilestone(s, m.id, { title, due, dependsOn: deps }) : addMilestone(s, goalId, { title, due, dependsOn: deps }, c).state), { success: m ? 'Milestone saved' : `Milestone added · ${title.trim()}` });
+    const input = { title, due, dependsOn: deps, link: incomplete ? null : link };
+    const ok = act((s, c) => (m ? updateMilestone(s, m.id, input) : addMilestone(s, goalId, input, c).state), { success: m ? 'Milestone saved' : `Milestone added · ${title.trim()}` });
     if (!ok) return;
     if (keepOpen) {
       setTitle('');
       setDue(monthEnd(monthOf(addMonths(due.slice(0, 7) + '-01', 1))));
       setDeps([]);
+      setLink(null);
     } else onDone();
   };
   return (
@@ -398,6 +415,7 @@ function MilestoneForm({ goalId, m, onDone, keepOpen }: { goalId: string; m?: Mi
           </select>
         </label>
       )}
+      <MilestoneLinkEditor value={link} onChange={setLink} />
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onDone}>
           {keepOpen ? 'Done' : 'Cancel'}
