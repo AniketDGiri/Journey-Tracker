@@ -33,6 +33,9 @@ import { Productivity } from './views/Productivity';
 import { ProdWatcher } from './components/productivity';
 import { TodoPage } from './components/todos';
 import { LifeStrip, LifeWatcher } from './components/life';
+import { LIFE_HIDDEN, LIFE_ROUTES } from './lib/features';
+import { Money } from './views/Money';
+import { MoneySheetWatcher } from './components/MoneySync';
 import { SheetMirrorWatcher } from './components/SheetMirror';
 import { cn } from './lib/cn';
 import type { User } from 'firebase/auth';
@@ -158,6 +161,8 @@ function WithLife({ children }: { children: ReactNode }) {
 function Routes() {
   const { route } = useUI();
   const { state } = useStore();
+  // The Life section is switched off for now (lib/features): its pages show the dashboard.
+  if (LIFE_HIDDEN && (LIFE_ROUTES as readonly string[]).includes(route)) return state.onboarded ? <Dashboard /> : <Onboarding />;
   // Personal and Time never depend on the study onboarding.
   if (route === 'personal') return <WithLife><Personal /></WithLife>;
   if (route === 'life') return <LifeSystem />;
@@ -168,6 +173,7 @@ function Routes() {
   // Planning the day, week and month doesn't depend on study onboarding either.
   if (route === 'productivity') return <Productivity />;
   if (route === 'todo') return <TodoPage />;
+  if (route === 'money') return <Money />;
   if (route === 'calendar') return <GrowthCalendarPage />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {
@@ -266,9 +272,10 @@ function Root({ theme, setTheme }: { theme: string; setTheme: (t: string) => voi
       </AppShell>
       <Sheets />
       <Toasts />
-      <LifeWatcher />
+      {!LIFE_HIDDEN && <LifeWatcher />}
       <ProdWatcher />
       <SheetMirrorWatcher />
+      <MoneySheetWatcher />
     </>
   );
 }

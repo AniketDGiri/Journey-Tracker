@@ -9,6 +9,7 @@ import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type
 import { HABIT_TONES, type HabitTone } from '../domain/habits';
 import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
+import { emptyMoney, type MoneyEntry, type MoneyState } from '../domain/money';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -148,6 +149,7 @@ export function migrate(raw: unknown): AppState {
     questions: cleanQuestions(payload.questions),
     questionReviews: cleanQuestionReviews(payload.questionReviews),
     questionTopics: cleanQuestionTopics(payload.questionTopics),
+    money: cleanMoney(payload.money),
     todos: cleanTodos(payload.todos),
     timeBlocks: cleanTimeBlocks(payload.timeBlocks),
     plannerPrefs: cleanPlannerPrefs(payload.plannerPrefs),
@@ -393,6 +395,40 @@ export function cleanTodos(v: unknown): TodoState | undefined {
     }
   }
   return { inbox, meta };
+}
+
+/** The money tracker, or nothing if never used (see store/sync `keepAdded`). */
+export function cleanMoney(v: unknown): MoneyState | undefined {
+  if (!isObj(v)) return undefined;
+  const base = emptyMoney();
+  const text = (x: unknown, n = 200) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
+  const list = (x: unknown, d: string[]) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && !!s.trim()).map((s) => s.trim()) : d);
+  const entries: MoneyEntry[] = (Array.isArray(v.entries) ? v.entries : [])
+    .filter((e): e is Record<string, unknown> => isObj(e) && typeof e.id === 'string' && isDayKey(e.date) && typeof e.amount === 'number' && Number.isFinite(e.amount) && e.amount > 0)
+    .map((e) => ({
+      id: e.id as string,
+      date: e.date as string,
+      kind: e.kind === 'income' ? 'income' : 'expense',
+      amount: e.amount as number,
+      category: text(e.category, 60) || 'Other',
+      who: text(e.who, 40),
+      note: text(e.note),
+      method: text(e.method, 40),
+      updatedAt: str(e.updatedAt),
+      ...(e.dirty === true ? { dirty: true as const } : {}),
+      ...(e.deleted === true ? { deleted: true as const } : {}),
+    }));
+  const budgets: Record<string, number> = {};
+  if (isObj(v.budgets)) for (const [k, n] of Object.entries(v.budgets)) if (typeof n === 'number' && Number.isFinite(n) && n > 0) budgets[k] = n;
+  const sheet = isObj(v.sheet) && typeof v.sheet.url === 'string' && typeof v.sheet.secret === 'string' ? { url: v.sheet.url, secret: v.sheet.secret } : undefined;
+  return {
+    entries,
+    categories: list(v.categories, base.categories),
+    incomeCategories: list(v.incomeCategories, base.incomeCategories),
+    people: list(v.people, base.people),
+    budgets,
+    ...(sheet ? { sheet } : {}),
+  };
 }
 
 /** Question topics with their questions' order, or nothing if never used (see store/sync `keepAdded`). */

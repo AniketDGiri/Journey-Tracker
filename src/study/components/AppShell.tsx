@@ -25,6 +25,7 @@ import {
   Swords,
   Timer,
   Utensils,
+  Wallet,
 } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI, type Route } from '../store/ui';
@@ -32,6 +33,7 @@ import { cn } from '../lib/cn';
 import { Bar, Button } from './ui';
 import { sessionElapsedMs, toggleSessionPause } from '../engine/actions';
 import { Sigil } from './Sigil';
+import { LIFE_HIDDEN } from '../lib/features';
 
 type Group = 'growth' | 'study' | 'productivity' | 'life' | 'system';
 const GROUPS: { id: Group; label: string }[] = [
@@ -40,7 +42,7 @@ const GROUPS: { id: Group; label: string }[] = [
   { id: 'productivity', label: 'Productivity' },
   { id: 'life', label: 'Life' },
   { id: 'system', label: 'System' },
-];
+].filter((g) => !(LIFE_HIDDEN && g.id === 'life')) as { id: Group; label: string }[];
 
 const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group }[] = [
   { route: 'calendar', label: 'Growth Calendar', icon: CalendarCheck, group: 'growth' },
@@ -55,6 +57,7 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
   { route: 'analytics', label: 'Analytics', icon: BarChart3, group: 'study' },
   { route: 'productivity', label: 'Planner', icon: ListChecks, group: 'productivity' },
   { route: 'todo', label: 'To-do', icon: ListTodo, group: 'productivity' },
+  { route: 'money', label: 'Money', icon: Wallet, group: 'productivity' },
   { route: 'life', label: 'Daily Quest', icon: Crown, group: 'life' },
   { route: 'personal', label: 'Personal', icon: Home, group: 'life' },
   { route: 'time', label: 'Time', icon: Hourglass, group: 'life' },
@@ -156,7 +159,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
   }, [open]);
 
   // Without gamification the Quests page is just the planner.
-  const navItems = NAV.map((n) => (n.route === 'quests' && !state.settings.gamification ? { ...n, label: 'Planner' } : n));
+  const navItems = NAV.filter((n) => !(LIFE_HIDDEN && n.group === 'life')).map((n) => (n.route === 'quests' && !state.settings.gamification ? { ...n, label: 'Planner' } : n));
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[236px_1fr]">
@@ -230,7 +233,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
               {more && (
                 <div className="absolute right-0 top-11 z-30 max-h-[calc(100vh-4.5rem)] w-52 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-2xl [max-height:calc(100dvh-4.5rem)]" onClick={() => setMore(false)}>
                   {navItems
-                    .filter((n) => ['calendar', 'plan', 'sessions', 'dashboard', 'analytics', 'productivity', 'todo', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
+                    .filter((n) => ['calendar', 'plan', 'sessions', 'dashboard', 'analytics', 'productivity', 'todo', 'money', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
                     .map(({ route: r, label, icon: Icon }) => (
                       <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
                         <Icon size={16} aria-hidden="true" /> {label}

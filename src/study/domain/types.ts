@@ -5,6 +5,7 @@ import type { NutritionState } from './nutrition';
 import type { BlockEvent, ProductivityState } from './productivity';
 import type { Question, QuestionTopic } from './questions';
 import type { TodoState } from './todos';
+import type { MoneyState } from './money';
 import type { PlannerPrefs } from './templates';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
@@ -322,6 +323,8 @@ export interface AppState {
   questionReviews?: Record<string, QuestionReview>;
   /** Topics questions are grouped under, in order, each with its questions in order. Absent until first used. */
   questionTopics?: QuestionTopic[];
+  /** Money tracker (Productivity → Money): entries, budgets and the shared sheet. Absent until first used. */
+  money?: MoneyState;
   /** The to-do inbox (Productivity → To-do) and the area/hour of planned tasks. Absent until first used. */
   todos?: TodoState;
   /**
