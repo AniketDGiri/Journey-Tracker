@@ -53,7 +53,7 @@ export function Fitness() {
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Sessions this week" value={`${week.sessions} / ${plan.sessionsPerWeek}`} tone={week.sessions >= plan.sessionsPerWeek ? 'text-jade' : 'text-arc-soft'} />
         <Tile label="Cardio this week" value={`${week.cardioMin} / ${plan.cardioMinPerWeek} min`} tone={week.cardioMin >= plan.cardioMinPerWeek ? 'text-jade' : 'text-arc-soft'} />
         <Tile label="Last 4 weeks" value={`${avg4.toFixed(1)} a week`} tone={avg4 >= plan.sessionsPerWeek ? 'text-jade' : avg4 >= plan.sessionsPerWeek * 0.75 ? 'text-ember-soft' : 'text-rose'} sub={`Target ${plan.sessionsPerWeek}`} />

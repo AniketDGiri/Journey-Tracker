@@ -40,7 +40,7 @@ import { cn } from '../lib/cn';
 import { Bar, Button } from './ui';
 import { sessionElapsedMs, toggleSessionPause } from '../engine/actions';
 import { Sigil } from './Sigil';
-import { LIFE_HIDDEN } from '../lib/features';
+import { LIFE_HIDDEN, LIFE_ROUTES } from '../lib/features';
 
 type Group = 'growth' | 'study' | 'productivity' | 'life' | 'system';
 const GROUPS: { id: Group; label: string }[] = [
@@ -226,7 +226,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
           <a href="#/dashboard" className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="Ascend home">
             <Sigil size={22} />
           </a>
-          <h1 className="min-w-0 truncate text-sm font-medium text-ink-soft">{navItems.find((n) => n.route === route)?.label}</h1>
+          <h1 className="min-w-0 truncate text-sm font-medium text-ink-soft">{navItems.find((n) => n.route === route)?.label ?? NAV.find((n) => n.route === route && !(LIFE_HIDDEN && (LIFE_ROUTES as readonly string[]).includes(route)))?.label ?? 'Dashboard'}</h1>
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             {/* Study Time is for logging time after the fact, so it offers no timer of its own. */}
             {((STUDY_ROUTES.has(route) && route !== 'sessions') || state.activeSession) && <SessionChip />}

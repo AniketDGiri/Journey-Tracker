@@ -43,7 +43,7 @@ export function Insights() {
 
       <LookBack looks={looks} />
 
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface/95 p-3 backdrop-blur">
+      <div className="z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface/95 p-3 backdrop-blur lg:sticky lg:top-0">
         <CalendarRange size={15} className="text-ink-muted" aria-hidden="true" />
         <select className="st-input h-9 w-24" value={f.year} onChange={(e) => set({ year: Number(e.target.value), week: 'all' })} aria-label="Year">
           {years.map((y) => (
