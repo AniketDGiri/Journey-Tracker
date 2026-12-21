@@ -6,6 +6,7 @@ import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
 import { emptyNutrition } from '../domain/nutrition';
 import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
+import { HABIT_TONES, type HabitTone } from '../domain/habits';
 import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
@@ -305,7 +306,7 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) 
 export function cleanPlannerPrefs(v: unknown): AppState['plannerPrefs'] {
   if (!isObj(v)) return undefined;
   const minute = (x: unknown, lo: number, hi: number) => typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi;
-  const templates = (Array.isArray(v.templates) ? v.templates : [])
+  const templates = Array.isArray(v.templates) ? v.templates
     .filter((t): t is Record<string, unknown> => isObj(t) && typeof t.id === 'string' && typeof t.name === 'string')
     .map((t) => ({
       id: t.id as string,
@@ -313,8 +314,26 @@ export function cleanPlannerPrefs(v: unknown): AppState['plannerPrefs'] {
       blocks: (Array.isArray(t.blocks) ? t.blocks : [])
         .filter((b): b is Record<string, unknown> => isObj(b) && typeof b.text === 'string' && minute(b.start, 0, 1439) && minute(b.end, 1, 1440) && (b.end as number) > (b.start as number))
         .map((b) => ({ start: b.start as number, end: b.end as number, text: b.text as string, cat: BLOCK_CATEGORIES.some((c) => c.id === b.cat) ? (b.cat as BlockCategory) : 'deep' })),
-    }));
-  return { templates };
+    })) : undefined;
+  const habitCats = Array.isArray(v.habitCats)
+    ? v.habitCats
+        .filter((c): c is Record<string, unknown> => isObj(c) && typeof c.id === 'string' && typeof c.label === 'string')
+        .map((c) => ({ id: c.id as string, label: c.label as string, tone: HABIT_TONES.includes(c.tone as HabitTone) ? (c.tone as HabitTone) : 'violet' }))
+    : undefined;
+  let habits: Record<string, string[]> | undefined;
+  if (isObj(v.habits)) {
+    habits = {};
+    for (const [day, ids] of Object.entries(v.habits)) {
+      const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : [];
+      if (list.length) habits[day] = list;
+    }
+  }
+  return {
+    ...(templates ? { templates } : {}),
+    ...(v.growthAdded === true ? { growthAdded: true } : {}),
+    ...(habitCats?.length ? { habitCats } : {}),
+    ...(habits ? { habits } : {}),
+  };
 }
 
 /** Minute-exact time blocks by day, or nothing if never used (see store/sync `keepAdded`). */

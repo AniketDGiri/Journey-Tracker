@@ -3,7 +3,7 @@ import type { BlockCategory, BlockEvent } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
 import { dayBlocks, dayPlan, prodOf, setProductivitySettings, updateTask, writeDayBlocks } from './productivity';
-import { OFFICE_DAY, type DayTemplate } from '../domain/templates';
+import { GROWTH_DAY, OFFICE_DAY, type DayTemplate } from '../domain/templates';
 import { taskMeta, taskStart } from './todos';
 import { onDay, toggleSubItem } from './actions';
 import { answerQuestionOn, setAnswered } from './questions';
@@ -64,7 +64,14 @@ export function removeBlock(state: AppState, day: DayKey, id: string, ctx: Ctx):
 // ── Day templates ────────────────────────────────────────────────────────
 
 /** Saved templates; before any is saved, the built-in Office day. */
-export const templatesOf = (state: AppState): DayTemplate[] => state.plannerPrefs?.templates ?? [OFFICE_DAY];
+export function templatesOf(state: AppState): DayTemplate[] {
+  const list = state.plannerPrefs?.templates ?? [OFFICE_DAY];
+  // The Growth day is offered once, alongside what is there; deleting it then sticks.
+  return state.plannerPrefs?.growthAdded || list.some((t) => t.id === GROWTH_DAY.id) ? list : [...list, GROWTH_DAY];
+}
+
+/** Writes the template list (the Growth day counts as offered from then on). */
+const withTemplates = (state: AppState, templates: DayTemplate[]): AppState => ({ ...state, plannerPrefs: { ...state.plannerPrefs, templates, growthAdded: true } });
 
 /**
  * Lays a template's blocks on a day. 'fill' adds the ones that fit around the day's own blocks;
@@ -97,18 +104,18 @@ export function saveTemplate(state: AppState, day: DayKey, name: string): AppSta
   const list = templatesOf(state);
   const same = list.find((t) => t.name.toLowerCase() === n.toLowerCase());
   const tpl: DayTemplate = { id: same?.id ?? uid('tpl'), name: n, blocks };
-  return { ...state, plannerPrefs: { ...state.plannerPrefs, templates: same ? list.map((t) => (t.id === same.id ? tpl : t)) : [...list, tpl] } };
+  return withTemplates(state, same ? list.map((t) => (t.id === same.id ? tpl : t)) : [...list, tpl]);
 }
 
 export function deleteTemplate(state: AppState, id: string): AppState {
-  return { ...state, plannerPrefs: { ...state.plannerPrefs, templates: templatesOf(state).filter((t) => t.id !== id) } };
+  return withTemplates(state, templatesOf(state).filter((t) => t.id !== id));
 }
 
 /** Puts the built-in Office day back in the list. */
 export function restoreOfficeDay(state: AppState): AppState {
   const list = templatesOf(state);
   if (list.some((t) => t.id === OFFICE_DAY.id)) return state;
-  return { ...state, plannerPrefs: { ...state.plannerPrefs, templates: [OFFICE_DAY, ...list] } };
+  return withTemplates(state, [OFFICE_DAY, ...list]);
 }
 
 // ── Ticking: a block and the tasks inside it go together ─────────────────
