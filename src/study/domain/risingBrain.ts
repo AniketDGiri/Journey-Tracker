@@ -27,7 +27,7 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-function linksOf(p: RbProblem): PracticeItem['links'] {
+export function linksOf(p: RbProblem): PracticeItem['links'] {
   const out: NonNullable<PracticeItem['links']> = [];
   if (p.leetcode && p.gfg) out.push({ label: 'GFG', url: p.gfg });
   if (p.video) out.push({ label: 'Video', url: p.video });

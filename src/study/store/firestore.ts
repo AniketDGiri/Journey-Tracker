@@ -4,6 +4,7 @@ import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
 import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
 import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
+import { packState } from './pack';
 
 /**
  * Syncs study state to the signed-in user's account. It lives in its own
@@ -409,7 +410,7 @@ export class FirestoreAdapter implements StorageAdapter {
     }
 
     // Everything is one Firestore document, which holds at most 1 MiB: warn well before that.
-    const size = new Blob([JSON.stringify(state ?? raw ?? null)]).size;
+    const size = new Blob([JSON.stringify(state ? packState(state) : (raw ?? null))]).size;
     if (size > SIZE_WARN && !this.notice) this.notice = `Your data is ${Math.round(size / 1024)} KB of the 1,024 KB one save can hold. It still saves, but it’s time to move some of it into its own document: ask for it to be split.`;
 
     if (changed && state) void this.save(state).catch(() => {});
@@ -467,7 +468,8 @@ export class FirestoreAdapter implements StorageAdapter {
     // Fixed before the request: a save from another device arriving meanwhile must not make this one look current.
     const base = this.rev;
     const at = new Date().toISOString();
-    const json = JSON.stringify(state);
+    // Cards are saved packed (store/pack): the whole state no longer fits in one document otherwise.
+    const json = JSON.stringify(packState(state));
     try {
       const rev = await runTransaction(db, async (tx) => {
         const data = (await tx.get(this.ref())).data();

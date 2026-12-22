@@ -4,6 +4,8 @@ import { javaTrack } from '../domain/catalog';
 import { mergeAlgoCamp } from '../domain/algocamp';
 import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
+import { applyMik } from '../domain/mik';
+import { packState, unpackItems } from './pack';
 import { emptyNutrition } from '../domain/nutrition';
 import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
 import { HABIT_TONES, type HabitTone } from '../domain/habits';
@@ -34,7 +36,8 @@ export function migrate(raw: unknown): AppState {
   if (version > SCHEMA_VERSION) throw new SchemaError('This backup was made by a newer version of Ascend.');
 
   const topics = arr(payload.topics, 'topics');
-  const items = arr(payload.items, 'items');
+  // Saved cards may be packed (store/pack): back in full first.
+  const items = arr(unpackItems(payload.items), 'items');
   for (const t of topics) if (!isObj(t) || typeof t.id !== 'string' || typeof t.name !== 'string') throw new SchemaError('A topic is malformed.');
   for (const i of items) {
     if (!isObj(i) || typeof i.id !== 'string' || typeof i.title !== 'string' || !isObj(i.review)) throw new SchemaError('A practice item is malformed.');
@@ -117,7 +120,18 @@ export function migrate(raw: unknown): AppState {
     goalList = swapped.goals;
   }
 
-  return {
+  // v9 → v10: the DSA tree is rebuilt from the codestorywithMIK playlists. Your matching cards move into
+  // them with their id and progress; nothing is removed. Topics left empty are pointed at where their
+  // cards went (below). Once.
+  let remap: Record<string, string> = {};
+  if (version < 10 && mode === 'real') {
+    const merged = applyMik(topicList, itemList, new Date().toISOString());
+    topicList = merged.topics;
+    itemList = merged.items;
+    remap = merged.remap;
+  }
+
+  return remapTopics(remap, {
     schemaVersion: SCHEMA_VERSION,
     mode,
     onboarded: payload.onboarded !== false,
@@ -167,6 +181,23 @@ export function migrate(raw: unknown): AppState {
     backlogSince: isDayKey(payload.backlogSince) ? payload.backlogSince : latest(settings.penaltiesSince, addDays(toDayKey(new Date()), -BACKLOG_LOOKBACK)),
     backlogWaived: cleanWaived(payload.backlogWaived),
     settings: settings as AppState['settings'],
+  });
+}
+
+/** Points everything that names a topic that went (v10) at the topic its cards moved to. */
+function remapTopics(remap: Record<string, string>, state: AppState): AppState {
+  if (!Object.keys(remap).length) return state;
+  const to = <T extends { topicId?: string }>(x: T): T => (x.topicId && remap[x.topicId] ? { ...x, topicId: remap[x.topicId] } : x);
+  return {
+    ...state,
+    activity: state.activity.map(to),
+    sessions: state.sessions.map(to),
+    activeSession: state.activeSession && to(state.activeSession),
+    questions: state.questions?.map(to),
+    lifePlan: state.lifePlan && {
+      ...state.lifePlan,
+      milestones: state.lifePlan.milestones.map((m) => (m.link?.kind === 'topic' && remap[m.link.topicId] ? { ...m, link: { kind: 'topic' as const, topicId: remap[m.link.topicId] } } : m)),
+    },
   };
 }
 
@@ -297,7 +328,7 @@ function cleanGoals(v: unknown): Goal[] {
 }
 
 export function toExport(state: AppState) {
-  return { app: 'ascend', exportedAt: new Date().toISOString(), schemaVersion: SCHEMA_VERSION, data: state };
+  return { app: 'ascend', exportedAt: new Date().toISOString(), schemaVersion: SCHEMA_VERSION, data: packState(state) };
 }
 
 const DIFFS = ['easy', 'medium', 'hard'];

@@ -1,6 +1,7 @@
 import type { AppState } from '../domain/types';
 import { run, type Ctx } from '../engine/actions';
 import { migrate } from './schema';
+import { unpackItem } from './pack';
 
 /** A change made in this tab that the server has not acknowledged yet. */
 export interface Pending {
@@ -93,7 +94,11 @@ export function migrateLegacy(raw: unknown): AppState {
   const obj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
   const payload = obj(raw) && obj(raw.data) && raw.app === 'ascend' ? raw.data : raw;
   const saved = new Map<string, Record<string, unknown>>();
-  if (obj(payload) && Array.isArray(payload.items)) for (const i of payload.items) if (obj(i) && typeof i.id === 'string') saved.set(i.id, i);
+  if (obj(payload) && Array.isArray(payload.items))
+    for (const p of payload.items) {
+      const i = unpackItem(p);
+      if (obj(i) && typeof i.id === 'string') saved.set(i.id, i);
+    }
   const stamp = (v: unknown) => (typeof v === 'string' ? v : '');
   return {
     ...state,
