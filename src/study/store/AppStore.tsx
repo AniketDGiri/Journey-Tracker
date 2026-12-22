@@ -10,6 +10,7 @@ import { levelInfo, totalXp, type LevelInfo } from '../engine/progression';
 import { revisionQueues, type RevisionQueues } from '../engine/revision';
 import { questionQueues, type QuestionQueues } from '../engine/questions';
 import { linkPlanned } from '../engine/todos';
+import { levelRevisions } from '../engine/revisionCaps';
 import { ConflictError, LocalStorageAdapter, type StorageAdapter } from './storage';
 import { migrate } from './schema';
 import { absorbLegacy, acknowledged, keepAdded, migrateLegacy, rebase, staleNotice, type Pending } from './sync';
@@ -174,8 +175,9 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
 
   const act: Store['act'] = useCallback(
     (step, opts) => {
-      // Whatever an action plans for a day also lands in that day's Planner tasks.
-      const fn: typeof step = (s, c) => linkPlanned(s, step(s, c), c);
+      // No day from tomorrow on gets more revisions than its cap (engine/revisionCaps); whatever an
+      // action plans for a day also lands in that day's Planner tasks, moved revisions included.
+      const fn: typeof step = (s, c) => linkPlanned(s, levelRevisions(step(s, c), c), c);
       const c = ctx();
       try {
         const { state: next, feedback } = run(stateRef.current, (s) => fn(s, c), c);

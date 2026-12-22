@@ -271,6 +271,8 @@ export interface Settings {
    * (engine/revisionCalendar). Unset = the default cut-over; null = off.
    */
   autoRevisionSince?: DayKey | null;
+  /** Most revisions a day per section, from tomorrow on (engine/revisionCaps). Unset = the defaults there. */
+  revisionCaps?: Partial<Record<Domain, number>>;
   xp: XpRules;
   targets: {
     dsaPerDay: number;
