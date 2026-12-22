@@ -3,7 +3,6 @@ import { REAL_STARTER_DOMAINS, buildCatalog } from './catalog';
 import { mergeAlgoCamp } from './algocamp';
 import { applyDsaPatterns } from './dsaPatterns';
 import { applyRisingBrain } from './risingBrain';
-import { applyMik } from './mik';
 import { emptyNutrition } from './nutrition';
 import { toDayKey } from '../lib/date';
 
@@ -16,14 +15,13 @@ import { toDayKey } from '../lib/date';
  * 7: the AlgoCamp system design course (HLD + LLD) added as cards with lecture steps.
  * 8: the DSA tree is organised by pattern (from the DSA patterns sheet), with its problems as cards.
  * 9: DSA becomes the RisingBrain pattern-wise sheet.
- * 10: the codestorywithMIK DSA playlists join the tree as topics (added only; nothing removed).
  *
  * Productivity (day, week and month plans) and Questions arrived without a bump on purpose: a copy of the app
  * opened before a bump can't read the newer data, ignores it, and its next save then overwrites
  * everything. Instead, copies that know these fields put them back whenever a save from an
  * older copy arrives without them (store/sync `keepAdded`).
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 9;
 
 export const emptyFitness = (): AppState['fitness'] => ({ activePhaseId: 'phase-0', starts: {}, logs: [] });
 
@@ -77,9 +75,7 @@ export function createEmptyState(now: Date = new Date(), starterDomains: Domain[
   const course = real ? mergeAlgoCamp(catalog.topics, catalog.items, iso) : catalog;
   const patterned = real ? applyDsaPatterns(course.topics, course.items, iso) : course;
   // DSA is the RisingBrain pattern-wise sheet.
-  const rb = real ? applyRisingBrain(patterned.topics, patterned.items, [], [], iso) : patterned;
-  // Plus the codestorywithMIK playlists.
-  const { topics, items } = real ? applyMik(rb.topics, rb.items, iso) : rb;
+  const { topics, items } = real ? applyRisingBrain(patterned.topics, patterned.items, [], [], iso) : patterned;
   return {
     schemaVersion: SCHEMA_VERSION,
     mode: 'real',
