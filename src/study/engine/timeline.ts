@@ -1,7 +1,7 @@
 import type { AppState, DayKey, Domain } from '../domain/types';
 import type { BlockCategory, BlockEvent } from '../domain/productivity';
 import { uid } from '../lib/id';
-import { ActionError, type Ctx } from './actions';
+import { ActionError, deleteSession, finishSession, type Ctx } from './actions';
 import { dayBlocks, dayPlan, prodOf, setProductivitySettings, updateTask, writeDayBlocks } from './productivity';
 import { GROWTH_DAY, OFFICE_DAY, type DayTemplate } from '../domain/templates';
 import { taskMeta, taskStart } from './todos';
@@ -138,14 +138,80 @@ function blocksAround(state: AppState, day: DayKey, taskId: string): BlockEvent[
 
 function setDoneFlags(state: AppState, day: DayKey, ids: Set<string>, done: boolean, ctx: Ctx): AppState {
   const list = dayBlocks(state, day);
-  if (!list.some((b) => ids.has(b.id) && !!b.done !== done)) return state;
-  return writeDayBlocks(
+  const changing = list.filter((b) => ids.has(b.id) && !!b.done !== done);
+  if (!changing.length) return state;
+  let next = writeDayBlocks(
     state,
     day,
     list.map((b) => {
       if (!ids.has(b.id)) return b;
       const { done: _d, ...rest } = b;
       return done ? { ...rest, done: true } : rest;
+    }),
+    ctx,
+  );
+  for (const b of changing) next = done ? logBlockTime(next, day, b, ctx) : unlogBlockTime(next, day, b, ctx);
+  return next;
+}
+
+// ── Study time from ticked blocks ────────────────────────────────────────
+
+const SUBJECTS: [Domain, RegExp][] = [
+  ['dsa', /\bdsa\b|leetcode|\blc\s*\d|data structures?|algorithms?/i],
+  ['hld', /system design|\bhld\b|high[- ]level design/i],
+  ['lld', /\blld\b|low[- ]level design|machine coding|design patterns?/i],
+];
+
+/**
+ * Which section a block's time counts for: the study tasks inside it decide (the most minutes
+ * wins), else what the block is called (DSA, System Design / HLD, LLD), whichever is named first.
+ * Anything else (office work, gym, meals) is not study time.
+ */
+export function blockSubject(state: AppState, day: DayKey, b: { start: number; end: number; text: string }): Domain | undefined {
+  const fromTasks = new Map<Domain, number>();
+  for (const t of tasksIn(state, day, b)) {
+    const d = studyLink(state, t.id)?.domain;
+    if (d) fromTasks.set(d, (fromTasks.get(d) ?? 0) + Math.max(BLOCK_STEP, t.min));
+  }
+  const best = [...fromTasks].sort((x, y) => y[1] - x[1])[0];
+  if (best) return best[0];
+  const named = SUBJECTS.map(([d, re]) => [d, b.text.search(re)] as const).filter(([, pos]) => pos >= 0);
+  return named.sort((x, y) => x[1] - y[1])[0]?.[0];
+}
+
+/** A minute of a day as an instant (the day's local midnight plus the minutes). */
+const instant = (day: DayKey, minute: number) => new Date(new Date(`${day}T00:00:00`).getTime() + minute * 60_000).toISOString();
+
+/**
+ * A study block ticked as done is logged as a study session for its time (Study time, streak, XP),
+ * so it needn't be logged by hand. Not for a day still ahead, and once per tick.
+ */
+function logBlockTime(state: AppState, day: DayKey, b: BlockEvent, ctx: Ctx): AppState {
+  if (day > ctx.today || b.sessionId) return state;
+  const domain = blockSubject(state, day, b);
+  if (!domain) return state;
+  const outcome = /revis/i.test(b.text) ? 'revised' : /learn|concept|watch|read/i.test(b.text) ? 'learned' : 'practiced';
+  const { state: logged, session } = finishSession(
+    state,
+    { domain, durationMin: b.end - b.start, outcome, confidence: 0, hintsUsed: false, notes: `Time block: ${b.text}`, date: day },
+    ctx,
+  );
+  // The session spans the block itself, not "ending now".
+  const timed: AppState = { ...logged, sessions: logged.sessions.map((s) => (s.id === session.id ? { ...s, startedAt: instant(day, b.start), endedAt: instant(day, b.end) } : s)) };
+  return writeDayBlocks(timed, day, dayBlocks(timed, day).map((x) => (x.id === b.id ? { ...x, sessionId: session.id } : x)), ctx);
+}
+
+/** Unticking a block takes back the session its tick logged (with its XP and activity). */
+function unlogBlockTime(state: AppState, day: DayKey, b: BlockEvent, ctx: Ctx): AppState {
+  if (!b.sessionId) return state;
+  const next = state.sessions.some((s) => s.id === b.sessionId) ? deleteSession(state, b.sessionId, ctx) : state;
+  return writeDayBlocks(
+    next,
+    day,
+    dayBlocks(next, day).map((x) => {
+      if (x.id !== b.id) return x;
+      const { sessionId: _s, ...rest } = x;
+      return rest;
     }),
     ctx,
   );

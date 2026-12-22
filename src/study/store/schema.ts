@@ -387,6 +387,7 @@ export function cleanTimeBlocks(v: unknown): AppState['timeBlocks'] {
         text: b.text as string,
         cat: BLOCK_CATEGORIES.some((c) => c.id === b.cat) ? (b.cat as BlockCategory) : 'deep',
         ...(b.done === true ? { done: true } : {}),
+        ...(typeof b.sessionId === 'string' && b.sessionId ? { sessionId: b.sessionId } : {}),
       }));
   }
   return out;

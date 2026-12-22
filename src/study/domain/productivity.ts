@@ -42,6 +42,8 @@ export interface BlockEvent {
   cat: BlockCategory;
   /** It happened as planned. */
   done?: boolean;
+  /** The study session its tick logged (engine/timeline), removed again when it is unticked. */
+  sessionId?: string;
 }
 
 export interface Outcome {
