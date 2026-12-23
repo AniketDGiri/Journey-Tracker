@@ -3,7 +3,7 @@ import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
 import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
-import { absorbLegacy, migrateLegacy, staleNotice } from './sync';
+import { absorbLegacy, dropsAnything, migrateLegacy, staleNotice } from './sync';
 import { packState } from './pack';
 
 /**
@@ -261,8 +261,9 @@ export class FirestoreAdapter implements StorageAdapter {
 
   /**
    * Puts back what a closed tab never got to save. If nothing else was saved since that tab
-   * last looked (or the last save was its own), its copy is simply the newest. Otherwise the
-   * changes it made after its last look are folded in by id, the same way as an old copy.
+   * last looked (or the last save was its own), its copy is simply the newest, unless taking it
+   * would drop something the saved copy has (see dropsAnything). Otherwise the changes it made
+   * after its last look are folded in by id, the same way as an old copy.
    */
   private restore(state: AppState | null, docBy: unknown): { state: AppState | null; restored: boolean } {
     let restored = false;
@@ -273,7 +274,7 @@ export class FirestoreAdapter implements StorageAdapter {
       } catch {
         continue;
       }
-      if (!state || (this.rev === box.base || docBy === box.by)) {
+      if (!state || ((this.rev === box.base || docBy === box.by) && !dropsAnything(state, mine))) {
         if (!state || JSON.stringify(mine) !== JSON.stringify(state)) restored = true;
         state = mine;
       } else {

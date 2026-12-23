@@ -83,6 +83,41 @@ export function absorbLegacy(state: AppState, legacy: AppState, since: string): 
 }
 
 /**
+ * Whether taking `mine` in place of `saved` would lose something `saved` has: a record (by id)
+ * it lacks, a card or a day's plan changed later there, a revision recorded there only. A closed
+ * tab's unsaved copy that would is not simply "the newest": an old app copy that could not
+ * read the saved data still claimed it was up to date, and its copy wiped a day of work
+ * (2026-12-23). Such a copy is folded in by id instead.
+ */
+export function dropsAnything(saved: AppState, mine: AppState): boolean {
+  const lacks = <T>(a: T[] | undefined, b: T[] | undefined, key: (x: T) => string) => {
+    const have = new Set((b ?? []).map(key));
+    return (a ?? []).some((x) => !have.has(key(x)));
+  };
+  const id = (x: { id: string }) => x.id;
+  if (
+    lacks(saved.sessions, mine.sessions, id) ||
+    lacks(saved.activity, mine.activity, id) ||
+    lacks(saved.xp, mine.xp, (e) => `${e.type}:${e.ref}`) ||
+    lacks(saved.goals, mine.goals, id) ||
+    lacks(saved.items, mine.items, id) ||
+    lacks(saved.questions, mine.questions, id) ||
+    lacks(saved.lifePlan?.goals, mine.lifePlan?.goals, id) ||
+    lacks(saved.lifePlan?.milestones, mine.lifePlan?.milestones, id) ||
+    lacks(saved.lifePlan?.events, mine.lifePlan?.events, id) ||
+    lacks(saved.lifePlan?.trips, mine.lifePlan?.trips, id) ||
+    lacks(saved.todos?.inbox, mine.todos?.inbox, id)
+  )
+    return true;
+  const myItems = new Map(mine.items.map((i) => [i.id, i.updatedAt]));
+  if (saved.items.some((i) => i.updatedAt > (myItems.get(i.id) ?? ''))) return true;
+  for (const [qid, r] of Object.entries(saved.questionReviews ?? {})) if ((r.history?.length ?? 0) > (mine.questionReviews?.[qid]?.history?.length ?? 0)) return true;
+  for (const [day, d] of Object.entries(saved.productivity?.days ?? {})) if ((d.at ?? '') > (mine.productivity?.days[day]?.at ?? '')) return true;
+  for (const day of Object.keys(saved.timeBlocks ?? {})) if (!mine.timeBlocks?.[day]) return true;
+  return false;
+}
+
+/**
  * Reads what an old copy of the app saved. Upgrading it (schema migrations) stamps the
  * cards it moves or adds with the current time, which would make a stale copy look newer
  * than this one and let `absorbLegacy` overwrite real progress with it (DSA cards moved
