@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type DragEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, Clock, GripVertical, Inbox, Trash2, Undo2, X, Zap } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { MAIN_TASKS, TODO_AREAS, clockTime, type Todo, type TodoArea } from '../domain/todos';
@@ -67,6 +67,31 @@ export function dragHandle(item: DragItem) {
     onDragEnd: () => {
       current = null;
     },
+  };
+}
+
+/**
+ * Props that make a whole row draggable, not just its ⠿ handle: grabbing it anywhere but a text
+ * box or a dropdown (where a press selects text or opens the list) drags it.
+ */
+export function useRowDrag(item: DragItem | null) {
+  // Where the press began, kept without re-rendering: changing `draggable` as a drag starts cancels it.
+  const from = useRef<HTMLElement | null>(null);
+  if (!item) return {};
+  const handle = dragHandle(item);
+  return {
+    draggable: true,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      from.current = e.target as HTMLElement;
+    },
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      if (from.current?.closest('input, select, textarea, [contenteditable="true"]')) {
+        e.preventDefault();
+        return;
+      }
+      handle.onDragStart(e);
+    },
+    onDragEnd: handle.onDragEnd,
   };
 }
 
@@ -401,8 +426,9 @@ function InboxRow({ todo }: { todo: Todo }) {
     (d) => d.kind === 'todo' && d.id !== todo.id,
     (d) => act((s) => placeTodo(s, d.id, todo.area, todo.id), { silent: true }),
   );
+  const rowDrag = useRowDrag({ kind: 'todo', id: todo.id, title: todo.title });
   return (
-    <li data-drag-row {...drop.props} className={cn('flex items-center gap-1.5 rounded-md bg-surface py-0.5', drop.over && DROP_LINE)}>
+    <li data-drag-row {...rowDrag} {...drop.props} className={cn('flex items-center gap-1.5 rounded-md bg-surface py-0.5', drop.over && DROP_LINE)}>
       <Grip item={{ kind: 'todo', id: todo.id, title: todo.title }} label="Drag to reorder, or to the other column" />
       <Tick size="sm" done={false} label={`${todo.title}: done`} onClick={() => act((s, c) => updateTodo(s, todo.id, { done: true }, c), { silent: true })} />
       {todo.adhoc && <Zap size={11} className="shrink-0 text-ember-soft" aria-label="Ad-hoc" />}
@@ -502,9 +528,10 @@ export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; ta
     (d) => d.kind === 'task' && d.day === day && d.id !== task.id,
     (d) => act((s, c) => reorderTask(s, day, d.id, task.id, c), silent),
   );
+  const rowDrag = useRowDrag({ kind: 'task', day, id: task.id, title: task.title });
   const nextArea: Record<string, TodoArea | null> = { none: 'work', work: 'personal', personal: null };
   return (
-    <li data-drag-row {...drop.props} className={cn('rounded-lg border bg-surface px-1.5 py-1.5', main ? 'border-violet/35' : 'border-line', drop.over && DROP_LINE)}>
+    <li data-drag-row {...rowDrag} {...drop.props} className={cn('rounded-lg border bg-surface px-1.5 py-1.5', main ? 'border-violet/35' : 'border-line', drop.over && DROP_LINE)}>
       <div className="flex items-center gap-1.5">
         <Grip item={{ kind: 'task', day, id: task.id, title: task.title }} label="Drag to rank, or onto an hour in Time blocks" />
         <span
