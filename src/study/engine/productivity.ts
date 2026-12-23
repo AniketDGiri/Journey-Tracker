@@ -229,7 +229,20 @@ export function updateTask(state: AppState, day: DayKey, id: string, patch: { ti
         done,
         // Done on the day it is ticked (a task planned ahead and done early counts today).
         ...(done ? { doneAt: t.done && t.doneAt ? t.doneAt : day < ctx.today ? day : ctx.today } : {}),
+        ...(t.sessionId ? { sessionId: t.sessionId } : {}),
       };
+    }),
+  }));
+}
+
+/** Records (or clears) the study session a task's tick logged. */
+export function setTaskSession(state: AppState, day: DayKey, id: string, sessionId: string | undefined, ctx: Ctx): AppState {
+  return editDay(state, day, ctx, (d) => ({
+    ...d,
+    tasks: d.tasks.map((t): PlanTask => {
+      if (t.id !== id) return t;
+      const { sessionId: _s, ...rest } = t;
+      return sessionId ? { ...rest, sessionId } : rest;
     }),
   }));
 }

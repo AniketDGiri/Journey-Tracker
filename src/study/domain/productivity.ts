@@ -58,6 +58,8 @@ export interface PlanTask {
   min: number;
   done: boolean;
   doneAt?: DayKey;
+  /** The study session its tick logged (a study task's minutes go into Study time). */
+  sessionId?: string;
 }
 
 export interface DayReview {

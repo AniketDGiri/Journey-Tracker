@@ -2,7 +2,7 @@ import type { AppState, DayKey, Domain } from '../domain/types';
 import type { BlockCategory, BlockEvent } from '../domain/productivity';
 import { uid } from '../lib/id';
 import { ActionError, deleteSession, finishSession, type Ctx } from './actions';
-import { dayBlocks, dayPlan, prodOf, setProductivitySettings, updateTask, writeDayBlocks } from './productivity';
+import { dayBlocks, dayPlan, prodOf, setProductivitySettings, setTaskSession, updateTask, writeDayBlocks } from './productivity';
 import { GROWTH_DAY, OFFICE_DAY, type DayTemplate } from '../domain/templates';
 import { taskMeta, taskStart } from './todos';
 import { onDay, toggleSubItem } from './actions';
@@ -175,7 +175,12 @@ export function blockSubject(state: AppState, day: DayKey, b: { start: number; e
   }
   const best = [...fromTasks].sort((x, y) => y[1] - x[1])[0];
   if (best) return best[0];
-  const named = SUBJECTS.map(([d, re]) => [d, b.text.search(re)] as const).filter(([, pos]) => pos >= 0);
+  return namedSubject(b.text);
+}
+
+/** The section a name speaks of (DSA, System Design / HLD, LLD), whichever comes first. */
+function namedSubject(text: string): Domain | undefined {
+  const named = SUBJECTS.map(([d, re]) => [d, text.search(re)] as const).filter(([, pos]) => pos >= 0);
   return named.sort((x, y) => x[1] - y[1])[0]?.[0];
 }
 
@@ -188,17 +193,69 @@ const instant = (day: DayKey, minute: number) => new Date(new Date(`${day}T00:00
  */
 function logBlockTime(state: AppState, day: DayKey, b: BlockEvent, ctx: Ctx): AppState {
   if (day > ctx.today || b.sessionId) return state;
-  const domain = blockSubject(state, day, b);
+  // Study tasks inside log their own minutes (syncTaskTime): the block logs only the rest of its
+  // time, and only if it is named after a subject (an office block holding a study task is not study).
+  const taken = day >= TASK_TIME_SINCE ? studyMinutesIn(state, day, b) : 0;
+  const domain = taken ? namedSubject(b.text) : blockSubject(state, day, b);
   if (!domain) return state;
+  const min = b.end - b.start - taken;
+  if (min < BLOCK_STEP) return state;
   const outcome = /revis/i.test(b.text) ? 'revised' : /learn|concept|watch|read/i.test(b.text) ? 'learned' : 'practiced';
   const { state: logged, session } = finishSession(
     state,
-    { domain, durationMin: b.end - b.start, outcome, confidence: 0, hintsUsed: false, notes: `Time block: ${b.text}`, date: day },
+    { domain, durationMin: min, outcome, confidence: 0, hintsUsed: false, notes: `Time block: ${b.text}`, date: day },
     ctx,
   );
-  // The session spans the block itself, not "ending now".
-  const timed: AppState = { ...logged, sessions: logged.sessions.map((s) => (s.id === session.id ? { ...s, startedAt: instant(day, b.start), endedAt: instant(day, b.end) } : s)) };
+  // The session sits in the block itself, not "ending now".
+  const timed: AppState = { ...logged, sessions: logged.sessions.map((s) => (s.id === session.id ? { ...s, startedAt: instant(day, b.start), endedAt: instant(day, b.start + min) } : s)) };
   return writeDayBlocks(timed, day, dayBlocks(timed, day).map((x) => (x.id === b.id ? { ...x, sessionId: session.id } : x)), ctx);
+}
+
+/** Minutes of a block's time that study tasks on the clock inside it take up. */
+function studyMinutesIn(state: AppState, day: DayKey, b: { start: number; end: number }): number {
+  let taken = 0;
+  for (const t of tasksIn(state, day, b)) {
+    if (!(t.min > 0) || !studyLink(state, t.id)?.domain) continue;
+    const s = taskStart(state, t.id)!;
+    taken += Math.max(0, Math.min(b.end, s + t.min) - Math.max(b.start, s));
+  }
+  return Math.min(taken, b.end - b.start);
+}
+
+/** Study tasks log their own time from this day on (earlier days were filled in by hand). */
+export const TASK_TIME_SINCE: DayKey = '2026-12-23';
+
+/**
+ * A study task (a planned DSA / System Design / LLD goal or revision) that is done logs its
+ * minutes as a study session on its day (Study time, streak, XP), however it got done: ticked,
+ * revised, or worked in the study section. Undone again, that session is taken back. Run after
+ * every action; once per task, and never for a day still ahead.
+ */
+export function syncTaskTime(state: AppState, ctx: Ctx): AppState {
+  let next = state;
+  for (const [day, stored] of Object.entries(prodOf(state).days)) {
+    if (day < TASK_TIME_SINCE || day > ctx.today || !stored.tasks.length) continue;
+    const kept = new Map(stored.tasks.map((t) => [t.id, t.sessionId]));
+    for (const t of dayPlan(next, day).tasks) {
+      const sessionId = kept.get(t.id);
+      if (t.done && !sessionId) {
+        const link = studyLink(next, t.id);
+        if (!link?.domain || !(t.min > 0)) continue;
+        const { state: logged, session } = finishSession(
+          next,
+          { domain: link.domain, durationMin: t.min, outcome: link.kind === 'revision' ? 'revised' : 'practiced', confidence: 0, hintsUsed: false, notes: `Task: ${t.title}`, date: day },
+          ctx,
+        );
+        const at = taskStart(next, t.id);
+        next = at === undefined ? logged : { ...logged, sessions: logged.sessions.map((s) => (s.id === session.id ? { ...s, startedAt: instant(day, at), endedAt: instant(day, at + t.min) } : s)) };
+        next = setTaskSession(next, day, t.id, session.id, ctx);
+      } else if (!t.done && sessionId) {
+        if (next.sessions.some((s) => s.id === sessionId)) next = deleteSession(next, sessionId, ctx);
+        next = setTaskSession(next, day, t.id, undefined, ctx);
+      }
+    }
+  }
+  return next;
 }
 
 /** Unticking a block takes back the session its tick logged (with its XP and activity). */

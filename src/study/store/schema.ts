@@ -286,6 +286,7 @@ export function cleanProductivity(v: unknown): ProductivityState | undefined {
           min: typeof t.min === 'number' && Number.isFinite(t.min) ? t.min : 0,
           done: t.done === true,
           ...(t.done === true && isDayKey(t.doneAt) ? { doneAt: t.doneAt } : {}),
+          ...(typeof t.sessionId === 'string' && t.sessionId ? { sessionId: t.sessionId } : {}),
         }));
       const r = isObj(d.review) ? d.review : {};
       days[k] = {
