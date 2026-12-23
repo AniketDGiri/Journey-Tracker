@@ -27,6 +27,7 @@ import {
   todosOf,
   unscheduleTask,
   updateTodo,
+  type RevisionRef,
   type ScheduledTodo,
 } from '../engine/todos';
 import { addDays, formatDay, shortWeekday } from '../lib/date';
@@ -43,8 +44,11 @@ import { useUI } from '../store/ui';
 
 // ── Drag and drop ────────────────────────────────────────────────────────
 
-/** What is being dragged: a task in a day's plan, or an undated to-do. */
-export type DragItem = { kind: 'task'; day: DayKey; id: string; title: string } | { kind: 'todo'; id: string; title: string };
+/** What is being dragged: a task in a day's plan, an undated to-do, or a study goal or revision planned for a day (not a task yet). */
+export type DragItem =
+  | { kind: 'task'; day: DayKey; id: string; title: string }
+  | { kind: 'todo'; id: string; title: string }
+  | { kind: 'study'; day: DayKey; id: string; title: string; goal?: string; rev?: RevisionRef };
 
 // One drag at a time, and the browser only exposes dataTransfer contents on drop: keep it here.
 let current: DragItem | null = null;
@@ -97,7 +101,7 @@ export function useDropTarget(accept: (d: DragItem) => boolean, onDrop: (d: Drag
 
 const DROP_LINE = 'shadow-[inset_0_2px_0_0_rgb(var(--c-violet))]';
 
-function Grip({ item, label }: { item: DragItem; label: string }) {
+export function Grip({ item, label }: { item: DragItem; label: string }) {
   return (
     <span {...dragHandle(item)} title={label} aria-hidden="true" className="shrink-0 cursor-grab rounded p-0.5 text-ink-faint hover:bg-surface-3 hover:text-ink active:cursor-grabbing">
       <GripVertical size={14} />

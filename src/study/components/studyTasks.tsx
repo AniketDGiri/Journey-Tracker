@@ -10,6 +10,7 @@ import { formatDay, startOfWeek } from '../lib/date';
 import { useOpenQuestions } from '../lib/workspaceTab';
 import { cn } from '../lib/cn';
 import { DomainTag } from './bits';
+import { Grip } from './todos';
 
 /**
  * Study goals planned for a day (Week Plan → day) and for its week, shown in the Planner's task
@@ -52,7 +53,7 @@ export function StudyPlanTasks({ day }: { day: DayKey }) {
           <RevisionTaskRow key={e.key} ev={e} day={day} />
         ))}
       </ul>
-      <p className="mt-1.5 text-[10px] text-ink-faint">Planned in Week Plan. Ticking here ticks it there too. Add one to your tasks to rank it, make it a top task or put it on the clock.</p>
+      <p className="mt-1.5 text-[10px] text-ink-faint">Planned in Week Plan. Ticking here ticks it there too. Add one to your tasks to rank it or make it a top task, or drag it onto Time blocks to put it on the clock.</p>
     </section>
   );
 }
@@ -63,7 +64,8 @@ function RevisionTaskRow({ ev, day }: { ev: RevisionEvent; day: DayKey }) {
   const { open } = useUI();
   const done = ev.status === 'done';
   return (
-    <li className="flex items-center gap-2 py-0.5">
+    <li data-drag-row className="flex items-center gap-2 py-0.5">
+      {!done && <Grip item={{ kind: 'study', day, id: ev.key, title: ev.title, rev: { id: ev.id, question: ev.question } }} label="Drag onto an hour in Time blocks" />}
       <button
         type="button"
         disabled={done}
@@ -157,7 +159,8 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
   } else tick = <span className={box(false)} aria-hidden="true" />;
 
   return (
-    <li className="flex items-center gap-2 py-0.5">
+    <li data-drag-row className="flex items-center gap-2 py-0.5">
+      {!done && <Grip item={{ kind: 'study', day, id: goal.id, title: view.title, goal: goal.id }} label="Drag onto an hour in Time blocks" />}
       {tick}
       <button
         type="button"

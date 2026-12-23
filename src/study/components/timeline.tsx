@@ -5,7 +5,7 @@ import { BLOCK_CATEGORIES, type BlockCategory, type BlockEvent as Block, type Pl
 import { MAIN_TASKS, clockTime, type TodoArea } from '../domain/todos';
 import { useStore } from '../store/AppStore';
 import { PROD_XP, clockHours, dayBlocks, dayPlan, updateTask } from '../engine/productivity';
-import { setTaskStart, taskMeta, taskStart } from '../engine/todos';
+import { linkRevision, linkStudyGoal, setTaskStart, taskForGoal, taskForRevision, taskMeta, taskStart } from '../engine/todos';
 import { addBlock, applyTemplate, deleteTemplate, removeBlock, restoreOfficeDay, saveTemplate, setBlockDone, tasksIn, templatesOf, updateBlock } from '../engine/timeline';
 import { OFFICE_DAY } from '../domain/templates';
 import { cn } from '../lib/cn';
@@ -221,8 +221,9 @@ export function DayTimeline({ day }: { day: DayKey }) {
   }, [day]);
 
   const drop = useDropTarget(
-    (d) => d.kind === 'task' && d.day === day,
+    (d) => (d.kind === 'task' || d.kind === 'study') && d.day === day,
     (d, e) => {
+      if (d.kind === 'todo') return;
       const rect = col.current?.getBoundingClientRect();
       if (!rect) return;
       const point = clamp(Math.floor((e.clientY - rect.top) / PPM / SNAP) * SNAP + dayStart, dayStart, dayEnd - SNAP);
@@ -230,7 +231,15 @@ export function DayTimeline({ day }: { day: DayKey }) {
       // Dropped on a block: it joins the block, after the tasks already in it (if they leave room).
       const after = host ? Math.max(host.start, ...tasksIn(state, day, host).filter((t) => t.id !== d.id).map((t) => (taskStart(state, t.id) ?? 0) + Math.max(SNAP, t.min))) : point;
       const at = host ? (after <= host.end - SNAP ? after : point) : point;
-      act((s, c) => setTaskStart(s, day, d.id, at, c), { success: host ? `${d.title} added to ${host.text} at ${clockTime(at)}` : `${d.title} at ${clockTime(at)}` });
+      act(
+        (s, c) => {
+          if (d.kind === 'task') return setTaskStart(s, day, d.id, at, c);
+          // A study goal or revision from the plan becomes a task first, then goes on the clock.
+          const linked = d.goal ? linkStudyGoal(s, day, d.goal, c) : d.rev ? linkRevision(s, day, d.rev, c) : s;
+          const task = d.goal ? taskForGoal(linked, day, d.goal) : d.rev ? taskForRevision(linked, day, d.rev) : undefined;
+          return task ? setTaskStart(linked, day, task.id, at, c) : linked;
+        },
+        { success: host ? `${d.title} added to ${host.text} at ${clockTime(at)}` : `${d.title} at ${clockTime(at)}` });
     },
   );
 
