@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, ChevronDown, Clock, GripVertical, Inbox, Trash2, Undo2, X, Zap } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { MAIN_TASKS, TODO_AREAS, clockTime, type Todo, type TodoArea } from '../domain/todos';
@@ -50,23 +50,121 @@ export type DragItem =
   | { kind: 'todo'; id: string; title: string }
   | { kind: 'study'; day: DayKey; id: string; title: string; goal?: string; rev?: RevisionRef };
 
-// One drag at a time, and the browser only exposes dataTransfer contents on drop: keep it here.
-let current: DragItem | null = null;
+// One drag at a time. Dragging follows the pointer itself (not the browser's drag and drop,
+// which some setups never start): a press that moves a few pixels lifts a copy of the row, and
+// letting go over a drop target (`data-drop`) drops it there.
+type Target = { accept: (d: DragItem) => boolean; onDrop: (d: DragItem, at: DropPoint) => void; setOver: (on: boolean) => void };
+/** Where the pointer was let go. */
+export type DropPoint = { clientX: number; clientY: number };
+const targets = new Map<string, Target>();
+let pressed = false;
 
-/** Props for a drag handle. The whole row (`data-drag-row`) is shown while dragging. */
+const EDITABLE = 'input, select, textarea, [contenteditable="true"]';
+
+/** The innermost drop target under a point that takes the item. */
+function targetAt(x: number, y: number, item: DragItem): Target | undefined {
+  let el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]') ?? null;
+  while (el) {
+    const t = targets.get(el.dataset.drop ?? '');
+    if (t?.accept(item)) return t;
+    el = el.parentElement?.closest<HTMLElement>('[data-drop]') ?? null;
+  }
+  return undefined;
+}
+
+/** Scrolls the page, or the scroll box under the pointer, when the pointer nears its edge. */
+function edgeScroll(x: number, y: number) {
+  const EDGE = 56;
+  const step = (d: number) => Math.sign(d) * Math.min(18, Math.abs(d) / 2 + 4);
+  let box = document.elementFromPoint(x, y) as HTMLElement | null;
+  while (box && box !== document.body) {
+    const st = getComputedStyle(box);
+    if (/(auto|scroll)/.test(st.overflowY) && box.scrollHeight > box.clientHeight) {
+      const r = box.getBoundingClientRect();
+      if (y < r.top + EDGE && box.scrollTop > 0) return void (box.scrollTop -= step(r.top + EDGE - y));
+      if (y > r.bottom - EDGE && box.scrollTop + box.clientHeight < box.scrollHeight) return void (box.scrollTop += step(y - (r.bottom - EDGE)));
+    }
+    box = box.parentElement;
+  }
+  if (y < EDGE + 48) window.scrollBy(0, -step(EDGE + 48 - y));
+  else if (y > window.innerHeight - EDGE - 64) window.scrollBy(0, step(y - (window.innerHeight - EDGE - 64)));
+}
+
+function startPress(e: PointerEvent<HTMLElement>, item: DragItem) {
+  if (pressed || e.button !== 0 || (e.target as HTMLElement).closest(EDITABLE)) return;
+  pressed = true;
+  const row = (e.currentTarget.closest('[data-drag-row]') as HTMLElement | null) ?? e.currentTarget;
+  const x0 = e.clientX;
+  const y0 = e.clientY;
+  let ghost: HTMLElement | null = null;
+  let over: Target | undefined;
+  let last = { x: x0, y: y0 };
+  let timer = 0;
+  const offset = { x: x0 - row.getBoundingClientRect().left, y: y0 - row.getBoundingClientRect().top };
+  const hover = () => {
+    const t = targetAt(last.x, last.y, item);
+    if (t !== over) {
+      over?.setOver(false);
+      t?.setOver(true);
+      over = t;
+    }
+  };
+  const move = (ev: globalThis.PointerEvent) => {
+    last = { x: ev.clientX, y: ev.clientY };
+    if (!ghost) {
+      if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      const r = row.getBoundingClientRect();
+      ghost = row.cloneNode(true) as HTMLElement;
+      Object.assign(ghost.style, { position: 'fixed', left: '0', top: '0', width: `${r.width}px`, pointerEvents: 'none', zIndex: '9999', opacity: '0.85', boxShadow: '0 8px 24px rgba(0,0,0,.45)', margin: '0' });
+      document.body.appendChild(ghost);
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'grabbing';
+      window.getSelection()?.removeAllRanges();
+      // Keep scrolling while the pointer rests near an edge.
+      timer = window.setInterval(() => {
+        edgeScroll(last.x, last.y);
+        hover();
+      }, 30);
+    }
+    ev.preventDefault();
+    ghost.style.transform = `translate(${ev.clientX - offset.x}px, ${ev.clientY - offset.y}px)`;
+    hover();
+  };
+  const end = (ev: globalThis.PointerEvent, drop: boolean) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
+    window.clearInterval(timer);
+    pressed = false;
+    if (!ghost) return;
+    ghost.remove();
+    document.body.style.userSelect = '';
+    document.body.style.cursor = '';
+    over?.setOver(false);
+    last = { x: ev.clientX, y: ev.clientY };
+    const t = drop ? targetAt(last.x, last.y, item) : undefined;
+    // The press was a drag, not a click on whatever it started on (a click follows straight away, if at all).
+    const swallow = (c: MouseEvent) => {
+      c.stopPropagation();
+      c.preventDefault();
+    };
+    window.addEventListener('click', swallow, true);
+    window.setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+    t?.onDrop(item, { clientX: last.x, clientY: last.y });
+  };
+  const up = (ev: globalThis.PointerEvent) => end(ev, true);
+  const cancel = (ev: globalThis.PointerEvent) => end(ev, false);
+  window.addEventListener('pointermove', move, { passive: false });
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
+}
+
+/** Props for a drag handle: press and move to drag its row (`data-drag-row`). */
 export function dragHandle(item: DragItem) {
   return {
-    draggable: true,
-    onDragStart: (e: DragEvent<HTMLElement>) => {
-      current = item;
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', item.title);
-      const row = e.currentTarget.closest('[data-drag-row]');
-      if (row) e.dataTransfer.setDragImage(row, 12, 12);
-    },
-    onDragEnd: () => {
-      current = null;
-    },
+    onPointerDown: (e: PointerEvent<HTMLElement>) => startPress(e, item),
+    style: { touchAction: 'none' } as const,
+    onDragStart: (e: DragEvent<HTMLElement>) => e.preventDefault(),
   };
 }
 
@@ -75,53 +173,26 @@ export function dragHandle(item: DragItem) {
  * box or a dropdown (where a press selects text or opens the list) drags it.
  */
 export function useRowDrag(item: DragItem | null) {
-  // Where the press began, kept without re-rendering: changing `draggable` as a drag starts cancels it.
-  const from = useRef<HTMLElement | null>(null);
   if (!item) return {};
-  const handle = dragHandle(item);
   return {
-    draggable: true,
-    onPointerDown: (e: PointerEvent<HTMLElement>) => {
-      from.current = e.target as HTMLElement;
-    },
-    onDragStart: (e: DragEvent<HTMLElement>) => {
-      if (from.current?.closest('input, select, textarea, [contenteditable="true"]')) {
-        e.preventDefault();
-        return;
-      }
-      handle.onDragStart(e);
-    },
-    onDragEnd: handle.onDragEnd,
+    onPointerDown: (e: PointerEvent<HTMLElement>) => startPress(e, item),
+    onDragStart: (e: DragEvent<HTMLElement>) => e.preventDefault(),
   };
 }
 
 /** A place something can be dropped on; `over` while something it accepts hovers it. */
-export function useDropTarget(accept: (d: DragItem) => boolean, onDrop: (d: DragItem, e: DragEvent<HTMLElement>) => void) {
+export function useDropTarget(accept: (d: DragItem) => boolean, onDrop: (d: DragItem, at: DropPoint) => void) {
   const [over, setOver] = useState(false);
-  return {
-    over,
-    props: {
-      onDragOver: (e: DragEvent<HTMLElement>) => {
-        if (!current || !accept(current)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = 'move';
-        if (!over) setOver(true);
-      },
-      onDragLeave: (e: DragEvent<HTMLElement>) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
-      },
-      onDrop: (e: DragEvent<HTMLElement>) => {
-        setOver(false);
-        const d = current;
-        if (!d || !accept(d)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        current = null;
-        onDrop(d, e);
-      },
-    },
-  };
+  const id = useId();
+  const latest = useRef({ accept, onDrop });
+  useEffect(() => {
+    latest.current = { accept, onDrop };
+  });
+  useEffect(() => {
+    targets.set(id, { accept: (d) => latest.current.accept(d), onDrop: (d, at) => latest.current.onDrop(d, at), setOver });
+    return () => void targets.delete(id);
+  }, [id, setOver]);
+  return { over, props: { 'data-drop': id } };
 }
 
 const DROP_LINE = 'shadow-[inset_0_2px_0_0_rgb(var(--c-violet))]';
