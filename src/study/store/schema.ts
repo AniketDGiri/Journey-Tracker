@@ -158,7 +158,13 @@ export function migrate(raw: unknown): AppState {
     itemList = sd.items;
     remap = { ...remap, ...sd.remap };
     if (lifePlan && sd.milestones) lifePlan = { ...lifePlan, milestones: sd.milestones };
-    const asked = addSdQuestions(questions, questionTopics, toDayKey(now), now.toISOString());
+    const asked = addSdQuestions(questions, questionTopics, toDayKey(now), now.toISOString(), 'lessons');
+    questions = asked.questions;
+    questionTopics = asked.questionTopics;
+  }
+  if (version < 12 && mode === 'real') {
+    const now = new Date();
+    const asked = addSdQuestions(questions, questionTopics, toDayKey(now), now.toISOString(), 'phases');
     questions = asked.questions;
     questionTopics = asked.questionTopics;
   }

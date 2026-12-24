@@ -19,14 +19,15 @@ import { toDayKey } from '../lib/date';
  * 9: DSA becomes the RisingBrain pattern-wise sheet.
  * 10: the codestorywithMIK DSA playlists join the tree as topics (added only; nothing removed).
  * 11: System Design follows the player's own roadmap (12 phases + cross-cutting topics, domain/sdRoadmap); worked
- *     cards keep their ids and move into the phases, untouched starter cards the roadmap covers go.
+ *     cards keep their ids and move into the phases, untouched starter cards go.
+ * 12: each roadmap phase's practice exercises and typical interview questions join System Design → Questions.
  *
  * Productivity (day, week and month plans) and Questions arrived without a bump on purpose: a copy of the app
  * opened before a bump can't read the newer data, ignores it, and its next save then overwrites
  * everything. Instead, copies that know these fields put them back whenever a save from an
  * older copy arrives without them (store/sync `keepAdded`).
  */
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 export const emptyFitness = (): AppState['fitness'] => ({ activePhaseId: 'phase-0', starts: {}, logs: [] });
 

@@ -158,5 +158,55 @@ export const SD_LESSONS: SdLesson[] = [
   [17,"1.2","Queueing delay, saturation, and utilization","https://grizzly-satin-3d9.notion.site/Lesson-17-Queueing-Delay-Saturation-Utilization-40a3a456da268123affbdc1b475cdc98"],
 ];
 
+/** Each phase's "Practice exercises" and "Typical interview questions": [phase key, which, text] */
+export type SdAsk = [phase: string, kind: 'practice' | 'interview', text: string];
+
+// prettier-ignore
+export const SD_ASKS: SdAsk[] = [
+  ["p1","practice","Estimate capacity for a URL shortener and a service receiving 50,000 RPS."],
+  ["p1","practice","Estimate storage for a system adding 2 TB of data daily."],
+  ["p1","practice","Calculate server count from measured per-instance throughput and safe utilization."],
+  ["p1","practice","Compare normal, peak, and recovery traffic."],
+  ["p1","interview","What breaks first when traffic increases 10x?"],
+  ["p1","interview","How do you estimate capacity without production benchmarks?"],
+  ["p1","interview","Why can average latency look healthy while users experience timeouts?"],
+  ["p1","interview","How do you size a system when assumptions are uncertain?"],
+  ["p2","practice","Design an orders database and select indexes from query patterns."],
+  ["p2","practice","Read a PostgreSQL query plan and explain row estimates, loops, buffers, and actual execution time."],
+  ["p2","practice","Prevent concurrent inventory overselling."],
+  ["p2","practice","Diagnose connection-pool saturation and lock contention."],
+  ["p2","practice","Decide when read replicas, partitioning, or sharding are justified."],
+  ["p2","interview","Why can an index make writes slower?"],
+  ["p2","interview","How do you safely handle concurrent inventory reservations?"],
+  ["p2","interview","What happens when a primary fails while replicas are lagging?"],
+  ["p2","interview","Why can a query with an index still be slow?"],
+  ["p3","practice","An order service commits a transaction but crashes before returning the response. Design safe retry behavior."],
+  ["p3","practice","A distributed lock expires while its owner is paused. Prevent the old owner from corrupting data."],
+  ["p3","practice","A downstream service slows down and upstream services start retrying. Design recovery."],
+  ["p3","practice","Two regions accept writes during a network partition. State the consistency trade-offs."],
+  ["p4","practice","Design a Kafka-backed background processing system."],
+  ["p4","practice","Estimate partitions and consumer capacity from measured throughput and message size."],
+  ["p4","practice","Design notification fanout for 10 million recipients."],
+  ["p4","practice","Design reliable database-to-event publication."],
+  ["p4","practice","Model backlog growth and drain time; handle replay, poison messages, and duplicate delivery."],
+  ["p5","practice","Design a search backend, secure file-upload platform, multi-channel notification service, and real-time chat connection layer."],
+  ["p5","practice","Explain which components are needed at small scale and which are introduced only when a measured bottleneck appears."],
+  ["p6","practice","Design a multi-tenant SaaS backend, durable distributed scheduler, and news feed with extremely popular users."],
+  ["p6","practice","Compare a modular monolith with microservices for a growing product."],
+  ["p6","practice","Design a read model and explain how it stays consistent with the source of truth."],
+  ["p7","practice","For each scenario (a database fails over with replication lag; a region becomes unavailable; a downstream dependency remains slow for 30 minutes): define recovery strategies, data-loss implications, and availability trade-offs."],
+  ["p8","practice","Design a multi-tenant SaaS platform."],
+  ["p8","practice","Prevent one customer from accessing another customer's data."],
+  ["p8","practice","Secure a public file-processing API."],
+  ["p8","practice","Explain how security controls affect performance and availability."],
+  ["p9","practice","Diagnose a service with high p99 latency, saturated database connections, and rising Kafka consumer lag."],
+  ["p9","practice","Design a safe deployment for a schema change while old and new application versions run concurrently."],
+  ["p9","practice","Explain how dashboards, logs, and traces work together during an incident."],
+  ["p10","practice","Design a globally available key-value service."],
+  ["p10","practice","Design a globally distributed collaboration tool."],
+  ["p10","practice","Design a metrics ingestion platform."],
+  ["p10","practice","Design a vector search service and explain how its operational needs differ from relational search."],
+];
+
 /** "Mastery rule for every topic". */
 export const SD_MASTERY_RULE: string[] = ["Understand: Explain the concept and the problem it solves.","Apply: Use it in a practical architecture or engineering exercise.","Defend: Compare alternatives and explain trade-offs.","Troubleshoot: Diagnose behavior under overload, partial failure, and changing requirements.","Mark a topic as mastered only after demonstrating all four levels. Track weak concepts and revisit them with new examples."];

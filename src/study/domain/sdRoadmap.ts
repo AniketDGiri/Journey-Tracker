@@ -2,7 +2,7 @@ import type { Difficulty, PracticeItem, Topic } from './types';
 import type { Question, QuestionTopic } from './questions';
 import type { Milestone } from './lifePlan';
 import { makeItem } from './catalog';
-import { SD_ITEMS, SD_LESSONS, SD_PHASES, type SdItem } from './sdRoadmapData';
+import { SD_ASKS, SD_ITEMS, SD_LESSONS, SD_PHASES, type SdItem } from './sdRoadmapData';
 
 /**
  * System Design follows the player's own roadmap ("Complete System Design Learning Roadmap — Senior / MAANG
@@ -21,7 +21,8 @@ import { SD_ITEMS, SD_LESSONS, SD_PHASES, type SdItem } from './sdRoadmapData';
  * - Old topics left empty go, and everything pointing at them points at the phase their cards went to (`remap`).
  *   Milestones are re-pointed too (`milestones`): a list of removed cards becomes the roadmap cards that
  *   replaced them, and a milestone on an old design topic becomes one on those same designs.
- * - The lessons' practice questions join System Design → Questions, once, under two question topics.
+ * - The lessons' practice questions join System Design → Questions, once, under two question topics; each
+ *   phase's practice exercises and interview questions (schema v12) join under a question topic per phase.
  *
  * Running it again changes nothing.
  */
@@ -419,13 +420,30 @@ const LESSON_QUESTIONS: LessonQuestion[] = [
 ];
 
 const LESSON_ITEM = new Map(SD_LESSONS.map(([n, key, step]) => [n, { key, step }]));
-const GROUPS: { id: string; key: string }[] = [
-  { id: 'qt_sd_1_1', key: '1.1' },
-  { id: 'qt_sd_1_2', key: '1.2' },
+
+/** Which questions: the lessons' (schema v11), the phases' practice exercises and interview questions (v12), or both. */
+export type SdQuestionSet = 'lessons' | 'phases' | 'all';
+
+interface Group {
+  id: string;
+  name: string;
+  has: (q: Question) => boolean;
+}
+
+const phaseNumber = (key: string) => key.slice(1);
+const GROUPS: Group[] = [
+  ...['1.1', '1.2'].map((key) => ({ id: `qt_sd_${key.replace('.', '_')}`, name: sdTitleOf(key)!, has: (q: Question) => q.concepts[0]?.itemId === sdItemId(key) })),
+  ...SD_PHASES.filter((p) => SD_ASKS.some((a) => a[0] === p.key)).map((p) => {
+    const both = SD_ASKS.some((a) => a[0] === p.key && a[1] === 'interview');
+    return {
+      id: `qt_sd_${p.key}`,
+      name: `Phase ${phaseNumber(p.key)} · ${both ? 'Practice and interview questions' : 'Practice exercises'}`,
+      has: (q: Question) => q.id.startsWith(`q_sd_${p.key}_`),
+    };
+  }),
 ];
 
-/** The lessons' practice questions, as they are first added. */
-export function sdQuestions(today: string, now: string): Question[] {
+function lessonQuestions(today: string, now: string): Question[] {
   return LESSON_QUESTIONS.map(([n, text, difficulty], k) => {
     const { key, step } = LESSON_ITEM.get(n)!;
     return {
@@ -443,23 +461,57 @@ export function sdQuestions(today: string, now: string): Question[] {
   });
 }
 
+/** Each phase's practice exercises (ids q_sd_<phase>_pN) and typical interview questions (q_sd_<phase>_iN). */
+function phaseQuestions(today: string, now: string): Question[] {
+  const seen = new Map<string, number>();
+  return SD_ASKS.map(([phase, kind, text]) => {
+    const tag = `${phase}_${kind === 'practice' ? 'p' : 'i'}`;
+    const n = (seen.get(tag) ?? 0) + 1;
+    seen.set(tag, n);
+    return {
+      id: `q_sd_${tag}${n}`,
+      domain: 'hld',
+      topicId: sdTopicId(phase),
+      text,
+      difficulty: 'medium',
+      priority: 'normal',
+      source: `Roadmap · Phase ${phaseNumber(phase)} ${kind === 'practice' ? 'practice exercise' : 'interview question'}`,
+      concepts: [],
+      createdAt: today,
+      updatedAt: now,
+    } satisfies Question;
+  });
+}
+
+/** The roadmap's questions, as they are first added. */
+export function sdQuestions(today: string, now: string, which: SdQuestionSet = 'all'): Question[] {
+  return [...(which === 'phases' ? [] : lessonQuestions(today, now)), ...(which === 'lessons' ? [] : phaseQuestions(today, now))];
+}
+
 /**
- * Adds the lessons' questions you don't have yet (same id, or the same text) under two question topics,
- * "1.1 Requirements and problem definition" and "1.2 Performance fundamentals". Nothing else changes.
+ * Adds the roadmap questions you don't have yet (same id, or the same text) under their question topics: the
+ * lessons' under "1.1 Requirements and problem definition" and "1.2 Performance fundamentals", each phase's under
+ * "Phase N · Practice exercises" (or "… Practice and interview questions"). Nothing else changes.
  */
-export function addSdQuestions(questions: Question[] | undefined, groups: QuestionTopic[] | undefined, today: string, now: string): { questions: Question[] | undefined; questionTopics: QuestionTopic[] | undefined; added: number } {
+export function addSdQuestions(
+  questions: Question[] | undefined,
+  groups: QuestionTopic[] | undefined,
+  today: string,
+  now: string,
+  which: SdQuestionSet = 'all',
+): { questions: Question[] | undefined; questionTopics: QuestionTopic[] | undefined; added: number } {
   const have = new Set((questions ?? []).map((q) => q.id));
   const texts = new Set((questions ?? []).map((q) => norm(q.text)));
-  const fresh = sdQuestions(today, now).filter((q) => !have.has(q.id) && !texts.has(norm(q.text)));
+  const fresh = sdQuestions(today, now, which).filter((q) => !have.has(q.id) && !texts.has(norm(q.text)));
   if (!fresh.length) return { questions, questionTopics: groups, added: 0 };
   let topics = [...(groups ?? [])];
   for (const g of GROUPS) {
-    const ids = fresh.filter((q) => q.concepts[0].itemId === sdItemId(g.key)).map((q) => q.id);
+    const ids = fresh.filter(g.has).map((q) => q.id);
     if (!ids.length) continue;
     const at = topics.findIndex((t) => t.id === g.id);
-    if (at === -1) topics = [...topics, { id: g.id, domain: 'hld', name: sdTitleOf(g.key)!, ids, createdAt: now }];
+    if (at === -1) topics = [...topics, { id: g.id, domain: 'hld', name: g.name, ids, createdAt: now }];
     else topics = topics.map((t, n) => (n === at ? { ...t, ids: [...t.ids, ...ids.filter((id) => !t.ids.includes(id))] } : t));
   }
-  // Questions are kept newest first: these are added today, lesson 1 first (so it reads as the oldest of them).
+  // Questions are kept newest first: these are added today, the first of them reading as the oldest.
   return { questions: [...[...fresh].reverse(), ...(questions ?? [])], questionTopics: topics, added: fresh.length };
 }
