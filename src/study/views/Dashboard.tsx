@@ -13,6 +13,7 @@ import { TodayPlan } from '../components/planner';
 import { CountdownCard, MotivationCard, StudyTimeCard } from '../components/journey';
 import { DomainTag } from '../components/bits';
 import { MissedDayPrompt } from '../components/missed';
+import { CampaignCard } from './Campaign';
 import { DOMAIN_META } from '../domain/catalog';
 
 function NextAction() {
@@ -199,6 +200,10 @@ export function Dashboard() {
       </div>
       <div className="lg:col-span-3">
         <RevisionSummary />
+      </div>
+
+      <div className="lg:col-span-12">
+        <CampaignCard />
       </div>
 
       <div className="lg:col-span-4">

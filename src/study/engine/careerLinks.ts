@@ -62,6 +62,22 @@ export function linkProgress(state: AppState, link: MilestoneLink, today: DayKey
       };
     }
     case 'count': {
+      // A Campaign DSA stage: items of these topics learned, whenever (one learned with no date counts too).
+      if (link.topicIds?.length && link.what === 'learned') {
+        const topics = new Set(link.topicIds);
+        const days = state.items
+          .filter((i) => topics.has(i.topicId) && isLearned(i))
+          .map((i) => completedOn(state, i) ?? '')
+          .sort();
+        const done = days.length >= link.count;
+        const names = link.topicIds.map((id) => state.topics.find((t) => t.id === id)?.name).filter(Boolean);
+        return {
+          progress: Math.min(1, days.length / link.count),
+          done,
+          ...(done && days[link.count - 1] ? { doneAt: days[link.count - 1] } : {}),
+          detail: `${Math.min(days.length, link.count)} of ${link.count} problems solved in ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`,
+        };
+      }
       const inDomain = (d: Domain) => link.domain === 'all' || d === link.domain;
       let days: DayKey[];
       if (link.what === 'questions') {

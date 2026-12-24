@@ -194,7 +194,12 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
           else if (opts?.success) toast({ tone: 'success', title: opts.success });
         }
         if (g && feedback.levelUp) toast({ tone: 'level', title: `Level ${feedback.levelUp}`, detail: feedback.rankUp ? `Rank up — you are now ${feedback.rankUp}.` : 'Your foundations are getting stronger.' });
-        if (g) for (const a of feedback.achievements) toast({ tone: 'level', title: 'Achievement unlocked', detail: a });
+        if (g)
+          for (const a of feedback.achievements) {
+            // Campaign stages arrive as "Stage cleared · <name>★…" (engine/campaign).
+            const stage = a.startsWith('Stage cleared · ');
+            toast({ tone: 'level', title: stage ? '🏆 Stage cleared!' : 'Achievement unlocked', detail: stage ? a.slice('Stage cleared · '.length) : a });
+          }
         if (g) for (const a of feedback.revoked) toast({ tone: 'info', title: 'Achievement taken back', detail: `${a} — the work that earned it was undone.` });
         // System notices (penalties, Penalty Zone recoveries) show even on silent actions.
         if (g) for (const m of feedback.messages) toast({ tone: m.includes('survived') || m.includes('lifted') ? 'level' : 'error', title: m });

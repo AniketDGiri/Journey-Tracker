@@ -32,6 +32,7 @@ import { BOSSES, bossReward, bossScore } from './bosses';
 import { syncPenalties } from './penalties';
 import type { Quest } from './quests';
 import { periodStart } from './plan';
+import { syncCampaign } from './campaign';
 import { completionEvent, recentRecords, reconcileClaims, reverseXp, settleItem, studyDays, tickEvent, withoutEvents } from './undo';
 
 /**
@@ -780,10 +781,12 @@ export function run(state: AppState, fn: (s: AppState) => AppState, ctx: Ctx): {
   const before = levelInfo(totalXp(state));
   const mid = fn(state);
   const synced = mid === state ? { state: mid, earned: [], revoked: [] } : syncAchievements(mid, ctx, state);
+  // Campaign stages: XP for a stage cleared (and its stars) follows the cards, both ways.
+  const staged = mid === state ? { state: synced.state, cleared: [] } : syncCampaign(synced.state, ctx);
   // Finished days are judged here too, so penalties and Penalty Zone recoveries land as soon as they're due.
-  const judged = syncPenalties(synced.state, ctx);
+  const judged = syncPenalties(staged.state, ctx);
   const next = judged.state;
-  const earned = synced.earned;
+  const earned = [...staged.cleared, ...synced.earned];
   const after = levelInfo(totalXp(next));
   return {
     state: next,

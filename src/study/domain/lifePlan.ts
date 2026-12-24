@@ -76,13 +76,14 @@ export interface LifeGoal {
  * - topic: every item of a skill-tree topic learned
  * - items: these items learned
  * - studyGoals: these Week Plan goals done
- * - count: so many items learned (or questions answered) in a domain since a day
+ * - count: so many items learned (or questions answered) in a domain since a day; with `topicIds`, only
+ *   items of those topics count, whenever they were learned (a Campaign DSA stage)
  */
 export type MilestoneLink =
   | { kind: 'topic'; topicId: string }
   | { kind: 'items'; itemIds: string[] }
   | { kind: 'studyGoals'; goalIds: string[] }
-  | { kind: 'count'; what: 'learned' | 'questions'; domain: Domain | 'all'; count: number; since: DayKey };
+  | { kind: 'count'; what: 'learned' | 'questions'; domain: Domain | 'all'; count: number; since: DayKey; topicIds?: string[] };
 
 export interface Milestone {
   id: string;

@@ -487,7 +487,7 @@ function cleanMilestoneLink(v: unknown): MilestoneLink | undefined {
   if (v.kind === 'items' && ids(v.itemIds).length) return { kind: 'items', itemIds: ids(v.itemIds) };
   if (v.kind === 'studyGoals' && ids(v.goalIds).length) return { kind: 'studyGoals', goalIds: ids(v.goalIds) };
   if (v.kind === 'count' && typeof v.count === 'number' && v.count > 0 && isDayKey(v.since) && (v.domain === 'all' || DOMS.includes(v.domain as string)))
-    return { kind: 'count', what: v.what === 'questions' ? 'questions' : 'learned', domain: v.domain as Domain | 'all', count: Math.round(v.count), since: v.since as string };
+    return { kind: 'count', what: v.what === 'questions' ? 'questions' : 'learned', domain: v.domain as Domain | 'all', count: Math.round(v.count), since: v.since as string, ...(ids(v.topicIds).length ? { topicIds: ids(v.topicIds) } : {}) };
   return undefined;
 }
 
