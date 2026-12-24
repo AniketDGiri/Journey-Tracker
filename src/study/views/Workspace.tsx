@@ -26,6 +26,7 @@ import { SD_MASTERY_RULE } from '../domain/sdRoadmapData';
 type Tab = WorkspaceTab;
 type DueFilter = 'all' | 'due' | 'upcoming' | 'unscheduled' | 'weak';
 type Sort = 'topic' | 'next' | 'mastery' | 'recent';
+const STARTED_FIRST: Record<ItemStatus, number> = { attempted: 0, unsolved: 1, 'with-hints': 2, independent: 3, 'not-started': 4 };
 
 export function Workspace({ domain }: { domain: Domain }) {
   const { state, derived, today, act } = useStore();
@@ -86,7 +87,9 @@ export function Workspace({ domain }: { domain: Domain }) {
       return true;
     });
     const key: Record<Sort, (i: PracticeItem) => string | number> = {
-      topic: (i) => (topicOrder.get(i.topicId) ?? 99) * 1000 + STATUS_ORDER.indexOf(i.status),
+      // Cards you have started come first (studying, then unclear, understood, done independently), then the ones
+      // not started; each group goes topic by topic, keeping the topic's own order.
+      topic: (i) => STARTED_FIRST[i.status] * 1000 + (topicOrder.get(i.topicId) ?? 999),
       next: (i) => (isLearned(i) ? i.review.nextReviewAt ?? '9999' : '9999'),
       mastery: (i) => itemMastery(i, today),
       recent: (i) => -Date.parse(i.updatedAt),
