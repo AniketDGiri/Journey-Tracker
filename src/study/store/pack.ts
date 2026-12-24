@@ -1,7 +1,8 @@
 import type { AppState, PracticeItem } from '../domain/types';
 import { buildCatalog, javaTrack, makeItem } from '../domain/catalog';
-import { createEmptyState } from '../domain/defaults';
+import { createEmptyState, v10Tree } from '../domain/defaults';
 import { mikCards } from '../domain/mik';
+import { sdCards } from '../domain/sdRoadmap';
 import { RB_PROBLEMS } from '../domain/risingBrainData';
 import { linksOf } from '../domain/risingBrain';
 
@@ -28,8 +29,12 @@ function shipped(): Map<string, PracticeItem> {
   if (index) return index;
   const now = '';
   const sources: PracticeItem[][] = [
-    // As a new journey has them: patterns, RisingBrain and the playlists already merged.
+    // As a new journey had them up to v10: patterns, RisingBrain and the playlists already merged. First, so a
+    // card saved then is always rebuilt from exactly the copy it was saved against (v11 moved some of them).
+    v10Tree(new Date(0).toISOString()).items,
+    // As a new journey has them now: the System Design roadmap cards.
     createEmptyState(new Date(0)).items,
+    sdCards(now),
     // As each source adds them on its own (cards an older journey still has).
     mikCards(now),
     RB_PROBLEMS.map((p) => makeItem({ id: p.id, domain: 'dsa', kind: 'problem', custom: true, topicId: p.topic, title: p.title, difficulty: p.difficulty, url: p.leetcode ?? p.gfg, links: linksOf(p) }, now)),

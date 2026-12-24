@@ -58,7 +58,8 @@ function LogTimeForm() {
   const [outcome, setOutcome] = useState<SessionOutcome>('practiced');
   const [notes, setNotes] = useState('');
 
-  const topics = useMemo(() => state.topics.filter((t) => t.domain === domain).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name)), [state.topics, domain]);
+  // System Design keeps the roadmap's phase order.
+  const topics = useMemo(() => state.topics.filter((t) => t.domain === domain).sort((a, b) => (domain === 'hld' ? 0 : a.tier - b.tier || a.name.localeCompare(b.name))), [state.topics, domain]);
   const item = itemId ? state.items.find((i) => i.id === itemId) : undefined;
   const minutes = (Number(hours) || 0) * 60 + (Number(mins) || 0);
   const setDuration = (m: number) => {

@@ -47,7 +47,8 @@ export function LogSheet({
   // New-item fields
   const domainTopics = useMemo(() => {
     const hidden = hiddenTopicIds(state);
-    return state.topics.filter((t) => t.domain === domain && !hidden.has(t.id)).sort((a, b) => a.tier - b.tier);
+    // System Design keeps the roadmap's phase order.
+    return state.topics.filter((t) => t.domain === domain && !hidden.has(t.id)).sort((a, b) => (domain === 'hld' ? 0 : a.tier - b.tier));
   }, [state, domain]);
   const [topicId, setTopicId] = useState(domainTopics.some((t) => t.id === initialTopic) ? initialTopic! : (domainTopics[0]?.id ?? ''));
   const [added, setAdded] = useState(0);

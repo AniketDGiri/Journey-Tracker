@@ -5,6 +5,7 @@ import { mergeAlgoCamp } from '../domain/algocamp';
 import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
 import { applyMik } from '../domain/mik';
+import { addSdQuestions, applySdRoadmap } from '../domain/sdRoadmap';
 import { packState, unpackItems } from './pack';
 import { emptyNutrition } from '../domain/nutrition';
 import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
@@ -131,6 +132,37 @@ export function migrate(raw: unknown): AppState {
     remap = merged.remap;
   }
 
+  // v10 → v11: System Design follows the player's roadmap. Worked cards (and any card something refers to)
+  // move into the phases with their id and progress; untouched starter cards the roadmap covers go; milestones
+  // are re-pointed; the lessons' questions are added. Empty old topics are pointed at their phase (below). Once.
+  let lifePlan = cleanLifePlan(payload.lifePlan);
+  let questions = cleanQuestions(payload.questions);
+  let questionTopics = cleanQuestionTopics(payload.questionTopics);
+  const todos = cleanTodos(payload.todos);
+  const sessions = (Array.isArray(payload.sessions) ? payload.sessions : []) as AppState['sessions'];
+  const activeSession = isObj(payload.activeSession) ? (payload.activeSession as unknown as AppState['activeSession']) : undefined;
+  if (version < 11 && mode === 'real') {
+    const inUse = new Set(
+      [
+        ...activity.map((a) => a.itemId),
+        ...sessions.map((s) => s.itemId),
+        activeSession?.itemId,
+        ...goalList.map((g) => g.itemId),
+        ...(questions ?? []).flatMap((q) => q.concepts.map((c) => c.itemId)),
+        ...Object.values(todos?.meta ?? {}).map((m) => (m.revision && !m.revision.question ? m.revision.id : undefined)),
+      ].filter((id): id is string => !!id),
+    );
+    const now = new Date();
+    const sd = applySdRoadmap(topicList, itemList, lifePlan?.milestones, inUse, now.toISOString());
+    topicList = sd.topics;
+    itemList = sd.items;
+    remap = { ...remap, ...sd.remap };
+    if (lifePlan && sd.milestones) lifePlan = { ...lifePlan, milestones: sd.milestones };
+    const asked = addSdQuestions(questions, questionTopics, toDayKey(now), now.toISOString());
+    questions = asked.questions;
+    questionTopics = asked.questionTopics;
+  }
+
   return remapTopics(remap, {
     schemaVersion: SCHEMA_VERSION,
     mode,
@@ -140,8 +172,8 @@ export function migrate(raw: unknown): AppState {
     items: itemList,
     activity,
     xp: (Array.isArray(payload.xp) ? payload.xp : []) as AppState['xp'],
-    sessions: (Array.isArray(payload.sessions) ? payload.sessions : []) as AppState['sessions'],
-    activeSession: isObj(payload.activeSession) ? (payload.activeSession as unknown as AppState['activeSession']) : undefined,
+    sessions,
+    activeSession,
     bossAttempts: (Array.isArray(payload.bossAttempts) ? payload.bossAttempts : []) as AppState['bossAttempts'],
     goals: goalList,
     // v3 → v4: training phases and nutrition tracking.
@@ -161,12 +193,12 @@ export function migrate(raw: unknown): AppState {
         } as AppState['nutrition'])
       : emptyNutrition(),
     productivity: cleanProductivity(payload.productivity),
-    questions: cleanQuestions(payload.questions),
+    questions,
     questionReviews: cleanQuestionReviews(payload.questionReviews),
-    questionTopics: cleanQuestionTopics(payload.questionTopics),
+    questionTopics,
     money: cleanMoney(payload.money),
-    lifePlan: cleanLifePlan(payload.lifePlan),
-    todos: cleanTodos(payload.todos),
+    lifePlan,
+    todos,
     timeBlocks: cleanTimeBlocks(payload.timeBlocks),
     plannerPrefs: cleanPlannerPrefs(payload.plannerPrefs),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
@@ -184,7 +216,7 @@ export function migrate(raw: unknown): AppState {
   });
 }
 
-/** Points everything that names a topic that went (v10) at the topic its cards moved to. */
+/** Points everything that names a topic that went (v10, v11) at the topic its cards moved to. */
 function remapTopics(remap: Record<string, string>, state: AppState): AppState {
   if (!Object.keys(remap).length) return state;
   const to = <T extends { topicId?: string }>(x: T): T => (x.topicId && remap[x.topicId] ? { ...x, topicId: remap[x.topicId] } : x);

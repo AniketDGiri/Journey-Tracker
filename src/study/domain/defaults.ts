@@ -4,6 +4,7 @@ import { mergeAlgoCamp } from './algocamp';
 import { applyDsaPatterns } from './dsaPatterns';
 import { applyRisingBrain } from './risingBrain';
 import { applyMik } from './mik';
+import { addSdQuestions, applySdRoadmap } from './sdRoadmap';
 import { emptyNutrition } from './nutrition';
 import { toDayKey } from '../lib/date';
 
@@ -17,13 +18,15 @@ import { toDayKey } from '../lib/date';
  * 8: the DSA tree is organised by pattern (from the DSA patterns sheet), with its problems as cards.
  * 9: DSA becomes the RisingBrain pattern-wise sheet.
  * 10: the codestorywithMIK DSA playlists join the tree as topics (added only; nothing removed).
+ * 11: System Design follows the player's own roadmap (12 phases + cross-cutting topics, domain/sdRoadmap); worked
+ *     cards keep their ids and move into the phases, untouched starter cards the roadmap covers go.
  *
  * Productivity (day, week and month plans) and Questions arrived without a bump on purpose: a copy of the app
  * opened before a bump can't read the newer data, ignores it, and its next save then overwrites
  * everything. Instead, copies that know these fields put them back whenever a save from an
  * older copy arrives without them (store/sync `keepAdded`).
  */
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 export const emptyFitness = (): AppState['fitness'] => ({ activePhaseId: 'phase-0', starts: {}, logs: [] });
 
@@ -69,8 +72,8 @@ export const DEFAULT_SETTINGS: Settings = {
   targetDate: '2027-03-31',
 };
 
-export function createEmptyState(now: Date = new Date(), starterDomains: Domain[] = REAL_STARTER_DOMAINS): AppState {
-  const iso = now.toISOString();
+/** The tree a new journey started with up to v10 (store/pack still rebuilds cards saved then from it). */
+export function v10Tree(iso: string, starterDomains: Domain[] = REAL_STARTER_DOMAINS): Pick<AppState, 'topics' | 'items'> {
   const catalog = buildCatalog(iso, starterDomains);
   // A real journey comes with the AlgoCamp course and DSA by pattern; sample data stays as it was.
   const real = starterDomains === REAL_STARTER_DOMAINS;
@@ -79,7 +82,17 @@ export function createEmptyState(now: Date = new Date(), starterDomains: Domain[
   // DSA is the RisingBrain pattern-wise sheet.
   const rb = real ? applyRisingBrain(patterned.topics, patterned.items, [], [], iso) : patterned;
   // Plus the codestorywithMIK playlists.
-  const { topics, items } = real ? applyMik(rb.topics, rb.items, iso) : rb;
+  return real ? applyMik(rb.topics, rb.items, iso) : rb;
+}
+
+export function createEmptyState(now: Date = new Date(), starterDomains: Domain[] = REAL_STARTER_DOMAINS): AppState {
+  const iso = now.toISOString();
+  const real = starterDomains === REAL_STARTER_DOMAINS;
+  const v10 = v10Tree(iso, starterDomains);
+  // System Design is the roadmap, with its lessons' practice questions.
+  const sd = real ? applySdRoadmap(v10.topics, v10.items, undefined, new Set(), iso) : undefined;
+  const { topics, items } = sd ?? v10;
+  const questions = real ? addSdQuestions(undefined, undefined, toDayKey(now), iso) : undefined;
   return {
     schemaVersion: SCHEMA_VERSION,
     mode: 'real',
@@ -94,6 +107,7 @@ export function createEmptyState(now: Date = new Date(), starterDomains: Domain[
     goals: [],
     fitness: emptyFitness(),
     nutrition: emptyNutrition(),
+    ...(questions ? { questions: questions.questions, questionTopics: questions.questionTopics } : {}),
     achievements: {},
     backlogSince: toDayKey(now),
     planQuestsSince: toDayKey(now),
