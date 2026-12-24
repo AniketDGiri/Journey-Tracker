@@ -1,6 +1,7 @@
-import type { Difficulty, PracticeItem, Topic } from './types';
+import type { Difficulty, Goal, PracticeItem, Topic } from './types';
 import type { Question, QuestionTopic } from './questions';
 import type { Milestone } from './lifePlan';
+import type { TodoState } from './todos';
 import { makeItem } from './catalog';
 import { SD_ASKS, SD_ITEMS, SD_LESSONS, SD_PHASES, type SdItem } from './sdRoadmapData';
 
@@ -361,6 +362,78 @@ export function applySdRoadmap(topics: Topic[], items: PracticeItem[], milestone
   });
 
   return { topics: nextTopics, items: nextItems, remap, milestones: nextMilestones, milestoneChanges, added, moved, removed, uncovered };
+}
+
+/**
+ * The cards from the old System Design tree that v11 kept because you had worked on them (or something referred to
+ * them), but that aren't part of the roadmap. You chose to delete them outright, progress and all (2026-12-24).
+ */
+export const OLD_SD_CARDS = [
+  'hld:ac-system-design-terminologies',
+  'hld:ac-scalability-availability',
+  'item_05265d1132c6', // Server Sent Events
+  'item_c01e295e10d5', // WebHooks & WebSockets Introduction
+  'hld:ac-rest-api-basics',
+  'hld:ac-lsm-trees-build-your-own-database',
+  'item_09c6298a722f', // Pessimistic Locking Vs Optimistic Locking
+  'item_308c3171cd83', // Cassandra Deep Dive
+  'hld:ac-consistency-models-cap-pacelc-pie',
+  'hld:ac-revising-consistency-models',
+  'item_a561b7a72696', // Kafka Broker
+  'item_3a191d021ae2', // Elastic Search Internals
+  'item_d89fd3ceac60', // Monolithic Vs Microservice Architecture
+  'hld:ac-design-patterns-for-scalable-systems',
+  'item_46a9db037990', // Design LeetCode
+];
+
+export interface DropInput {
+  topics: Topic[];
+  items: PracticeItem[];
+  goals: Goal[];
+  questions: Question[] | undefined;
+  milestones: Milestone[] | undefined;
+  todos: TodoState | undefined;
+}
+
+/**
+ * Deletes the old cards: Week Plan goals on them go, questions lose them as a concept, milestones drop them (a
+ * milestone left with no cards loses its link), planner tasks stop standing for their revision, and each phase's
+ * target shrinks by the cards it lost. Activity and study sessions stay as history. Running it again changes nothing.
+ */
+export function dropOldSdCards(s: DropInput, ids: readonly string[] = OLD_SD_CARDS): DropInput & { removed: number } {
+  const gone = new Set(ids.filter((id) => s.items.some((i) => i.id === id)));
+  if (!gone.size) return { ...s, removed: 0 };
+  const lost = new Map<string, number>();
+  for (const i of s.items) if (gone.has(i.id)) lost.set(i.topicId, (lost.get(i.topicId) ?? 0) + 1);
+  const topics = s.topics.map((t) => (lost.has(t.id) && t.target !== undefined ? { ...t, target: Math.max(0, t.target - lost.get(t.id)!) } : t));
+  const questions = s.questions?.map((q) => (q.concepts.some((c) => c.itemId && gone.has(c.itemId)) ? { ...q, concepts: q.concepts.filter((c) => !c.itemId || !gone.has(c.itemId)) } : q));
+  const milestones = s.milestones?.map((m) => {
+    if (m.link?.kind !== 'items' || !m.link.itemIds.some((id) => gone.has(id))) return m;
+    const itemIds = m.link.itemIds.filter((id) => !gone.has(id));
+    if (itemIds.length) return { ...m, link: { kind: 'items' as const, itemIds } };
+    const { link: _link, ...rest } = m;
+    return rest as Milestone;
+  });
+  let todos = s.todos;
+  if (todos && Object.values(todos.meta).some((m) => m.revision && !m.revision.question && gone.has(m.revision.id))) {
+    const meta = Object.fromEntries(
+      Object.entries(todos.meta).map(([k, m]) => {
+        if (!m.revision || m.revision.question || !gone.has(m.revision.id)) return [k, m];
+        const { revision: _revision, ...rest } = m;
+        return [k, rest];
+      }),
+    );
+    todos = { ...todos, meta };
+  }
+  return {
+    topics,
+    items: s.items.filter((i) => !gone.has(i.id)),
+    goals: s.goals.filter((g) => !gone.has(g.itemId)),
+    questions,
+    milestones,
+    todos,
+    removed: gone.size,
+  };
 }
 
 /** Where a roadmap card key sits (for reports). */

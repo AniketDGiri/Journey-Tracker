@@ -5,7 +5,7 @@ import { mergeAlgoCamp } from '../domain/algocamp';
 import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
 import { applyMik } from '../domain/mik';
-import { addSdQuestions, applySdRoadmap } from '../domain/sdRoadmap';
+import { addSdQuestions, applySdRoadmap, dropOldSdCards } from '../domain/sdRoadmap';
 import { packState, unpackItems } from './pack';
 import { emptyNutrition } from '../domain/nutrition';
 import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
@@ -138,7 +138,7 @@ export function migrate(raw: unknown): AppState {
   let lifePlan = cleanLifePlan(payload.lifePlan);
   let questions = cleanQuestions(payload.questions);
   let questionTopics = cleanQuestionTopics(payload.questionTopics);
-  const todos = cleanTodos(payload.todos);
+  let todos = cleanTodos(payload.todos);
   const sessions = (Array.isArray(payload.sessions) ? payload.sessions : []) as AppState['sessions'];
   const activeSession = isObj(payload.activeSession) ? (payload.activeSession as unknown as AppState['activeSession']) : undefined;
   if (version < 11 && mode === 'real') {
@@ -167,6 +167,16 @@ export function migrate(raw: unknown): AppState {
     const asked = addSdQuestions(questions, questionTopics, toDayKey(now), now.toISOString(), 'phases');
     questions = asked.questions;
     questionTopics = asked.questionTopics;
+  }
+  // v12 → v13: the old-tree System Design cards v11 kept are deleted, with what pointed at them. Once.
+  if (version < 13 && mode === 'real') {
+    const dropped = dropOldSdCards({ topics: topicList, items: itemList, goals: goalList, questions, milestones: lifePlan?.milestones, todos });
+    topicList = dropped.topics;
+    itemList = dropped.items;
+    goalList = dropped.goals;
+    questions = dropped.questions;
+    todos = dropped.todos;
+    if (lifePlan && dropped.milestones) lifePlan = { ...lifePlan, milestones: dropped.milestones };
   }
 
   return remapTopics(remap, {

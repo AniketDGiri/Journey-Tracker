@@ -21,13 +21,14 @@ import { toDayKey } from '../lib/date';
  * 11: System Design follows the player's own roadmap (12 phases + cross-cutting topics, domain/sdRoadmap); worked
  *     cards keep their ids and move into the phases, untouched starter cards go.
  * 12: each roadmap phase's practice exercises and typical interview questions join System Design → Questions.
+ * 13: the 15 old-tree System Design cards v11 kept are deleted (domain/sdRoadmap `OLD_SD_CARDS`), as the player chose.
  *
  * Productivity (day, week and month plans) and Questions arrived without a bump on purpose: a copy of the app
  * opened before a bump can't read the newer data, ignores it, and its next save then overwrites
  * everything. Instead, copies that know these fields put them back whenever a save from an
  * older copy arrives without them (store/sync `keepAdded`).
  */
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 export const emptyFitness = (): AppState['fitness'] => ({ activePhaseId: 'phase-0', starts: {}, logs: [] });
 
