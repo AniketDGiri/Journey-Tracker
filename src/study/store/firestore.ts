@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
+import { cleanFitnessOS, cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
 import { absorbLegacy, dropsAnything, migrateLegacy, staleNotice } from './sync';
 import { packState } from './pack';
 
@@ -134,6 +134,7 @@ export class FirestoreAdapter implements StorageAdapter {
       if (state.todos) window.localStorage.setItem(this.todosKey, JSON.stringify(state.todos));
       if (state.timeBlocks) window.localStorage.setItem(this.todosKey + '.blocks', JSON.stringify(state.timeBlocks));
       if (state.plannerPrefs) window.localStorage.setItem(this.todosKey + '.prefs', JSON.stringify(state.plannerPrefs));
+      if (state.fitnessOS) window.localStorage.setItem(this.fitnessOSKey, JSON.stringify(state.fitnessOS));
     } catch {
       /* storage full or blocked: the server copy is still there */
     }
@@ -160,6 +161,20 @@ export class FirestoreAdapter implements StorageAdapter {
   /** The to-do inbox, kept the same way as the plans. */
   private get todosKey() {
     return `ascend.todos.${this.uid}`;
+  }
+
+  /** FitnessOS tracking (Fitness tabs), kept the same way as the plans. */
+  private get fitnessOSKey() {
+    return `ascend.fitnessOS.${this.uid}`;
+  }
+
+  private savedFitnessOS(): AppState['fitnessOS'] {
+    try {
+      const raw = window.localStorage.getItem(this.fitnessOSKey);
+      return raw ? cleanFitnessOS(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private savedPlannerPrefs(): AppState['plannerPrefs'] {
@@ -407,6 +422,15 @@ export class FirestoreAdapter implements StorageAdapter {
         state = { ...state, plannerPrefs };
         changed = true;
         this.notice = 'Restored your day templates, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
+    if (state && !state.fitnessOS) {
+      const fitnessOS = this.savedFitnessOS();
+      if (fitnessOS) {
+        state = { ...state, fitnessOS };
+        changed = true;
+        this.notice = 'Restored your fitness log, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 

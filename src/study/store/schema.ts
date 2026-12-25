@@ -14,6 +14,7 @@ import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
 import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type LifeReview, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
+import { FITNESS_GOALS, emptyFitnessOS, type FitnessDayEntry, type FitnessGoal, type FitnessOSState, type FitnessProfile, type WaistEntry } from '../domain/fitnessOS';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
 /** Validation + migration for persisted and imported data. */
@@ -231,6 +232,7 @@ export function migrate(raw: unknown): AppState {
     todos,
     timeBlocks: cleanTimeBlocks(payload.timeBlocks),
     plannerPrefs: cleanPlannerPrefs(payload.plannerPrefs),
+    fitnessOS: cleanFitnessOS(payload.fitnessOS),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -653,6 +655,47 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
     }
   }
   return { areas, goals, milestones, events, taskLinks, weekLinks, trips, fitness, reviews };
+}
+
+/** FitnessOS tracking, or nothing if never used (see store/sync `keepAdded`). Out-of-range numbers are dropped, never clamped. */
+export function cleanFitnessOS(v: unknown): FitnessOSState | undefined {
+  if (!isObj(v)) return undefined;
+  const base = emptyFitnessOS();
+  const n = (x: unknown, lo: number, hi: number) => (typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? x : undefined);
+  const p = isObj(v.profile) ? v.profile : {};
+  const profile: FitnessProfile = {
+    firstName: typeof p.firstName === 'string' ? p.firstName.trim().slice(0, 60) : '',
+    goal: FITNESS_GOALS.some((g) => g.id === p.goal) ? (p.goal as FitnessGoal) : base.profile.goal,
+    ...(isDayKey(p.startDate) ? { startDate: p.startDate } : {}),
+    ...(n(p.startWeightKg, 25, 300) !== undefined ? { startWeightKg: p.startWeightKg as number } : {}),
+    ...(n(p.startUpperWaistIn, 10, 90) !== undefined ? { startUpperWaistIn: p.startUpperWaistIn as number } : {}),
+    ...(n(p.startLowerWaistIn, 10, 90) !== undefined ? { startLowerWaistIn: p.startLowerWaistIn as number } : {}),
+  };
+  const t = isObj(v.targets) ? v.targets : {};
+  const targets = { ...(n(t.steps, 0, 100000) !== undefined ? { steps: t.steps as number } : {}), ...(n(t.sleepH, 0, 24) !== undefined ? { sleepH: t.sleepH as number } : {}) };
+  const days: Record<string, FitnessDayEntry> = {};
+  if (isObj(v.days))
+    for (const [k, d] of Object.entries(v.days)) {
+      if (!isDayKey(k) || !isObj(d)) continue;
+      const e: FitnessDayEntry = { at: str(d.at) };
+      if (n(d.cal, 0, 10000) !== undefined) e.cal = d.cal as number;
+      if (n(d.protein, 0, 1000) !== undefined) e.protein = d.protein as number;
+      if (n(d.steps, 0, 200000) !== undefined) e.steps = d.steps as number;
+      if (n(d.sleepH, 0, 24) !== undefined) e.sleepH = d.sleepH as number;
+      if (d.workout === true) e.workout = true;
+      if (typeof d.notes === 'string' && d.notes.trim()) e.notes = d.notes.slice(0, 500);
+      days[k] = e;
+    }
+  const waist: Record<string, WaistEntry> = {};
+  if (isObj(v.waist))
+    for (const [k, w] of Object.entries(v.waist)) {
+      if (!isDayKey(k) || !isObj(w)) continue;
+      const e: WaistEntry = { at: str(w.at) };
+      if (n(w.upper, 10, 90) !== undefined) e.upper = w.upper as number;
+      if (n(w.lower, 10, 90) !== undefined) e.lower = w.lower as number;
+      if (e.upper !== undefined || e.lower !== undefined) waist[k] = e;
+    }
+  return { profile, targets, days, waist };
 }
 
 /** The money tracker, or nothing if never used (see store/sync `keepAdded`). */

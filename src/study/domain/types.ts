@@ -8,6 +8,7 @@ import type { TodoState } from './todos';
 import type { MoneyState } from './money';
 import type { LifePlanState } from './lifePlan';
 import type { PlannerPrefs } from './templates';
+import type { FitnessOSState } from './fitnessOS';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -339,6 +340,8 @@ export interface AppState {
   timeBlocks?: Record<DayKey, BlockEvent[]>;
   /** Planner preferences such as saved day templates. Absent until first used. */
   plannerPrefs?: PlannerPrefs;
+  /** FitnessOS tracking (Fitness → Progress, Daily log, Setup): profile, goal, daily log, weekly waist. Absent until first used. */
+  fitnessOS?: FitnessOSState;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

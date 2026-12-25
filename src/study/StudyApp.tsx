@@ -40,7 +40,7 @@ import { Overview } from './views/Overview';
 import { Year } from './views/Year';
 import { Goals } from './views/Goals';
 import { Travel } from './views/Travel';
-import { Fitness } from './views/Fitness';
+import { FitnessPage } from './views/FitnessOS';
 import { Reviews } from './views/Reviews';
 import { Insights } from './views/Insights';
 import { MoneySheetWatcher } from './components/MoneySync';
@@ -187,7 +187,7 @@ function Routes() {
   if (route === 'year') return <Year />;
   if (route === 'goals') return <Goals />;
   if (route === 'travel') return <Travel />;
-  if (route === 'fitness') return <Fitness />;
+  if (route === 'fitness') return <FitnessPage />;
   if (route === 'reviews') return <Reviews />;
   if (route === 'insights') return <Insights />;
   if (route === 'calendar') return <GrowthCalendarPage />;

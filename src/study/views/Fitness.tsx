@@ -13,7 +13,7 @@ import { Button, Empty, Panel } from '../components/ui';
 import { GoalRow } from '../components/lifePlan';
 
 /**
- * Plan → Fitness: your own schedule and targets, and how consistently you keep them. Sessions,
+ * Fitness → Training plan → Consistency: your own schedule and targets, and how consistently you keep them. Sessions,
  * cardio and records come from the workout log; weight from your weigh-ins.
  */
 
@@ -25,7 +25,7 @@ const KIND_STYLE: Record<DayKind, { bg: string; label: string }> = {
   future: { bg: 'transparent', label: 'Not yet' },
 };
 
-export function Fitness() {
+export function FitnessConsistency() {
   const { state, act, today } = useStore();
   const { navigate } = useUI();
   const plan = fitnessPlanOf(state);
@@ -45,7 +45,7 @@ export function Fitness() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="num text-xs tracking-[0.18em] text-arc-soft">[ FITNESS ]</p>
-          <h1 className="mt-1 text-2xl font-semibold">Training consistency</h1>
+          <h2 className="mt-1 text-2xl font-semibold">Training consistency</h2>
           <p className="mt-0.5 text-sm text-ink-muted">Your schedule, your targets, and how well this week and the last few months kept them.</p>
         </div>
         <Button size="sm" variant="primary" onClick={() => navigate('workout')}>
