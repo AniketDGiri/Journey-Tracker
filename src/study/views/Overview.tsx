@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { MONEY_HIDDEN } from '../lib/features';
 import { AlertTriangle, ArrowRight, CalendarDays, Check, Compass, Flag, ListOrdered, Plus, Target } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { readPlan } from '../engine/lifePlanRead';
@@ -359,7 +360,7 @@ function Signals() {
   const fitTone = avg >= plan.sessionsPerWeek ? 'text-jade' : avg >= plan.sessionsPerWeek * 0.75 ? 'text-ember-soft' : 'text-rose';
   const moneyTone = !t.monthlySavings ? 'text-ink' : month.saved >= t.monthlySavings ? 'text-jade' : 'text-ember-soft';
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className={cn('grid gap-3', MONEY_HIDDEN ? 'md:grid-cols-2' : 'md:grid-cols-3')}>
       <button type="button" className={card} onClick={() => navigate('fitness')}>
         <span className="st-label flex items-center gap-1.5">
           <Dumbbell size={13} aria-hidden="true" /> Fitness
@@ -374,7 +375,7 @@ function Signals() {
         </span>
         <span className="text-xs text-ink-muted">{avg.toFixed(1)} a week over the last 4 weeks</span>
       </button>
-      <button type="button" className={card} onClick={() => navigate('money')}>
+      {!MONEY_HIDDEN && <button type="button" className={card} onClick={() => navigate('money')}>
         <span className="st-label flex items-center gap-1.5">
           <Wallet size={13} aria-hidden="true" /> Saving
         </span>
@@ -391,7 +392,7 @@ function Signals() {
         ) : (
           <span className="text-xs text-ink-muted">Set savings targets in Money → Plan to see if you’re on pace.</span>
         )}
-      </button>
+      </button>}
       <button type="button" className={card} onClick={() => navigate('travel')}>
         <span className="st-label flex items-center gap-1.5">
           <Plane size={13} aria-hidden="true" /> Next trip

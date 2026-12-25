@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { CalendarCheck, ChevronRight, Dumbbell, LineChart, NotebookPen, Settings2, Utensils } from 'lucide-react';
+import { CalendarCheck, Check, ChevronLeft, ChevronRight, Dumbbell, LineChart, NotebookPen, Settings2, Utensils } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { FITNESS_GOALS, FITNESS_WEEKS, type FitnessGoal } from '../domain/fitnessOS';
-import { fitnessOSOf, progressOf, setDayEntry, setDayWeight, setFitnessOSTargets, setFitnessProfile, setWeekWaist, startDateOf, targetsOf, weekOf, weekRows, type DayRow, type DayPatch, type WeekRow } from '../engine/fitnessOS';
+import { fitnessOSOf, progressOf, setDayEntry, setDayWeight, setFitnessOSTargets, setFitnessProfile, setWeekWaist, startDateOf, targetsOf, weekOf, weekRow, weekRows, type DayRow, type DayPatch, type WeekRow } from '../engine/fitnessOS';
 import { setNutritionTargets } from '../engine/nutrition';
 import { setFitnessTargets } from '../engine/fitnessPlan';
-import { parseDayKey } from '../lib/date';
+import { addDays, parseDayKey } from '../lib/date';
+import { getPhase } from '../engine/fitness';
+import { isCardioOnly } from '../domain/fitness';
 import { cn } from '../lib/cn';
 import { Button, Panel, Segmented } from '../components/ui';
 import { FitnessConsistency } from './Fitness';
@@ -198,6 +200,8 @@ function ProgressTab({ onLogToday, onSetup }: { onLogToday: () => void; onSetup:
         </div>
       </div>
 
+      <DayCard onOpenLog={onLogToday} />
+
       <div className="grid gap-5 lg:grid-cols-12">
         <Panel title="Targets" className="lg:col-span-5">
           <label className="flex flex-col gap-1 text-xs text-ink-soft">
@@ -289,6 +293,111 @@ function ProgressTab({ onLogToday, onSetup }: { onLogToday: () => void; onSetup:
       <WeeklySummary weeks={weeks} current={current} />
     </>
   );
+}
+
+// ── Day card ─────────────────────────────────────────────────────────────
+
+/**
+ * What's done on a day, at a glance: the six Daily log entries (done = logged; the number turns
+ * green when it meets its target) and the workouts logged that day. The strip below picks a day
+ * of the current week.
+ */
+function DayCard({ onOpenLog }: { onOpenLog: () => void }) {
+  const { state, today } = useStore();
+  const [day, setDay] = useState(today);
+  const start = startDateOf(state, today);
+  const t = targetsOf(state);
+  const wk = weekOf(start, day);
+  const week = weekRow(state, start, Math.max(0, wk), today);
+  const d = week.days.find((x) => x.date === day) ?? week.days[0];
+  const logs = state.fitness.logs.filter((l) => l.date === day);
+  const workoutNames = logs.map((l) => {
+    if (isCardioOnly(l)) return `Cardio ${l.cardioMin} min`;
+    const w = getPhase(l.phaseId)?.workouts.find((x) => x.id === l.workoutId);
+    return `${w?.code ?? 'Workout'}${l.durationMin ? ` · ${l.durationMin} min` : ''}${l.cardioMin ? ` + ${l.cardioMin} min cardio` : ''}`;
+  });
+  const items = dayItems(d, t, logs.length);
+  const done = items.filter((i) => i.done).length;
+  const isToday = day === today;
+  return (
+    <section className="st-panel p-4 sm:p-5" aria-label="Day summary">
+      <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="st-label">{isToday ? 'Today' : dayLabel(day)}</h2>
+        <span className={cn('num rounded-full px-2 py-0.5 text-xs font-semibold', done === items.length ? 'bg-jade/15 text-jade' : done === 0 ? 'bg-surface-3 text-ink-muted' : 'bg-violet/15 text-violet-soft')}>
+          {done} of {items.length} done
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label="Previous day" disabled={day <= start} onClick={() => setDay(addDays(day, -1))}>
+            <ChevronLeft size={16} />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Next day" disabled={day >= today} onClick={() => setDay(addDays(day, 1))}>
+            <ChevronRight size={16} />
+          </Button>
+          <Button size="sm" variant="secondary" onClick={onOpenLog}>
+            Log in Daily log <ChevronRight size={14} aria-hidden="true" />
+          </Button>
+        </div>
+      </header>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {items.map((i) => (
+          <div key={i.label} className={cn('rounded-lg border p-2.5', i.done ? 'border-line' : 'border-dashed border-line')}>
+            <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-ink-muted">
+              <span className={cn('grid h-3.5 w-3.5 place-items-center rounded-full', i.done ? 'bg-jade text-white' : 'border border-line-strong')} aria-hidden="true">
+                {i.done && <Check size={9} strokeWidth={3} />}
+              </span>
+              {i.label}
+              <span className="sr-only">{i.done ? 'done' : 'not done'}</span>
+            </p>
+            <p className={cn('num mt-1 text-base font-semibold', !i.done ? 'text-ink-faint' : i.met === true ? 'text-jade' : i.met === false ? 'text-ember-soft' : 'text-ink')}>{i.value}</p>
+            <p className="truncate text-[10px] text-ink-muted">{i.label === 'Workout' && workoutNames.length ? workoutNames.join(', ') : i.sub}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 grid grid-cols-7 gap-1.5" role="group" aria-label="Days of this week">
+        {week.days.map((x) => {
+          const n = dayItems(x, t, state.fitness.logs.filter((l) => l.date === x.date).length).filter((i) => i.done).length;
+          return (
+            <button
+              key={x.date}
+              type="button"
+              disabled={x.future || x.date < start}
+              onClick={() => setDay(x.date)}
+              aria-pressed={x.date === day}
+              title={`${dayLabel(x.date)}: ${n} of 6 done${x.workout ? ', workout' : ''}`}
+              className={cn('flex flex-col items-center gap-1 rounded-md border px-1 py-1.5 text-[10px] transition-colors disabled:opacity-40', x.date === day ? 'border-violet/60 bg-violet/10 text-violet-soft' : 'border-line text-ink-muted hover:text-ink')}
+            >
+              <span>{parseDayKey(x.date).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+              <span className="flex h-1.5 w-full max-w-[44px] overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+                <span className={cn('h-full', n === 6 ? 'bg-jade' : 'bg-violet')} style={{ width: `${(n / 6) * 100}%` }} />
+              </span>
+              <span className="num">{x.future ? '' : `${n}/6`}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+interface DayItem {
+  label: string;
+  done: boolean;
+  /** Target met (green) or missed (amber); undefined when there's no target to compare with. */
+  met?: boolean;
+  value: string;
+  sub: string;
+}
+
+/** `sessions`: workouts logged that day (strength and cardio-only). */
+function dayItems(d: DayRow, t: ReturnType<typeof targetsOf>, sessions = 0): DayItem[] {
+  return [
+    { label: 'Weight', done: d.weight !== undefined, value: d.weight !== undefined ? `${f1(d.weight)} kg` : '—', sub: 'morning weigh-in' },
+    { label: 'Calories', done: d.cal !== undefined, met: d.cal === undefined ? undefined : d.cal <= t.cal, value: d.cal !== undefined ? f0(d.cal) : '—', sub: `target ${t.cal.toLocaleString()}${d.calFromMeals ? ' · from meals' : ''}` },
+    { label: 'Protein', done: d.protein !== undefined, met: d.protein === undefined ? undefined : d.protein >= t.protein, value: d.protein !== undefined ? `${f0(d.protein)} g` : '—', sub: `target ${t.protein} g` },
+    { label: 'Steps', done: d.steps !== undefined, met: d.steps === undefined || t.steps === undefined ? undefined : d.steps >= t.steps, value: d.steps !== undefined ? f0(d.steps) : '—', sub: t.steps !== undefined ? `target ${t.steps.toLocaleString()}` : 'no target set' },
+    { label: 'Sleep', done: d.sleepH !== undefined, met: d.sleepH === undefined || t.sleepH === undefined ? undefined : d.sleepH >= t.sleepH, value: d.sleepH !== undefined ? `${f1(d.sleepH)} h` : '—', sub: t.sleepH !== undefined ? `target ${t.sleepH.toFixed(1)} h` : 'no target set' },
+    { label: 'Workout', done: d.workout || sessions > 0, value: sessions ? `${sessions} logged` : d.workout ? 'Done' : '—', sub: d.workout ? 'ticked in Daily log' : `${t.trainingDays} a week` },
+  ];
 }
 
 function TargetField({ label, children }: { label: string; children: ReactNode }) {

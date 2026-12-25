@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { CheckCircle2, LogOut, Moon, Sparkles, Sun, TriangleAlert, X } from 'lucide-react';
 import { AppStoreProvider, useStore } from './store/AppStore';
 import { UIProvider, useUI } from './store/ui';
@@ -34,7 +34,7 @@ import { Productivity } from './views/Productivity';
 import { ProdWatcher } from './components/productivity';
 import { TodoPage } from './components/todos';
 import { LifeStrip, LifeWatcher } from './components/life';
-import { LIFE_HIDDEN, LIFE_ROUTES } from './lib/features';
+import { LIFE_HIDDEN, LIFE_ROUTES, MONEY_HIDDEN } from './lib/features';
 import { Money } from './views/Money';
 import { Overview } from './views/Overview';
 import { Year } from './views/Year';
@@ -166,6 +166,13 @@ function WithLife({ children }: { children: ReactNode }) {
   );
 }
 
+/** Sends a hidden page's address on to another page (so the header and menu follow too). */
+function GoTo({ route }: { route: Parameters<ReturnType<typeof useUI>['navigate']>[0] }) {
+  const { navigate } = useUI();
+  useEffect(() => navigate(route), [navigate, route]);
+  return null;
+}
+
 function Routes() {
   const { route } = useUI();
   const { state } = useStore();
@@ -181,7 +188,7 @@ function Routes() {
   // Planning the day, week and month doesn't depend on study onboarding either.
   if (route === 'productivity') return <Productivity />;
   if (route === 'todo') return <TodoPage />;
-  if (route === 'money') return <Money />;
+  if (route === 'money') return MONEY_HIDDEN ? <GoTo route="overview" /> : <Money />;
   // The life plan doesn't depend on study onboarding either.
   if (route === 'overview') return <Overview />;
   if (route === 'year') return <Year />;

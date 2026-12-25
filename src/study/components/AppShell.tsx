@@ -41,7 +41,7 @@ import { cn } from '../lib/cn';
 import { Bar, Button } from './ui';
 import { sessionElapsedMs, toggleSessionPause } from '../engine/actions';
 import { Sigil } from './Sigil';
-import { LIFE_HIDDEN, LIFE_ROUTES } from '../lib/features';
+import { LIFE_HIDDEN, LIFE_ROUTES, MONEY_HIDDEN } from '../lib/features';
 
 type Group = 'growth' | 'study' | 'productivity' | 'life' | 'system';
 const GROUPS: { id: Group; label: string }[] = [
@@ -175,7 +175,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
   }, [open]);
 
   // Without gamification the Quests page is just the planner.
-  const navItems = NAV.filter((n) => !(LIFE_HIDDEN && n.group === 'life')).map((n) => (n.route === 'quests' && !state.settings.gamification ? { ...n, label: 'Planner' } : n));
+  const navItems = NAV.filter((n) => !(LIFE_HIDDEN && n.group === 'life') && !(MONEY_HIDDEN && n.route === 'money')).map((n) => (n.route === 'quests' && !state.settings.gamification ? { ...n, label: 'Planner' } : n));
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[236px_1fr]">

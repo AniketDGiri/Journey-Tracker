@@ -11,3 +11,10 @@ export const LIFE_HIDDEN = true;
  * logs workouts through it (agreed 2026-12-22), though it has no menu entry of its own.
  */
 export const LIFE_ROUTES = ['life', 'personal', 'time', 'nutrition'] as const;
+
+/**
+ * The Money page (entries, budgets, savings plan, shared sheet). Hidden since 2026-12-25 at the
+ * player's request: no menu entry, no Overview card, and #/money opens Overview. Money data is
+ * kept and still syncs, so other pages that read it (Insights, Reviews, Travel) are unchanged.
+ */
+export const MONEY_HIDDEN = true;
