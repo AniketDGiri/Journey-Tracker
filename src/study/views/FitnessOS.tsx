@@ -290,6 +290,12 @@ function ProgressTab({ onLogToday, onSetup }: { onLogToday: () => void; onSetup:
         <Panel title="Calories (weekly average, kcal)">
           <WeekChart weeks={shown} current={current} unit="kcal" bars series={[{ name: 'Avg calories', color: C_CAL, values: shown.map((w) => w.cal) }]} reference={{ value: t.cal, label: `target ${t.cal.toLocaleString()}` }} />
         </Panel>
+        <Panel title="Protein (weekly average, g)">
+          <WeekChart weeks={shown} current={current} unit="g" bars series={[{ name: 'Avg protein', color: C_CAL, values: shown.map((w) => w.protein) }]} reference={{ value: t.protein, label: `target ${t.protein} g` }} />
+        </Panel>
+        <Panel title="Steps (weekly average)">
+          <WeekChart weeks={shown} current={current} unit="steps" bars series={[{ name: 'Avg steps', color: C_CAL, values: shown.map((w) => w.steps) }]} reference={t.steps !== undefined ? { value: t.steps, label: `target ${t.steps.toLocaleString()}` } : undefined} />
+        </Panel>
       </div>
 
       <WeeklySummary weeks={weeks} current={current} />
