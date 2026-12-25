@@ -296,6 +296,9 @@ function ProgressTab({ onLogToday, onSetup }: { onLogToday: () => void; onSetup:
         <Panel title="Steps (weekly average)">
           <WeekChart weeks={shown} current={current} unit="steps" bars series={[{ name: 'Avg steps', color: C_CAL, values: shown.map((w) => w.steps) }]} reference={t.steps !== undefined ? { value: t.steps, label: `target ${t.steps.toLocaleString()}` } : undefined} />
         </Panel>
+        <Panel title="Sleep (weekly average, hours)">
+          <WeekChart weeks={shown} current={current} unit="h" decimals={1} bars series={[{ name: 'Avg sleep', color: C_CAL, values: shown.map((w) => w.sleepH) }]} reference={t.sleepH !== undefined ? { value: t.sleepH, label: `target ${t.sleepH.toFixed(1)} h` } : undefined} />
+        </Panel>
       </div>
 
       <WeeklySummary weeks={weeks} current={current} />
