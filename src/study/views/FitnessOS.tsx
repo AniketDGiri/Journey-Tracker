@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { CalendarCheck, Check, ChevronLeft, ChevronRight, Dumbbell, LineChart, NotebookPen, Settings2, Utensils } from 'lucide-react';
+import { BarChart3, CalendarCheck, Check, ChevronLeft, ChevronRight, Dumbbell, LineChart, NotebookPen, Settings2, Utensils } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { FITNESS_GOALS, FITNESS_WEEKS, type FitnessGoal } from '../domain/fitnessOS';
-import { fitnessOSOf, progressOf, setDayEntry, setDayWeight, setFitnessOSTargets, setFitnessProfile, setWeekWaist, startDateOf, targetsOf, weekOf, weekRow, weekRows, type DayRow, type DayPatch, type WeekRow } from '../engine/fitnessOS';
+import { fitnessOSOf, progressOf, setDayEntry, setDayWeight, setFitnessOSTargets, setFitnessProfile, setWeekWaist, bucketOf, monthBuckets, periodStats, startDateOf, targetsOf, weekOf, weekRow, weekRows, type Bucket, type DayRow, type DayPatch, type WeekRow } from '../engine/fitnessOS';
 import { setNutritionTargets } from '../engine/nutrition';
 import { setFitnessTargets } from '../engine/fitnessPlan';
-import { addDays, parseDayKey } from '../lib/date';
+import { addDays, addMonths, monthYear, parseDayKey, startOfMonth } from '../lib/date';
 import { getPhase } from '../engine/fitness';
 import { isCardioOnly } from '../domain/fitness';
 import { cn } from '../lib/cn';
@@ -20,12 +20,13 @@ import { Nutrition } from './Nutrition';
  * days and logged workouts are the app's existing data; the rest is `fitnessOS` (domain/fitnessOS).
  */
 
-type Tab = 'progress' | 'log' | 'training' | 'diet' | 'setup';
+type Tab = 'progress' | 'log' | 'training' | 'diet' | 'dashboard' | 'setup';
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'progress', label: 'Progress', icon: <LineChart size={14} aria-hidden="true" /> },
   { id: 'log', label: 'Daily log', icon: <NotebookPen size={14} aria-hidden="true" /> },
   { id: 'training', label: 'Training plan', icon: <Dumbbell size={14} aria-hidden="true" /> },
   { id: 'diet', label: 'Diet plan', icon: <Utensils size={14} aria-hidden="true" /> },
+  { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 size={14} aria-hidden="true" /> },
   { id: 'setup', label: 'Setup', icon: <Settings2 size={14} aria-hidden="true" /> },
 ];
 const TAB_KEY = 'ascend.fitness.tab';
@@ -85,6 +86,7 @@ export function FitnessPage() {
       {tab === 'log' && <DailyLogTab jump={jump} onSetup={() => setTab('setup')} />}
       {tab === 'training' && <TrainingTab />}
       {tab === 'diet' && <Nutrition />}
+      {tab === 'dashboard' && <DashboardTab />}
       {tab === 'setup' && <SetupTab onDone={() => setTab('progress')} />}
     </div>
   );
@@ -485,14 +487,14 @@ interface Series {
 }
 
 /** Round axis bounds and 3–6 ticks on 1/2/2.5/5 × 10ⁿ steps. */
-function niceScale(min: number, max: number) {
+function niceScale(min: number, max: number, minStep = 0) {
   if (max === min) {
     max += 1;
     min = Math.max(0, min - 1);
   }
   const raw = (max - min) / 4;
   const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw) ?? 10 * mag;
+  const step = Math.max(minStep, [1, 2, 2.5, 5, 10].map((m) => m * mag).find((x) => x >= raw) ?? 10 * mag);
   const lo = Math.floor(min / step) * step;
   const hi = Math.ceil(max / step) * step;
   const ticks: number[] = [];
@@ -500,8 +502,15 @@ function niceScale(min: number, max: number) {
   return { lo, hi, ticks };
 }
 
-/** One-axis weekly chart: lines (gaps where a week has no value) or bars, a dashed reference line, crosshair + tooltip on hover. */
-function WeekChart({ weeks, series, current, unit, decimals = 0, bars, reference }: { weeks: WeekRow[]; series: Series[]; current: number; unit: string; decimals?: number; bars?: boolean; reference?: { value: number; label: string } }) {
+type ChartProps = { series: Series[]; current: number; unit: string; decimals?: number; bars?: boolean; reference?: { value: number; label: string }; empty?: string };
+
+/** A chart over the workbook's weeks (W1, W2, …). */
+function WeekChart({ weeks, ...rest }: ChartProps & { weeks: WeekRow[] }) {
+  return <Chart {...rest} labels={weeks.map((w) => ({ short: `W${w.index + 1}`, long: `Week ${w.index + 1} · ${shortDate(w.start)}–${shortDate(w.end)}` }))} />;
+}
+
+/** One-axis chart: lines (gaps where a slot has no value) or bars, a dashed reference line, crosshair + tooltip on hover. */
+function Chart({ labels, series, current, unit, decimals = 0, bars, reference, empty }: ChartProps & { labels: { short: string; long: string }[] }) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 320;
   const H = 150;
@@ -511,12 +520,12 @@ function WeekChart({ weeks, series, current, unit, decimals = 0, bars, reference
   if (!all.length)
     return (
       <div className="grid h-[150px] place-items-center rounded-lg border border-dashed border-line px-4 text-center text-xs text-ink-muted">
-        {series.length > 1 ? 'Type your waist numbers in the Weekly summary below to draw this chart.' : 'Log a few days in the Daily log to draw this chart.'}
+        {empty ?? (series.length > 1 ? 'Type your waist numbers in the Weekly summary below to draw this chart.' : 'Log a few days in the Daily log to draw this chart.')}
       </div>
     );
   const vals = reference ? [...all, reference.value] : all;
-  const { lo, hi, ticks } = niceScale(bars ? 0 : Math.min(...vals), Math.max(...vals));
-  const n = weeks.length;
+  const { lo, hi, ticks } = niceScale(bars ? 0 : Math.min(...vals), Math.max(...vals), decimals ? 0 : 1);
+  const n = labels.length;
   const pw = W - pad.l - pad.r;
   const ph = H - pad.t - pad.b;
   const step = pw / n;
@@ -545,7 +554,7 @@ function WeekChart({ weeks, series, current, unit, decimals = 0, bars, reference
     return d;
   });
 
-  const tip = hover !== null ? weeks[hover] : null;
+  const tip = hover !== null ? labels[hover] : null;
   const bw = Math.max(2, Math.min(18, step - 2));
 
   return (
@@ -559,7 +568,7 @@ function WeekChart({ weeks, series, current, unit, decimals = 0, bars, reference
           ))}
         </div>
       )}
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full touch-none select-none" role="img" aria-label={`${series.map((s) => s.name).join(' and ')} by week, ${unit}`} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full touch-none select-none" role="img" aria-label={`${series.map((s) => s.name).join(' and ')}, ${unit}: ${labels.map((l, i) => `${l.short} ${series.map((s) => (s.values[i] !== undefined ? fmt(s.values[i]!) : 'none')).join('/')}`).join(', ')}`} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
         {ticks.map((tv) => (
           <g key={tv}>
             <line x1={pad.l} x2={W - pad.r} y1={y(tv)} y2={y(tv)} stroke="currentColor" className="text-line" strokeWidth={0.5} />
@@ -585,10 +594,10 @@ function WeekChart({ weeks, series, current, unit, decimals = 0, bars, reference
               </g>
             ))}
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ph} stroke="currentColor" className="text-ink-faint" strokeWidth={0.75} />}
-        {weeks.map((w, i) =>
+        {labels.map((l, i) =>
           i % labelEvery === 0 || i === n - 1 ? (
-            <text key={w.start} x={x(i)} y={H - 6} textAnchor="middle" fontSize="8.5" fill="currentColor" className={i === current ? 'text-violet-soft' : 'text-ink-faint'}>
-              W{i + 1}
+            <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="8.5" fill="currentColor" className={i === current ? 'text-violet-soft' : 'text-ink-faint'}>
+              {l.short}
             </text>
           ) : null,
         )}
@@ -601,7 +610,7 @@ function WeekChart({ weeks, series, current, unit, decimals = 0, bars, reference
       {tip && (
         <div className="pointer-events-none absolute top-6 z-10 min-w-[130px] rounded-md border border-line-strong bg-surface-2 px-2.5 py-1.5 text-[11px] shadow-lg" style={{ left: `${Math.min(70, Math.max(0, (x(hover!) / W) * 100 - 15))}%` }}>
           <p className="font-medium text-ink">
-            Week {tip.index + 1} · {shortDate(tip.start)}–{shortDate(tip.end)}
+            {tip.long}
           </p>
           {series.map((s) => (
             <p key={s.name} className="flex items-center gap-1.5 text-ink-soft">
@@ -791,6 +800,101 @@ function TrainingTab() {
         ]}
       />
       {view === 'workout' ? <Workout /> : <FitnessConsistency />}
+    </>
+  );
+}
+
+// ── Dashboard ────────────────────────────────────────────────────────────
+
+/** A week by day, or a month by week: what was logged and how often each target was met. */
+function DashboardTab() {
+  const { state, today } = useStore();
+  const [mode, setMode] = useState<'week' | 'month'>('week');
+  const [anchor, setAnchor] = useState(today);
+  const start = startDateOf(state, today);
+  const t = targetsOf(state);
+  const p = progressOf(state, today);
+
+  let buckets: Bucket[];
+  let title: string;
+  let atEnd: boolean;
+  let atStart: boolean;
+  if (mode === 'week') {
+    const wk = Math.max(0, weekOf(start, anchor));
+    const w = weekRow(state, start, wk, today);
+    buckets = w.days.map((d) => bucketOf([d], parseDayKey(d.date).toLocaleDateString(undefined, { weekday: 'short' }), dayLabel(d.date), d.date === today));
+    title = `Week ${wk + 1} · ${shortDate(w.start)} – ${shortDate(w.end)}`;
+    atEnd = w.end >= today;
+    atStart = wk === 0;
+  } else {
+    buckets = monthBuckets(state, anchor, today);
+    title = monthYear(anchor);
+    atEnd = startOfMonth(anchor) >= startOfMonth(today);
+    atStart = startOfMonth(anchor) <= startOfMonth(start);
+  }
+  const days = buckets.flatMap((b) => b.days);
+  const st = periodStats(days, t);
+  const step = (n: number) => setAnchor(mode === 'week' ? addDays(anchor, 7 * n) : addMonths(anchor, n));
+  const avgNote = mode === 'week' ? '' : ' (weekly average)';
+  const cur = buckets.findIndex((b) => b.current);
+  const workoutTarget = mode === 'week' ? t.trainingDays : Math.round((t.trainingDays * st.days) / 7);
+  const frac = ([a, b]: [number, number]) => (b ? `${a}/${b} days` : '—');
+  const chart = (props: Omit<ChartProps, 'current' | 'empty'>) => <Chart {...props} current={cur} labels={buckets.map((b) => ({ short: b.short, long: b.long }))} empty="Nothing logged in this period yet." />;
+
+  return (
+    <>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="num text-xs tracking-[0.18em] text-arc-soft">[ FITNESS ]</p>
+          <h1 className="mt-1 text-2xl font-semibold">Dashboard</h1>
+          <p className="mt-0.5 text-sm text-ink-muted">How much you did, and how often you hit your targets.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            label="Period"
+            size="sm"
+            value={mode}
+            onChange={(m) => {
+              setMode(m);
+              setAnchor(today);
+            }}
+            options={[
+              { value: 'week', label: 'Weekly' },
+              { value: 'month', label: 'Monthly' },
+            ]}
+          />
+          <div className="flex items-center gap-1">
+            <Button variant="ghost" size="icon" aria-label={`Previous ${mode}`} disabled={atStart} onClick={() => step(-1)}>
+              <ChevronLeft size={16} />
+            </Button>
+            <span className="min-w-[170px] text-center text-sm font-medium" aria-live="polite">
+              {title}
+            </span>
+            <Button variant="ghost" size="icon" aria-label={`Next ${mode}`} disabled={atEnd} onClick={() => step(1)}>
+              <ChevronRight size={16} />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
+        <Stat label="Days logged" value={`${st.logged}/${st.days}`} good={st.days > 0 && st.logged === st.days} />
+        <Stat label="Workouts" value={`${st.workouts}/${workoutTarget}`} good={st.workouts >= workoutTarget && workoutTarget > 0} sub={mode === 'week' ? 'target a week' : 'target for the days so far'} />
+        <Stat label="Calories in budget" value={frac(st.cal)} sub={`≤ ${t.cal.toLocaleString()} kcal`} />
+        <Stat label="Protein hit" value={frac(st.protein)} sub={`≥ ${t.protein} g`} />
+        <Stat label="Steps hit" value={t.steps !== undefined ? frac(st.steps) : '—'} sub={t.steps !== undefined ? `≥ ${t.steps.toLocaleString()}` : 'no target set'} />
+        <Stat label="Sleep hit" value={t.sleepH !== undefined ? frac(st.sleep) : '—'} sub={t.sleepH !== undefined ? `≥ ${t.sleepH.toFixed(1)} h` : 'no target set'} />
+        <Stat label="Weight change" value={st.weightChange !== undefined ? `${st.weightChange > 0 ? '+' : st.weightChange < 0 ? '−' : ''}${f1(Math.abs(st.weightChange))} kg` : '—'} sub="first to last weigh-in" />
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <Panel title={mode === 'week' ? 'Workouts by day' : 'Workouts by week (days trained)'}>{chart({ unit: 'days', bars: true, series: [{ name: 'Workouts', color: C_CAL, values: buckets.map((b) => (b.days.every((d) => d.future) ? undefined : b.workouts)) }], reference: mode === 'month' ? { value: t.trainingDays, label: `target ${t.trainingDays} a week` } : undefined })}</Panel>
+        <Panel title={`Calories${avgNote}, kcal`}>{chart({ unit: 'kcal', bars: true, series: [{ name: 'Calories', color: C_CAL, values: buckets.map((b) => b.cal) }], reference: { value: t.cal, label: `target ${t.cal.toLocaleString()}` } })}</Panel>
+        <Panel title={`Protein${avgNote}, g`}>{chart({ unit: 'g', bars: true, series: [{ name: 'Protein', color: C_CAL, values: buckets.map((b) => b.protein) }], reference: { value: t.protein, label: `target ${t.protein} g` } })}</Panel>
+        <Panel title={`Steps${avgNote}`}>{chart({ unit: 'steps', bars: true, series: [{ name: 'Steps', color: C_CAL, values: buckets.map((b) => b.steps) }], reference: t.steps !== undefined ? { value: t.steps, label: `target ${t.steps.toLocaleString()}` } : undefined })}</Panel>
+        <Panel title={`Sleep${avgNote}, hours`}>{chart({ unit: 'h', decimals: 1, bars: true, series: [{ name: 'Sleep', color: C_CAL, values: buckets.map((b) => b.sleepH) }], reference: t.sleepH !== undefined ? { value: t.sleepH, label: `target ${t.sleepH.toFixed(1)} h` } : undefined })}</Panel>
+        <Panel title={`Weight${avgNote}, kg`}>{chart({ unit: 'kg', decimals: 1, series: [{ name: 'Weight', color: C_WEIGHT, values: buckets.map((b) => b.weight) }], reference: p.startWeight !== undefined ? { value: p.startWeight, label: `start ${f1(p.startWeight)}` } : undefined })}</Panel>
+      </div>
     </>
   );
 }

@@ -1,7 +1,7 @@
 import type { AppState, DayKey } from '../domain/types';
 import { FITNESS_GOALS, FITNESS_WEEKS, emptyFitnessOS, type FitnessDayEntry, type FitnessGoal, type FitnessOSState, type FitnessProfile } from '../domain/fitnessOS';
 import { isCardioOnly } from '../domain/fitness';
-import { addDays, diffDays, isDayKey } from '../lib/date';
+import { addDays, daysBetween, diffDays, endOfMonth, isDayKey, startOfMonth } from '../lib/date';
 import { ActionError, type Ctx } from './actions';
 import { dayTotals, logWeight } from './nutrition';
 
@@ -228,6 +228,90 @@ export function progressOf(state: AppState, today: DayKey, weeks = weekRows(stat
     offWeek,
     upper: waistProgress(f.profile.startUpperWaistIn, weeks, 'upper'),
     lower: waistProgress(f.profile.startLowerWaistIn, weeks, 'lower'),
+  };
+}
+
+// ── Dashboard: a week by day, a month by week ───────────────────────────
+
+/** One bar of the dashboard: a day (week view) or the part of a workbook week inside a month (month view). */
+export interface Bucket {
+  short: string;
+  long: string;
+  days: DayRow[];
+  weight?: number;
+  cal?: number;
+  protein?: number;
+  steps?: number;
+  sleepH?: number;
+  /** Days with a workout. */
+  workouts: number;
+  current: boolean;
+}
+
+export function bucketOf(days: DayRow[], short: string, long: string, current: boolean): Bucket {
+  return {
+    short,
+    long,
+    days,
+    weight: avg(days.map((d) => d.weight)),
+    cal: avg(days.map((d) => d.cal)),
+    protein: avg(days.map((d) => d.protein)),
+    steps: avg(days.map((d) => d.steps)),
+    sleepH: avg(days.map((d) => d.sleepH)),
+    workouts: days.filter((d) => d.workout).length,
+    current,
+  };
+}
+
+const sd = (d: DayKey) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+
+/** The days of a calendar month (YYYY-MM-DD of any day in it), grouped by workbook week. */
+export function monthBuckets(state: AppState, monthDay: DayKey, today: DayKey): Bucket[] {
+  const start = startDateOf(state, today);
+  // Days before Day 1 aren't part of the plan, so they're left out.
+  const days = daysBetween(startOfMonth(monthDay), endOfMonth(monthDay)).filter((d) => d >= start);
+  const groups = new Map<number, DayKey[]>();
+  for (const d of days) {
+    const w = weekOf(start, d);
+    groups.set(w, [...(groups.get(w) ?? []), d]);
+  }
+  const cur = weekOf(start, today);
+  return [...groups.entries()].map(([w, ds]) => {
+    return bucketOf(ds.map((d) => dayRow(state, d, today)), `W${w + 1}`, `Week ${w + 1} · ${sd(ds[0])}–${sd(ds[ds.length - 1])}`, w === cur);
+  });
+}
+
+export interface PeriodStats {
+  /** Days so far in the period (future days don't count). */
+  days: number;
+  /** Days with anything logged. */
+  logged: number;
+  /** Days that met each target, out of the days that logged it. */
+  cal: [number, number];
+  protein: [number, number];
+  steps: [number, number];
+  sleep: [number, number];
+  workouts: number;
+  /** Weight change across the period: last weigh-in minus the first. */
+  weightChange?: number;
+}
+
+export function periodStats(days: DayRow[], t: Targets): PeriodStats {
+  const past = days.filter((d) => !d.future);
+  const hit = (pick: (d: DayRow) => number | undefined, ok: (v: number) => boolean): [number, number] => {
+    const v = past.map(pick).filter((x): x is number => x !== undefined);
+    return [v.filter(ok).length, v.length];
+  };
+  const ws = past.map((d) => d.weight).filter((x): x is number => x !== undefined);
+  return {
+    days: past.length,
+    logged: past.filter((d) => d.weight !== undefined || d.cal !== undefined || d.protein !== undefined || d.steps !== undefined || d.sleepH !== undefined || d.workout).length,
+    cal: hit((d) => d.cal, (v) => v <= t.cal),
+    protein: hit((d) => d.protein, (v) => v >= t.protein),
+    steps: hit((d) => d.steps, (v) => t.steps === undefined || v >= t.steps),
+    sleep: hit((d) => d.sleepH, (v) => t.sleepH === undefined || v >= t.sleepH),
+    workouts: past.filter((d) => d.workout).length,
+    weightChange: ws.length >= 2 ? Math.round((ws[ws.length - 1] - ws[0]) * 10) / 10 : undefined,
   };
 }
 
