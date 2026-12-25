@@ -5,7 +5,7 @@ import { mergeAlgoCamp } from '../domain/algocamp';
 import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
 import { applyMik } from '../domain/mik';
-import { addSdQuestions, applySdRoadmap, dropOldSdCards } from '../domain/sdRoadmap';
+import { addSdQuestions, applySdRoadmap, dropOldSdCards, startSdFresh } from '../domain/sdRoadmap';
 import { packState, unpackItems } from './pack';
 import { emptyNutrition } from '../domain/nutrition';
 import { BLOCK_CATEGORIES, OUTCOMES, emptyProductivity, type BlockCategory, type DayPlan, type Outcome, type PeriodPlan, type ProductivityState, type TimeBlock } from '../domain/productivity';
@@ -178,6 +178,20 @@ export function migrate(raw: unknown): AppState {
     todos = dropped.todos;
     if (lifePlan && dropped.milestones) lifePlan = { ...lifePlan, milestones: dropped.milestones };
   }
+  // v13 → v14: System Design from scratch. The cards standing in a roadmap card's place become it, blank; your own
+  // System Design questions stay but unanswered; goals and open planner revisions for them go. Once.
+  let questionReviews = cleanQuestionReviews(payload.questionReviews);
+  let productivity = cleanProductivity(payload.productivity);
+  if (version < 14 && mode === 'real') {
+    const fresh = startSdFresh({ items: itemList, goals: goalList, questions, questionReviews, milestones: lifePlan?.milestones, todos, productivity }, new Date().toISOString());
+    itemList = fresh.items;
+    goalList = fresh.goals;
+    questions = fresh.questions;
+    questionReviews = fresh.questionReviews;
+    todos = fresh.todos;
+    productivity = fresh.productivity;
+    if (lifePlan && fresh.milestones) lifePlan = { ...lifePlan, milestones: fresh.milestones };
+  }
 
   return remapTopics(remap, {
     schemaVersion: SCHEMA_VERSION,
@@ -208,9 +222,9 @@ export function migrate(raw: unknown): AppState {
           weights: Array.isArray(payload.nutrition.weights) ? payload.nutrition.weights : [],
         } as AppState['nutrition'])
       : emptyNutrition(),
-    productivity: cleanProductivity(payload.productivity),
+    productivity,
     questions,
-    questionReviews: cleanQuestionReviews(payload.questionReviews),
+    questionReviews,
     questionTopics,
     money: cleanMoney(payload.money),
     lifePlan,

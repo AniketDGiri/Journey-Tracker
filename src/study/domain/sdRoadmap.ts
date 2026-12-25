@@ -1,7 +1,8 @@
-import type { Difficulty, Goal, PracticeItem, Topic } from './types';
+import type { Difficulty, Goal, PracticeItem, QuestionReview, Topic } from './types';
 import type { Question, QuestionTopic } from './questions';
 import type { Milestone } from './lifePlan';
 import type { TodoState } from './todos';
+import type { ProductivityState } from './productivity';
 import { makeItem } from './catalog';
 import { SD_ASKS, SD_ITEMS, SD_LESSONS, SD_PHASES, type SdItem } from './sdRoadmapData';
 
@@ -433,6 +434,108 @@ export function dropOldSdCards(s: DropInput, ids: readonly string[] = OLD_SD_CAR
     milestones,
     todos,
     removed: gone.size,
+  };
+}
+
+/**
+ * The cards v11 put in a roadmap card's place because you had worked on them, by the roadmap card they stand for.
+ * You chose to start System Design from scratch (2026-12-25): each becomes that roadmap card, blank.
+ */
+export const MERGED_SD_CARDS: Record<string, string> = {
+  item_3111a1d83165: '3.2', // Consistency Models
+  item_69fc955f13ef: 'design-5', // Design Live News Feed System
+  'hld:ac-distributed-key-value-store': 'design-33', // Distributed Key-Value Store
+};
+
+/** Your own System Design questions (not the roadmap's). */
+export const isOwnSdQuestion = (q: Question) => q.domain === 'hld' && !q.id.startsWith('q_sd_');
+
+export interface FreshInput {
+  items: PracticeItem[];
+  goals: Goal[];
+  questions: Question[] | undefined;
+  questionReviews: Record<string, QuestionReview> | undefined;
+  milestones: Milestone[] | undefined;
+  todos: TodoState | undefined;
+  productivity: ProductivityState | undefined;
+}
+
+/**
+ * System Design from scratch. The three cards standing in a roadmap card's place become that roadmap card, blank
+ * (no status, steps, revisions or notes); what pointed at them points at the roadmap card. Your own System Design
+ * questions stay in Questions but unanswered, without revision history. Week Plan goals and planner revision tasks
+ * for any of these go (a revision task already ticked done stays, as history). Activity, XP and study sessions
+ * stay. Running it again changes nothing.
+ */
+export function startSdFresh(s: FreshInput, now: string): FreshInput & { replaced: number; questionsReset: number; tasksRemoved: number } {
+  const merged = new Map(Object.entries(MERGED_SD_CARDS).filter(([id]) => s.items.some((i) => i.id === id)));
+  const own = (s.questions ?? []).filter(isOwnSdQuestion);
+  const reset = new Set(own.filter((q) => q.answeredAt || s.questionReviews?.[q.id]).map((q) => q.id));
+  const ownIds = new Set(own.map((q) => q.id));
+  const goneRev = (r: { id: string; question?: boolean } | undefined) => !!r && (r.question ? ownIds.has(r.id) : merged.has(r.id));
+  const goneGoal = (g: Goal) => merged.has(g.itemId) || (!!g.questionId && ownIds.has(g.questionId));
+  const meta = s.todos?.meta ?? {};
+  const revTasks = new Set(Object.entries(meta).filter(([, m]) => goneRev(m.revision)).map(([id]) => id));
+  if (!merged.size && !reset.size && !s.goals.some(goneGoal) && !revTasks.size) return { ...s, replaced: 0, questionsReset: 0, tasksRemoved: 0 };
+
+  const to = (id: string) => (merged.has(id) ? sdItemId(merged.get(id)!) : id);
+  const have = new Set(s.items.map((i) => i.id));
+  const items = s.items.flatMap((i) => {
+    const key = merged.get(i.id);
+    if (!key) return [i];
+    return have.has(sdItemId(key)) ? [] : [newCard(BY_KEY.get(key)!, now)];
+  });
+  const questions = s.questions?.map((q) => {
+    let next = q;
+    if (q.concepts.some((c) => c.itemId && merged.has(c.itemId))) next = { ...next, concepts: q.concepts.map((c) => (c.itemId && merged.has(c.itemId) ? { ...c, itemId: to(c.itemId) } : c)) };
+    if (reset.has(q.id)) {
+      const { answeredAt: _a, ...rest } = next;
+      next = { ...rest, updatedAt: now };
+    }
+    return next;
+  });
+  const questionReviews = s.questionReviews && Object.fromEntries(Object.entries(s.questionReviews).filter(([id]) => !ownIds.has(id)));
+  const milestones = s.milestones?.map((m) => (m.link?.kind === 'items' && m.link.itemIds.some((id) => merged.has(id)) ? { ...m, link: { kind: 'items' as const, itemIds: [...new Set(m.link.itemIds.map(to))] } } : m));
+  // Open revision tasks go from the planner; ticked ones stay as what you did, no longer standing for a revision.
+  let tasksRemoved = 0;
+  const done = new Set<string>();
+  const days = Object.fromEntries(
+    Object.entries(s.productivity?.days ?? {}).map(([day, d]) => {
+      if (!d.tasks.some((t) => revTasks.has(t.id))) return [day, d];
+      const tasks = d.tasks.filter((t) => {
+        if (!revTasks.has(t.id)) return true;
+        if (t.done) {
+          done.add(t.id);
+          return true;
+        }
+        tasksRemoved++;
+        return false;
+      });
+      return [day, { ...d, tasks }];
+    }),
+  );
+  const todos = s.todos && {
+    ...s.todos,
+    meta: Object.fromEntries(
+      Object.entries(meta).flatMap(([id, m]) => {
+        if (!revTasks.has(id)) return [[id, m]];
+        if (!done.has(id)) return [];
+        const { revision: _r, ...rest } = m;
+        return [[id, rest]];
+      }),
+    ),
+  };
+  return {
+    items,
+    goals: s.goals.filter((g) => !goneGoal(g)),
+    questions,
+    questionReviews,
+    milestones,
+    todos,
+    productivity: s.productivity && { ...s.productivity, days },
+    replaced: merged.size,
+    questionsReset: reset.size,
+    tasksRemoved,
   };
 }
 
