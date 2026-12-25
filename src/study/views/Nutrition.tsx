@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Dumbbell, Plus, Trash2, Utensils } from 'lucide-react';
 import type { DayKey } from '../domain/types';
-import { HABITS, NUTRITION_PLAN, type Meal, type MealOption } from '../domain/nutrition';
+import { NUTRITION_PLAN, type Meal, type MealOption } from '../domain/nutrition';
 import { useStore } from '../store/AppStore';
+import { fitnessOSOf } from '../engine/fitnessOS';
 import { useUI } from '../store/ui';
-import { addExtra, dayTotals, getDay, history, logMeal, logWeight, removeExtra, setNutritionTargets, summary, toggleHabit, weightTrend } from '../engine/nutrition';
+import { addExtra, dayTotals, getDay, history, logMeal, removeExtra, summary } from '../engine/nutrition';
 import { addDays, formatDay, shortWeekday } from '../lib/date';
 import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
-import { Badge, Bar, Button, Checkbox, Empty, Field, Panel, Segmented } from '../components/ui';
+import { Badge, Bar, Button, Empty, Panel, Segmented } from '../components/ui';
 
 const plan = NUTRITION_PLAN;
 
@@ -168,17 +169,11 @@ export function Nutrition() {
   const { state, act, today } = useStore();
   const [date, setDate] = useFollowToday(today);
   const [food, setFood] = useState({ name: '', cal: '', protein: '' });
-  const [weight, setWeight] = useState('');
-  const [editTargets, setEditTargets] = useState(false);
-  const [budget, setBudget] = useState(String(state.nutrition.calorieBudget));
-  const [goal, setGoal] = useState(String(state.nutrition.proteinGoal));
 
   const totals = dayTotals(state, date);
   const day = getDay(state, date);
   const hist = useMemo(() => history(state, today, 14), [state, today]);
   const sum = summary(hist);
-  const trend = useMemo(() => weightTrend(state), [state]);
-  const latest = trend[trend.length - 1];
   const maxCal = Math.max(state.nutrition.calorieBudget * 1.25, ...hist.map((h) => h.cal));
   const { calorieBudget, proteinGoal } = state.nutrition;
 
@@ -213,38 +208,16 @@ export function Nutrition() {
           </div>
           <div>
             <dt className="st-label">Start weight</dt>
-            <dd className="num mt-1 text-lg font-semibold">{plan.currentWeight} kg</dd>
+            <dd className="num mt-1 text-lg font-semibold">{fitnessOSOf(state).profile.startWeightKg ?? plan.currentWeight} kg</dd>
           </div>
-          <div className="col-span-2 sm:col-span-4">
-            {editTargets ? (
-              <div className="flex flex-wrap items-end gap-2">
-                <Field label="Calories" htmlFor="nt-cal">
-                  <input id="nt-cal" className="st-input num h-8 w-24 py-1" inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value.replace(/\D/g, ''))} />
-                </Field>
-                <Field label="Protein (g)" htmlFor="nt-pro">
-                  <input id="nt-pro" className="st-input num h-8 w-20 py-1" inputMode="numeric" value={goal} onChange={(e) => setGoal(e.target.value.replace(/\D/g, ''))} />
-                </Field>
-                <Button size="sm" variant="primary" onClick={() => act((s) => setNutritionTargets(s, Number(budget), Number(goal)), { success: 'Targets updated' }) && setEditTargets(false)}>
-                  Save
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setEditTargets(false)}>
-                  Cancel
-                </Button>
-              </div>
-            ) : (
-              <button className="text-[11px] text-violet-soft hover:underline" onClick={() => setEditTargets(true)}>
-                Coach updated your targets? Edit them
-              </button>
-            )}
-          </div>
+          <p className="col-span-2 text-[11px] text-ink-muted sm:col-span-4">Targets are set once, on Fitness → Progress.</p>
         </dl>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="flex flex-col gap-4">
         {/* Day */}
-        <div className="flex flex-col gap-4 lg:col-span-8">
           <Panel
-            title="Daily log"
+            title="Meal log"
             action={
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="icon" aria-label="Previous day" onClick={() => setDate((d) => addDays(d, -1))}>
@@ -302,62 +275,6 @@ export function Nutrition() {
               </form>
             </div>
           </Panel>
-        </div>
-
-        {/* Side column */}
-        <div className="flex flex-col gap-4 lg:col-span-4">
-          <Panel title="Daily habits">
-            <div className="flex flex-col">
-              {HABITS.map((h) => (
-                <Checkbox key={h.id} checked={!!day.habits[h.id]} onChange={(v) => act((s, ctx) => toggleHabit(s, date, h.id, 'habits', v, ctx), { silent: true })} label={h.label} />
-              ))}
-            </div>
-            <p className="st-label mb-1 mt-4">Supplements</p>
-            <div className="flex flex-col">
-              {plan.supplements.map((sp) => (
-                <Checkbox key={sp.id} checked={!!day.supplements[sp.id]} onChange={(v) => act((s, ctx) => toggleHabit(s, date, sp.id, 'supplements', v, ctx), { silent: true })} label={sp.label} />
-              ))}
-            </div>
-          </Panel>
-
-          <Panel title="Body weight">
-            <div className="flex items-baseline gap-3">
-              <p className="num text-3xl font-semibold">{latest ? latest.kg : plan.currentWeight}</p>
-              <p className="text-sm text-ink-muted">kg</p>
-              {latest && (
-                <p className="num ml-auto text-xs text-ink-muted">
-                  7-entry avg {latest.avg} · {latest.avg - plan.currentWeight >= 0 ? '+' : ''}
-                  {(latest.avg - plan.currentWeight).toFixed(1)} vs start
-                </p>
-              )}
-            </div>
-            {trend.length > 1 && (
-              <div className="mt-3 flex h-14 items-end gap-1" role="img" aria-label={`Weight entries: ${trend.map((t) => t.kg).join(', ')} kg`}>
-                {(() => {
-                  const vals = trend.slice(-20);
-                  const lo = Math.min(...vals.map((v) => v.kg)) - 0.3;
-                  const hi = Math.max(...vals.map((v) => v.kg)) + 0.3;
-                  return vals.map((v) => (
-                    <span key={v.date} title={`${formatDay(v.date)}: ${v.kg} kg`} className="flex-1 rounded-t-[2px] bg-jade/70" style={{ height: `${((v.kg - lo) / (hi - lo)) * 100}%` }} />
-                  ));
-                })()}
-              </div>
-            )}
-            <form
-              className="mt-3 flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (act((s, ctx) => logWeight(s, date, Number(weight), ctx), { success: `Weight logged for ${formatDay(date, today)}` })) setWeight('');
-              }}
-            >
-              <input className="st-input num h-9" inputMode="decimal" placeholder={`Weight for ${formatDay(date, today).toLowerCase()} (kg)`} value={weight} onChange={(e) => setWeight(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} aria-label="Body weight in kg" />
-              <Button type="submit" size="sm" variant="secondary" className="h-9" disabled={!weight}>
-                Log
-              </Button>
-            </form>
-            <p className="mt-2 text-[11px] text-ink-muted">Weigh in at the same time of day. The average matters more than any single reading.</p>
-          </Panel>
-        </div>
       </div>
 
       {/* History */}

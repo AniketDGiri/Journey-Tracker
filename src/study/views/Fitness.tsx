@@ -1,15 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Dumbbell, HeartPulse, Moon, Plus, Scale, Trash2, Trophy } from 'lucide-react';
+import { Dumbbell, HeartPulse, Moon, Plus, Trash2, Trophy } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { SCHEDULE_SLOTS, type ScheduleSlot } from '../domain/lifePlan';
 import { addMeasurement, deleteMeasurement, fitnessPlanOf, fitnessWeek, fitnessWeeks, personalRecords, sessionsByMonth, setFitnessTargets, setScheduleDay, weighIns, type DayKind } from '../engine/fitnessPlan';
-import { logWeight } from '../engine/nutrition';
 import { readPlan } from '../engine/lifePlanRead';
 import { byImportance, goalView, isCounted } from '../engine/lifePlan';
-import { addDays, formatDay, parseDayKey, shortWeekday, startOfWeek } from '../lib/date';
+import { formatDay, parseDayKey, shortWeekday, startOfWeek } from '../lib/date';
 import { cn } from '../lib/cn';
-import { Button, Empty, Panel } from '../components/ui';
+import { Button, Panel } from '../components/ui';
 import { GoalRow } from '../components/lifePlan';
 
 /**
@@ -57,7 +56,7 @@ export function FitnessConsistency() {
         <Tile label="Sessions this week" value={`${week.sessions} / ${plan.sessionsPerWeek}`} tone={week.sessions >= plan.sessionsPerWeek ? 'text-jade' : 'text-arc-soft'} />
         <Tile label="Cardio this week" value={`${week.cardioMin} / ${plan.cardioMinPerWeek} min`} tone={week.cardioMin >= plan.cardioMinPerWeek ? 'text-jade' : 'text-arc-soft'} />
         <Tile label="Last 4 weeks" value={`${avg4.toFixed(1)} a week`} tone={avg4 >= plan.sessionsPerWeek ? 'text-jade' : avg4 >= plan.sessionsPerWeek * 0.75 ? 'text-ember-soft' : 'text-rose'} sub={`Target ${plan.sessionsPerWeek}`} />
-        <Tile label="Latest weight" value={weights.length ? `${weights[weights.length - 1].kg} kg` : '—'} sub={weights.length ? formatDay(weights[weights.length - 1].date, today) : 'Log a weigh-in below'} />
+        <Tile label="Latest weight" value={weights.length ? `${weights[weights.length - 1].kg} kg` : '—'} sub={weights.length ? formatDay(weights[weights.length - 1].date, today) : 'Log it in the Daily log'} />
       </div>
 
       <Panel title="This week: planned vs done">
@@ -108,14 +107,13 @@ export function FitnessConsistency() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
-        <WeightPanel />
         <Panel
           title={
             <span className="flex items-center gap-2">
               <Trophy size={13} aria-hidden="true" /> Personal records
             </span>
           }
-          className="lg:col-span-5"
+          className="lg:col-span-12"
         >
           {prs.length === 0 ? (
             <p className="text-sm text-ink-muted">Records appear here from the weights in your logged workouts.</p>
@@ -154,7 +152,11 @@ export function FitnessConsistency() {
             ))}
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
-            <NumberSetting label="Gym sessions a week" value={plan.sessionsPerWeek} onCommit={(n) => act((s) => setFitnessTargets(s, { sessionsPerWeek: n }), { success: 'Target saved' })} />
+            <div className="flex flex-col gap-1 text-xs text-ink-soft">
+              Gym sessions a week
+              <p className="num flex h-9 items-center text-sm text-ink">{plan.sessionsPerWeek}</p>
+              <span className="text-[10px] text-ink-muted">Set on Progress (training days / week)</span>
+            </div>
             <NumberSetting label="Cardio minutes a week" value={plan.cardioMinPerWeek} onCommit={(n) => act((s) => setFitnessTargets(s, { cardioMinPerWeek: n }), { success: 'Target saved' })} />
           </div>
         </Panel>
@@ -259,78 +261,24 @@ function MonthBars({ counts, current, target }: { counts: number[]; current: num
   );
 }
 
-function WeightPanel() {
-  const { state, act, today } = useStore();
-  const all = weighIns(state);
-  const recent = all.filter((w) => w.date >= addDays(today, -180));
-  const [kg, setKg] = useState('');
-  const [date, setDate] = useState(today);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (act((s, c) => logWeight(s, date, Number(kg), c), { success: `Weight logged · ${kg} kg` })) setKg('');
-  };
-  const w = 640;
-  const h = 170;
-  const vals = recent.map((x) => x.kg);
-  const lo = Math.min(...vals) - 1;
-  const hi = Math.max(...vals) + 1;
-  const x = (i: number) => (recent.length < 2 ? w / 2 : (i / (recent.length - 1)) * w);
-  const y = (v: number) => h - ((v - lo) / (hi - lo || 1)) * h;
-  return (
-    <Panel
-      title={
-        <span className="flex items-center gap-2">
-          <Scale size={13} aria-hidden="true" /> Weight, last 6 months
-        </span>
-      }
-      className="lg:col-span-7"
-    >
-      {recent.length === 0 ? (
-        <Empty title="No weigh-ins yet">Log your weight below once or twice a week, at the same time of day.</Empty>
-      ) : (
-        <svg viewBox={`-8 -8 ${w + 16} ${h + 28}`} className="w-full" role="img" aria-label={`Weight from ${recent[0].kg} kg to ${recent[recent.length - 1].kg} kg`}>
-          <polyline fill="none" stroke="#8b5cf6" strokeWidth={2.5} points={recent.map((p, i) => `${x(i)},${y(p.kg)}`).join(' ')} />
-          {recent.map((p, i) => (
-            <circle key={p.date} cx={x(i)} cy={y(p.kg)} r={3.5} fill="#8b5cf6">
-              <title>{`${formatDay(p.date)}: ${p.kg} kg`}</title>
-            </circle>
-          ))}
-          <text x={0} y={h + 16} fontSize="10" fill="currentColor" className="text-ink-muted">
-            {formatDay(recent[0].date)} · {recent[0].kg} kg
-          </text>
-          <text x={w} y={h + 16} textAnchor="end" fontSize="10" fill="currentColor" className="text-ink-muted">
-            {formatDay(recent[recent.length - 1].date)} · {recent[recent.length - 1].kg} kg
-          </text>
-        </svg>
-      )}
-      <form onSubmit={submit} className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-        <input type="date" className="st-input num h-9 w-40" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Weigh-in date" />
-        <input className="st-input num h-9 w-28" inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} placeholder="kg" aria-label="Weight in kg" />
-        <Button size="sm" variant="secondary" type="submit" disabled={!(Number(kg) > 0)}>
-          <Plus size={14} aria-hidden="true" /> Log weight
-        </Button>
-      </form>
-    </Panel>
-  );
-}
-
 function Measurements() {
   const { state, act, today } = useStore();
   const list = fitnessPlanOf(state).measurements;
-  const [f, setF] = useState({ date: today, waist: '', chest: '', arms: '', hips: '', bodyFat: '' });
+  const [f, setF] = useState({ date: today, chest: '', arms: '', hips: '', bodyFat: '' });
   const num = (s: string) => (s.trim() ? Number(s) : undefined);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (act((s) => addMeasurement(s, { date: f.date, waist: num(f.waist), chest: num(f.chest), arms: num(f.arms), hips: num(f.hips), bodyFat: num(f.bodyFat) }), { success: 'Measurements saved' }))
-      setF({ ...f, waist: '', chest: '', arms: '', hips: '', bodyFat: '' });
+    if (act((s) => addMeasurement(s, { date: f.date, chest: num(f.chest), arms: num(f.arms), hips: num(f.hips), bodyFat: num(f.bodyFat) }), { success: 'Measurements saved' }))
+      setF({ ...f, chest: '', arms: '', hips: '', bodyFat: '' });
   };
-  const cols = [
-    ['waist', 'Waist cm'],
+  const hasWaist = list.some((m) => m.waist !== undefined);
+  const inputs = [
     ['chest', 'Chest cm'],
     ['arms', 'Arms cm'],
     ['hips', 'Hips cm'],
     ['bodyFat', 'Body fat %'],
   ] as const;
+  const cols = hasWaist ? ([['waist', 'Waist cm'], ...inputs] as const) : inputs;
   return (
     <Panel title="Body measurements" className="lg:col-span-7">
       {list.length > 0 && (
@@ -369,13 +317,14 @@ function Measurements() {
       )}
       <form onSubmit={submit} className={cn('flex flex-wrap items-center gap-2', list.length > 0 && 'mt-3 border-t border-line pt-3')}>
         <input type="date" className="st-input num h-9 w-40" value={f.date} max={today} onChange={(e) => e.target.value && setF({ ...f, date: e.target.value })} aria-label="Date" />
-        {cols.map(([k, l]) => (
+        {inputs.map(([k, l]) => (
           <input key={k} className="st-input num h-9 w-24" inputMode="decimal" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} placeholder={l} aria-label={l} />
         ))}
-        <Button size="sm" variant="secondary" type="submit" disabled={!cols.some(([k]) => f[k].trim())}>
+        <Button size="sm" variant="secondary" type="submit" disabled={!inputs.some(([k]) => f[k].trim())}>
           <Plus size={14} aria-hidden="true" /> Save
         </Button>
       </form>
+      <p className="mt-2 text-[11px] text-ink-muted">Waist is measured once a week, in inches, in the Weekly summary on Progress.</p>
     </Panel>
   );
 }
