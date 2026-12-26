@@ -13,10 +13,10 @@ import type { Ctx } from './actions';
 export const DEFAULT_REVISION_CAPS: Partial<Record<Domain, number>> = { dsa: 2, hld: 1 };
 
 /**
- * System Design and DSA are studied Monday to Friday; weekends are for family (asked for on
+ * System Design, DSA and Low-Level Design are studied Monday to Friday; weekends are for family (asked for on
  * 2026-12-26). A revision the ladder puts on a weekend moves to Monday, or the next day with room.
  */
-export const WEEKDAY_DOMAINS: Domain[] = ['hld', 'dsa'];
+export const WEEKDAY_DOMAINS: Domain[] = ['hld', 'dsa', 'lld'];
 
 /** The next day a revision can be put off to: the next weekday, in every section. */
 export const nextStudyDay = (today: DayKey): DayKey => studyWeekday(addDays(today, 1));
@@ -29,7 +29,7 @@ interface Planned {
   date: DayKey;
   stage: number;
   title: string;
-  /** Keeps to weekdays: a System Design or DSA date the ladder set. A hand-picked weekend date stays where you put it. */
+  /** Keeps to weekdays: a date the ladder set. A hand-picked weekend date stays where you put it. */
   weekdays: boolean;
 }
 
@@ -40,7 +40,7 @@ interface Planned {
  * and overdue revisions are left alone, and once every day fits, running this again changes
  * nothing. Cards and answered questions both count.
  *
- * System Design and DSA dates the ladder set also skip weekends (`WEEKDAY_DOMAINS`).
+ * Dates the ladder set also skip weekends (`WEEKDAY_DOMAINS`), in sections without a limit too.
  *
  * Within one day, the revision earliest on its ladder keeps its place (it is the one most at risk
  * of being forgotten); ties go to cards before questions, then by title.
@@ -52,8 +52,8 @@ export function levelRevisions(state: AppState, ctx: Ctx): AppState {
   const moves = new Map<string, DayKey>();
   const qMoves = new Map<string, DayKey>();
 
-  for (const [domain, cap] of Object.entries(caps) as [Domain, number][]) {
-    if (!(cap >= 1)) continue;
+  for (const domain of new Set([...(Object.keys(caps) as Domain[]), ...WEEKDAY_DOMAINS])) {
+    const cap = caps[domain]! >= 1 ? caps[domain]! : Infinity;
     const planned: Planned[] = [
       ...state.items
         .filter((i) => i.domain === domain && isLearned(i) && !hidden.has(i.topicId) && !!i.review.nextReviewAt && i.review.nextReviewAt >= from)

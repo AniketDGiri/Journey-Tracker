@@ -100,7 +100,7 @@ export function revisionsBetween(state: AppState, from: DayKey, to: DayKey, toda
     if (inRange(next)) out.push({ ...base, key: `${e.id}:next`, date: next, status: next < today ? 'missed' : 'due', n, step: ladderStep(n).label });
     if (!auto || next < today) continue;
     for (const row of ladderRows({ learnedOn: e.learnedOn, history: e.review.history, nextReviewAt: next, intervals, today, gentle })) {
-      // System Design and DSA revisions the ladder sets never land on a weekend (engine/revisionCaps).
+      // Revisions the ladder sets never land on a weekend (engine/revisionCaps).
       const date = row.date && WEEKDAY_DOMAINS.includes(e.domain) ? studyWeekday(row.date) : row.date;
       if (row.done || row.next || !inRange(date)) continue;
       out.push({ ...base, key: `${e.id}:p${row.n}`, date, status: 'projected', n: row.n, step: row.step.label });
