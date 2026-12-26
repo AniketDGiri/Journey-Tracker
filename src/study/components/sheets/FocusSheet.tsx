@@ -9,12 +9,13 @@ import { daysOverdue, nextInterval } from '../../engine/revision';
 import { ladderFor } from '../../domain/coursePlan';
 import { planQuestionRevisions, questionReview, reviseQuestion, setQuestionConfidence } from '../../engine/questions';
 import { RECALL_HINT, RECALL_LABEL, SESSION_STEPS, ladderProgress, ladderStep, revisionDay, revisionPrompts } from '../../domain/revisionStrategy';
-import { addDays, diffDays, formatDay, shortWeekday, studyWeekday } from '../../lib/date';
+import { addDays, diffDays, formatDay, shortWeekday } from '../../lib/date';
 import { cn } from '../../lib/cn';
 import { Bar, Button, Confidence, Empty, Modal, Segmented } from '../ui';
 import { DiffBadge, DomainTag } from '../bits';
 import { ParkForm } from '../revision';
 import { weekendDays } from '../../views/RevisionPlan';
+import { WEEKDAY_DOMAINS, nextStudyDay } from '../../engine/revisionCaps';
 import { followsLadder } from '../../engine/revisionCalendar';
 
 /**
@@ -168,8 +169,8 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
   const planNext = (date: DayKey) => {
     if (act((s, ctx) => (item ? planRevisions(s, [id], date, ctx) : planQuestionRevisions(s, [id], date, ctx)), { success: `Next revision: ${formatDay(date, today)}` })) onDone(graded!.quality);
   };
-  // Planned revisions move to the next weekend day after today; automatic ones to tomorrow.
-  const postponeTo = planned ? (weekendDays(addDays(today, 1), 1)[0]?.[0] ?? addDays(today, 1)) : domain === 'hld' ? studyWeekday(addDays(today, 1)) : addDays(today, 1);
+  // System Design and DSA move to the next weekday. Elsewhere, hand-planned revisions move to the next weekend day and automatic ones to tomorrow.
+  const postponeTo = planned && !WEEKDAY_DOMAINS.includes(domain) ? (weekendDays(addDays(today, 1), 1)[0]?.[0] ?? addDays(today, 1)) : nextStudyDay(domain, today);
   const postpone = () => {
     if (act((s, ctx) => (item ? rescheduleItem(s, id, postponeTo, ctx) : planQuestionRevisions(s, [id], postponeTo, ctx)), { silent: true })) onDone('skipped');
   };

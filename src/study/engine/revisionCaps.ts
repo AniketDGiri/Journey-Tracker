@@ -13,10 +13,13 @@ import type { Ctx } from './actions';
 export const DEFAULT_REVISION_CAPS: Partial<Record<Domain, number>> = { dsa: 2, hld: 1 };
 
 /**
- * System Design is studied Monday to Friday; weekends are for family (asked for on 2026-12-26).
- * A revision the ladder puts on a weekend moves to Monday.
+ * System Design and DSA are studied Monday to Friday; weekends are for family (asked for on
+ * 2026-12-26). A revision the ladder puts on a weekend moves to Monday, or the next day with room.
  */
-export const WEEKDAY_DOMAINS: Domain[] = ['hld'];
+export const WEEKDAY_DOMAINS: Domain[] = ['hld', 'dsa'];
+
+/** The next day a revision of this section can be put off to. */
+export const nextStudyDay = (domain: Domain, today: DayKey): DayKey => (WEEKDAY_DOMAINS.includes(domain) ? studyWeekday(addDays(today, 1)) : addDays(today, 1));
 
 export const revisionCaps = (state: AppState): Partial<Record<Domain, number>> => ({ ...DEFAULT_REVISION_CAPS, ...(state.settings.revisionCaps ?? {}) });
 
@@ -26,7 +29,7 @@ interface Planned {
   date: DayKey;
   stage: number;
   title: string;
-  /** Keeps to weekdays: a System Design date the ladder set. Hand-picked dates stay where you put them. */
+  /** Keeps to weekdays: a System Design or DSA date the ladder set. Hand-picked dates stay where you put them. */
   weekdays: boolean;
 }
 
@@ -37,7 +40,7 @@ interface Planned {
  * and overdue revisions are left alone, and once every day fits, running this again changes
  * nothing. Cards and answered questions both count.
  *
- * System Design dates the ladder set also skip weekends (`WEEKDAY_DOMAINS`).
+ * System Design and DSA dates the ladder set also skip weekends (`WEEKDAY_DOMAINS`).
  *
  * Within one day, the revision earliest on its ladder keeps its place (it is the one most at risk
  * of being forgotten); ties go to cards before questions, then by title.
