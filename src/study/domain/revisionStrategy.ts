@@ -43,16 +43,17 @@ export const ladderStep = (n: number): LadderStep => LADDER_STEPS[Math.min(Math.
 
 /**
  * How far up the ladder something has climbed, read from its revision history: good recall
- * climbs, partial stays, poor recall goes back to the start. Also the day each step was reached.
+ * climbs, partial stays, poor recall goes back to the start (or, on a `gentle` ladder, stays).
+ * Also the day each step was reached.
  */
-export function ladderProgress(history: ReviewEntry[]): { level: number; reachedOn: DayKey[] } {
+export function ladderProgress(history: ReviewEntry[], gentle = false): { level: number; reachedOn: DayKey[] } {
   let level = 0;
   const reachedOn: DayKey[] = [];
   for (const h of history) {
     if (h.quality === 'success') {
       level += 1;
       reachedOn[level] = h.date;
-    } else if (h.quality === 'fail') {
+    } else if (h.quality === 'fail' && !gentle) {
       level = 0;
       reachedOn.length = 1;
     }
@@ -74,13 +75,13 @@ export interface LadderRow {
  * The full ladder for one item or question: what's done (with its date), what's next, and the
  * projected dates of the rest if every recall from here is good.
  */
-export function ladderRows(input: { learnedOn?: DayKey; history: ReviewEntry[]; nextReviewAt?: DayKey; intervals: number[]; today: DayKey }): LadderRow[] {
-  const { level, reachedOn } = ladderProgress(input.history);
+export function ladderRows(input: { learnedOn?: DayKey; history: ReviewEntry[]; nextReviewAt?: DayKey; intervals: number[]; today: DayKey; gentle?: boolean }): LadderRow[] {
+  const { level, reachedOn } = ladderProgress(input.history, input.gentle);
   const total = Math.max(input.intervals.length, 1) + 1;
   const last = input.history[input.history.length - 1]?.date ?? input.learnedOn ?? input.today;
   const rows: LadderRow[] = [];
   let projected: DayKey | undefined;
-  for (let n = 0; n < Math.max(total, level + 2); n++) {
+  for (let n = 0; n < (input.gentle ? total : Math.max(total, level + 2)); n++) {
     const done = n <= level;
     let date: DayKey | undefined = n === 0 ? input.learnedOn : done ? reachedOn[n] : undefined;
     if (!done) {

@@ -29,12 +29,13 @@ export function startLearning(review: ReviewState, today: DayKey, intervals: num
   };
 }
 
-export function nextInterval(stage: number, quality: RecallQuality, intervals: number[]): { stage: number; interval: number } {
+/** `gentle` (Course Plan cards): a poor recall keeps its step and comes back after the first gap, instead of starting over. */
+export function nextInterval(stage: number, quality: RecallQuality, intervals: number[], gentle = false): { stage: number; interval: number } {
   const last = intervals.length - 1;
   const cur = Math.max(0, Math.min(stage, last));
   switch (quality) {
     case 'fail':
-      return { stage: 0, interval: intervals[0] ?? 1 };
+      return { stage: gentle ? cur : 0, interval: intervals[0] ?? 1 };
     case 'partial':
       return { stage: cur, interval: Math.max(1, intervals[cur] ?? 1) };
     case 'success': {
@@ -44,15 +45,17 @@ export function nextInterval(stage: number, quality: RecallQuality, intervals: n
   }
 }
 
-export function applyRecall(review: ReviewState, quality: RecallQuality, today: DayKey, intervals: number[], auto = true): ReviewState {
+export function applyRecall(review: ReviewState, quality: RecallQuality, today: DayKey, intervals: number[], auto = true, gentle = false): ReviewState {
   const base = review.stage < 0 ? startLearning(review, today, intervals, auto) : review;
-  const { stage, interval } = nextInterval(base.stage, quality, intervals);
+  const { stage, interval } = nextInterval(base.stage, quality, intervals, gentle);
+  // A gentle ladder ends: recalling its last step well leaves nothing to schedule.
+  const finished = gentle && quality === 'success' && base.stage >= intervals.length - 1;
   return {
     ...base,
     stage,
     lastReviewedAt: today,
     // Planned mode: a finished revision leaves the item unplanned until you pick its next date.
-    nextReviewAt: auto ? addDays(today, interval) : undefined,
+    nextReviewAt: auto && !finished ? addDays(today, interval) : undefined,
     planned: undefined,
     successCount: base.successCount + (quality === 'success' ? 1 : 0),
     lapseCount: base.lapseCount + (quality === 'fail' ? 1 : 0),

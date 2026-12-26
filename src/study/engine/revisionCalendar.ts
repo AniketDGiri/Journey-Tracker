@@ -1,6 +1,8 @@
 import type { AppState, DayKey, Domain, RecallQuality, ReviewState } from '../domain/types';
 import { hiddenTopicIds } from '../domain/tracks';
 import { ladderRows, ladderStep } from '../domain/revisionStrategy';
+import { ladderFor } from '../domain/coursePlan';
+import { studyWeekday } from '../lib/date';
 import { isLearned } from './revision';
 import { answeredQuestions } from './questions';
 
@@ -83,21 +85,24 @@ export function revisionsBetween(state: AppState, from: DayKey, to: DayKey, toda
     const auto = followsLadder(state, e.review, e.learnedOn);
     const base = { id: e.id, question: e.question, domain: e.domain, title: e.title, auto };
     // Done: walk the history to know which ladder step each revision was.
+    const { intervals, gentle } = ladderFor(e.id, state.settings.intervals);
     let level = 0;
     e.review.history.forEach((h, i) => {
       const n = level + 1;
       if (inRange(h.date)) out.push({ ...base, key: `${e.id}:h${i}`, date: h.date, status: 'done', quality: h.quality, n, step: ladderStep(n).label });
       if (h.quality === 'success') level += 1;
-      else if (h.quality === 'fail') level = 0;
+      else if (h.quality === 'fail' && !gentle) level = 0;
     });
     const next = e.review.nextReviewAt;
     if (!next) continue;
     const n = level + 1;
     if (inRange(next)) out.push({ ...base, key: `${e.id}:next`, date: next, status: next < today ? 'missed' : 'due', n, step: ladderStep(n).label });
     if (!auto || next < today) continue;
-    for (const row of ladderRows({ learnedOn: e.learnedOn, history: e.review.history, nextReviewAt: next, intervals: state.settings.intervals, today })) {
-      if (row.done || row.next || !inRange(row.date)) continue;
-      out.push({ ...base, key: `${e.id}:p${row.n}`, date: row.date, status: 'projected', n: row.n, step: row.step.label });
+    for (const row of ladderRows({ learnedOn: e.learnedOn, history: e.review.history, nextReviewAt: next, intervals, today, gentle })) {
+      // System Design revisions the ladder sets never land on a weekend (engine/revisionCaps).
+      const date = row.date && e.domain === 'hld' ? studyWeekday(row.date) : row.date;
+      if (row.done || row.next || !inRange(date)) continue;
+      out.push({ ...base, key: `${e.id}:p${row.n}`, date, status: 'projected', n: row.n, step: row.step.label });
     }
   }
   const rank: Record<RevisionStatus, number> = { missed: 0, due: 1, done: 2, projected: 3 };

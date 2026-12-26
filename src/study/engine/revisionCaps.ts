@@ -1,6 +1,6 @@
 import type { AppState, DayKey, Domain, QuestionReview } from '../domain/types';
 import { hiddenTopicIds } from '../domain/tracks';
-import { addDays } from '../lib/date';
+import { addDays, studyWeekday } from '../lib/date';
 import { isLearned } from './revision';
 import { answeredQuestions } from './questions';
 import type { Ctx } from './actions';
@@ -12,6 +12,12 @@ import type { Ctx } from './actions';
  */
 export const DEFAULT_REVISION_CAPS: Partial<Record<Domain, number>> = { dsa: 2, hld: 1 };
 
+/**
+ * System Design is studied Monday to Friday; weekends are for family (asked for on 2026-12-26).
+ * A revision the ladder puts on a weekend moves to Monday.
+ */
+export const WEEKDAY_DOMAINS: Domain[] = ['hld'];
+
 export const revisionCaps = (state: AppState): Partial<Record<Domain, number>> => ({ ...DEFAULT_REVISION_CAPS, ...(state.settings.revisionCaps ?? {}) });
 
 interface Planned {
@@ -20,6 +26,8 @@ interface Planned {
   date: DayKey;
   stage: number;
   title: string;
+  /** Keeps to weekdays: a System Design date the ladder set. Hand-picked dates stay where you put them. */
+  weekdays: boolean;
 }
 
 /**
@@ -28,6 +36,8 @@ interface Planned {
  * what was already on a later day can shift along after it. Nothing is ever moved earlier, today
  * and overdue revisions are left alone, and once every day fits, running this again changes
  * nothing. Cards and answered questions both count.
+ *
+ * System Design dates the ladder set also skip weekends (`WEEKDAY_DOMAINS`).
  *
  * Within one day, the revision earliest on its ladder keeps its place (it is the one most at risk
  * of being forgotten); ties go to cards before questions, then by title.
@@ -44,16 +54,17 @@ export function levelRevisions(state: AppState, ctx: Ctx): AppState {
     const planned: Planned[] = [
       ...state.items
         .filter((i) => i.domain === domain && isLearned(i) && !hidden.has(i.topicId) && !!i.review.nextReviewAt && i.review.nextReviewAt >= from)
-        .map((i) => ({ id: i.id, question: false, date: i.review.nextReviewAt!, stage: i.review.stage, title: i.title })),
+        .map((i) => ({ id: i.id, question: false, date: i.review.nextReviewAt!, stage: i.review.stage, title: i.title, weekdays: WEEKDAY_DOMAINS.includes(domain) && !i.review.planned })),
       ...answeredQuestions(state, domain)
         .filter(({ review }) => !!review.nextReviewAt && review.nextReviewAt >= from)
-        .map(({ q, review }) => ({ id: q.id, question: true, date: review.nextReviewAt!, stage: review.stage, title: q.text })),
+        .map(({ q, review }) => ({ id: q.id, question: true, date: review.nextReviewAt!, stage: review.stage, title: q.text, weekdays: WEEKDAY_DOMAINS.includes(domain) && !review.planned })),
     ].sort((a, b) => a.date.localeCompare(b.date) || a.stage - b.stage || Number(a.question) - Number(b.question) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 
     const load = new Map<DayKey, number>();
     for (const p of planned) {
-      let day = p.date;
-      while ((load.get(day) ?? 0) >= cap) day = addDays(day, 1);
+      const allowed = (d: DayKey) => (p.weekdays ? studyWeekday(d) : d);
+      let day = allowed(p.date);
+      while ((load.get(day) ?? 0) >= cap) day = allowed(addDays(day, 1));
       load.set(day, (load.get(day) ?? 0) + 1);
       if (day !== p.date) (p.question ? qMoves : moves).set(p.id, day);
     }

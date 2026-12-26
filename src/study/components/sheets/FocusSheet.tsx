@@ -6,9 +6,10 @@ import { useStore } from '../../store/AppStore';
 import { useUI } from '../../store/ui';
 import { editItem, logProgress, planRevisions, reviewItem, rescheduleItem } from '../../engine/actions';
 import { daysOverdue, nextInterval } from '../../engine/revision';
+import { ladderFor } from '../../domain/coursePlan';
 import { planQuestionRevisions, questionReview, reviseQuestion, setQuestionConfidence } from '../../engine/questions';
 import { RECALL_HINT, RECALL_LABEL, SESSION_STEPS, ladderProgress, ladderStep, revisionDay, revisionPrompts } from '../../domain/revisionStrategy';
-import { addDays, diffDays, formatDay, shortWeekday } from '../../lib/date';
+import { addDays, diffDays, formatDay, shortWeekday, studyWeekday } from '../../lib/date';
 import { cn } from '../../lib/cn';
 import { Bar, Button, Confidence, Empty, Modal, Segmented } from '../ui';
 import { DiffBadge, DomainTag } from '../bits';
@@ -114,6 +115,13 @@ function useElapsed() {
   return { seconds: s, label: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` };
 }
 
+/** Course Plan cards (domain/coursePlan) never start over. */
+const PLAN_RECALL_HINT: Record<RecallQuality, string> = {
+  success: 'Ticks this revision',
+  partial: 'Some gaps: repeat the same gap',
+  fail: 'Go through it again, repeat in 3 days',
+};
+
 function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { id: string; planned: boolean; onXp: (n: number) => void; onDone: (q: RecallQuality | 'skipped') => void; today: DayKey; act: Act }) {
   const { state } = useStore();
   const item = state.items.find((i) => i.id === id);
@@ -122,11 +130,12 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
   const title = item?.title ?? question?.text ?? '';
   const topic = state.topics.find((t) => t.id === (item?.topicId ?? question?.topicId));
   const review: ReviewState = item?.review ?? questionReview(state, id);
-  const intervals = state.settings.intervals;
+  const { intervals, gentle } = ladderFor(id, state.settings.intervals);
   // Which revision this is, fixed when the card opens (grading moves the ladder on).
-  const [n] = useState(() => ladderProgress(review.history).level + 1);
+  const [n] = useState(() => ladderProgress(review.history, gentle).level + 1);
   const step = ladderStep(n);
   const prompts = revisionPrompts(domain, item ? item.kind : 'question');
+  const hint = gentle ? PLAN_RECALL_HINT : RECALL_HINT;
   const elapsed = useElapsed();
   // Ladder-scheduled topics (completed after the cut-over) get their next date by themselves.
   const [planned] = useState(() => plannedMode && !followsLadder(state, review, item ? item.review.firstStudiedAt : question?.answeredAt));
@@ -141,7 +150,7 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
   const late = review.nextReviewAt && review.nextReviewAt < today ? diffDays(review.nextReviewAt, today) : item ? daysOverdue(item, today) : 0;
 
   const grade = (q: RecallQuality) => {
-    const { interval } = nextInterval(review.stage < 0 ? 0 : review.stage, q, intervals);
+    const { interval } = nextInterval(review.stage < 0 ? 0 : review.stage, q, intervals, gentle);
     const fb = act(
       (s, ctx) => {
         let next = item ? reviewItem(s, id, q, ctx) : reviseQuestion(s, id, q, ctx);
@@ -153,14 +162,14 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
     );
     if (fb) {
       onXp(fb.xp);
-      setGraded({ quality: q, interval: q === 'fail' ? 1 : interval });
+      setGraded({ quality: q, interval });
     }
   };
   const planNext = (date: DayKey) => {
     if (act((s, ctx) => (item ? planRevisions(s, [id], date, ctx) : planQuestionRevisions(s, [id], date, ctx)), { success: `Next revision: ${formatDay(date, today)}` })) onDone(graded!.quality);
   };
   // Planned revisions move to the next weekend day after today; automatic ones to tomorrow.
-  const postponeTo = planned ? (weekendDays(addDays(today, 1), 1)[0]?.[0] ?? addDays(today, 1)) : addDays(today, 1);
+  const postponeTo = planned ? (weekendDays(addDays(today, 1), 1)[0]?.[0] ?? addDays(today, 1)) : domain === 'hld' ? studyWeekday(addDays(today, 1)) : addDays(today, 1);
   const postpone = () => {
     if (act((s, ctx) => (item ? rescheduleItem(s, id, postponeTo, ctx) : planQuestionRevisions(s, [id], postponeTo, ctx)), { silent: true })) onDone('skipped');
   };
@@ -198,7 +207,7 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
       </div>
 
       {graded ? (
-        <NextRevision quality={graded.quality} interval={graded.interval} planned={planned} today={today} nextAt={(item ? item.review : questionReview(state, id)).nextReviewAt} onPlan={planNext} onLater={() => onDone(graded.quality)} />
+        <NextRevision quality={graded.quality} hint={hint[graded.quality]} interval={graded.interval} planned={planned} today={today} ended={gentle && graded.quality === 'success' && n >= intervals.length} nextAt={(item ? item.review : questionReview(state, id)).nextReviewAt} onPlan={planNext} onLater={() => onDone(graded.quality)} />
       ) : (
         <>
           {/* The four steps */}
@@ -336,7 +345,7 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
               {(['fail', 'partial', 'success'] as RecallQuality[]).map((q) => (
                 <Button key={q} variant={q === 'success' ? 'primary' : 'secondary'} className="h-auto flex-col gap-0.5 py-2.5" onClick={() => grade(q)}>
                   <span>{RECALL_LABEL[q]}</span>
-                  <span className="text-[10px] font-normal opacity-70">{RECALL_HINT[q]}</span>
+                  <span className="text-[10px] font-normal opacity-70">{hint[q]}</span>
                 </Button>
               ))}
             </div>
@@ -356,13 +365,13 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
 }
 
 /** After grading: when the next revision should be, by the ladder. Planned mode lets you put it on the plan in one click. */
-function NextRevision({ quality, interval, planned, today, nextAt, onPlan, onLater }: { quality: RecallQuality; interval: number; planned: boolean; today: DayKey; nextAt?: DayKey; onPlan: (d: DayKey) => void; onLater: () => void }) {
+function NextRevision({ quality, hint, interval, planned, today, ended, nextAt, onPlan, onLater }: { quality: RecallQuality; hint: string; interval: number; planned: boolean; today: DayKey; ended: boolean; nextAt?: DayKey; onPlan: (d: DayKey) => void; onLater: () => void }) {
   const suggested = addDays(today, interval);
   const [other, setOther] = useState('');
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-line bg-void/30 p-4">
       <p className="text-sm">
-        Logged as <span className={cn('font-semibold', quality === 'success' ? 'text-jade' : quality === 'partial' ? 'text-ember-soft' : 'text-rose')}>{RECALL_LABEL[quality]}</span>. {RECALL_HINT[quality]}.
+        Logged as <span className={cn('font-semibold', quality === 'success' ? 'text-jade' : quality === 'partial' ? 'text-ember-soft' : 'text-rose')}>{RECALL_LABEL[quality]}</span>. {hint}.
       </p>
       {planned ? (
         <>
@@ -384,7 +393,7 @@ function NextRevision({ quality, interval, planned, today, nextAt, onPlan, onLat
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs text-ink-muted">Next revision: {nextAt ? formatDay(nextAt, today) : formatDay(suggested, today)}.</p>
+          <p className="text-xs text-ink-muted">Next revision: {nextAt ? formatDay(nextAt, today) : ended ? 'none left, this one is finished' : formatDay(suggested, today)}.</p>
           <Button size="sm" variant="primary" className="ml-auto" onClick={onLater}>
             Next <ArrowRight size={13} aria-hidden="true" />
           </Button>

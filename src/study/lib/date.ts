@@ -36,6 +36,12 @@ export function weekday(key: DayKey): number {
   return parseDayKey(key).getDay();
 }
 
+/** `key`, or the Monday after when it falls on a weekend. */
+export function studyWeekday(key: DayKey): DayKey {
+  const wd = weekday(key);
+  return wd === 6 ? addDays(key, 2) : wd === 0 ? addDays(key, 1) : key;
+}
+
 /** Monday of the week containing `key`. */
 export function startOfWeek(key: DayKey): DayKey {
   const wd = weekday(key);

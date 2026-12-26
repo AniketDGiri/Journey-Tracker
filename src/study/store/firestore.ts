@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanFitnessOS, cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
+import { cleanCoursePlan, cleanFitnessOS, cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
 import { absorbLegacy, dropsAnything, migrateLegacy, staleNotice } from './sync';
 import { packState } from './pack';
 
@@ -135,6 +135,7 @@ export class FirestoreAdapter implements StorageAdapter {
       if (state.timeBlocks) window.localStorage.setItem(this.todosKey + '.blocks', JSON.stringify(state.timeBlocks));
       if (state.plannerPrefs) window.localStorage.setItem(this.todosKey + '.prefs', JSON.stringify(state.plannerPrefs));
       if (state.fitnessOS) window.localStorage.setItem(this.fitnessOSKey, JSON.stringify(state.fitnessOS));
+      if (state.coursePlan) window.localStorage.setItem(this.coursePlanKey, JSON.stringify(state.coursePlan));
     } catch {
       /* storage full or blocked: the server copy is still there */
     }
@@ -166,6 +167,20 @@ export class FirestoreAdapter implements StorageAdapter {
   /** FitnessOS tracking (Fitness tabs), kept the same way as the plans. */
   private get fitnessOSKey() {
     return `ascend.fitnessOS.${this.uid}`;
+  }
+
+  /** Course Plan scores and mocks, kept the same way as the plans. */
+  private get coursePlanKey() {
+    return `ascend.coursePlan.${this.uid}`;
+  }
+
+  private savedCoursePlan(): AppState['coursePlan'] {
+    try {
+      const raw = window.localStorage.getItem(this.coursePlanKey);
+      return raw ? cleanCoursePlan(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   private savedFitnessOS(): AppState['fitnessOS'] {
@@ -431,6 +446,15 @@ export class FirestoreAdapter implements StorageAdapter {
         state = { ...state, fitnessOS };
         changed = true;
         this.notice = 'Restored your fitness log, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
+    if (state && !state.coursePlan) {
+      const coursePlan = this.savedCoursePlan();
+      if (coursePlan) {
+        state = { ...state, coursePlan };
+        changed = true;
+        this.notice = 'Restored your Course Plan scores, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 

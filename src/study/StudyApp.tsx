@@ -14,6 +14,7 @@ import { Revision } from './views/Revision';
 import { StudyTime } from './views/StudyTime';
 import { Quests } from './views/Quests';
 import { Campaign } from './views/Campaign';
+import { CoursePlan } from './views/CoursePlan';
 import { WeekPlan } from './views/WeekPlan';
 import { Analytics } from './views/Analytics';
 import { Settings } from './views/Settings';
@@ -210,6 +211,8 @@ function Routes() {
       return <StudyTime />;
     case 'plan':
       return <WeekPlan />;
+    case 'course':
+      return <CoursePlan />;
     case 'campaign':
       return <Campaign />;
     case 'quests':

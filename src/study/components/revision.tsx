@@ -20,6 +20,7 @@ import {
   revisionDay,
   usesStrategyLadder,
 } from '../domain/revisionStrategy';
+import { ladderFor } from '../domain/coursePlan';
 import { addDays, addMonths, endOfMonth, formatDay, monthYear, shortWeekday, startOfMonth, startOfWeek } from '../lib/date';
 import { useFollowToday } from '../lib/followToday';
 import { autoRevisionSince, revisionsBetween, type RevisionEvent, type RevisionStatus } from '../engine/revisionCalendar';
@@ -264,7 +265,7 @@ function TrackerLine({ row: r, open, onToggle }: { row: TrackerRow; open: boolea
   const { open: openSheet } = useUI();
   const openQuestions = useOpenQuestions();
   const last = r.history[r.history.length - 1];
-  const ladder = ladderRows({ learnedOn: r.learnedOn, history: r.history, nextReviewAt: r.next, intervals: state.settings.intervals, today });
+  const ladder = ladderRows({ learnedOn: r.learnedOn, history: r.history, nextReviewAt: r.next, ...ladderFor(r.id, state.settings.intervals), today });
   const nextRow = ladder.find((l) => l.next);
   const plan = (date: DayKey) =>
     act((s, ctx) => (r.question ? planQuestionRevisions(s, [r.id], date, ctx) : planRevisions(s, [r.id], date, ctx)), { success: `Revision planned for ${formatDay(date, today)}` });

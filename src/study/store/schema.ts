@@ -14,6 +14,7 @@ import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
 import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type LifeReview, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
+import { PLAN_CYCLES, PLAN_LINES, isFridayId, mockTitle, type CoursePlanState, type PlanScore } from '../domain/coursePlan';
 import { FITNESS_GOALS, emptyFitnessOS, type FitnessDayEntry, type FitnessGoal, type FitnessOSState, type FitnessProfile, type WaistEntry } from '../domain/fitnessOS';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
@@ -233,6 +234,7 @@ export function migrate(raw: unknown): AppState {
     timeBlocks: cleanTimeBlocks(payload.timeBlocks),
     plannerPrefs: cleanPlannerPrefs(payload.plannerPrefs),
     fitnessOS: cleanFitnessOS(payload.fitnessOS),
+    coursePlan: cleanCoursePlan(payload.coursePlan),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -658,6 +660,28 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
 }
 
 /** FitnessOS tracking, or nothing if never used (see store/sync `keepAdded`). Out-of-range numbers are dropped, never clamped. */
+/** Course Plan scores, mocks and set-aside lines. Unknown ids and bad scores are dropped. */
+export function cleanCoursePlan(v: unknown): CoursePlanState | undefined {
+  if (!isObj(v)) return undefined;
+  const scores = (x: unknown, known: (id: string) => boolean): Record<string, PlanScore> => {
+    const out: Record<string, PlanScore> = {};
+    if (isObj(x))
+      for (const [id, s] of Object.entries(x)) {
+        if (!known(id) || !isObj(s) || !isDayKey(s.date) || !Number.isInteger(s.score) || (s.score as number) < 1 || (s.score as number) > 5) continue;
+        out[id] = { date: s.date, score: s.score as number, ...(typeof s.event === 'string' ? { event: s.event } : {}) };
+      }
+    return out;
+  };
+  const days = (x: unknown, known: (id: string) => boolean): Record<string, string> => (isObj(x) ? Object.fromEntries(Object.entries(x).filter((e): e is [string, string] => known(e[0]) && isDayKey(e[1]))) : {});
+  return {
+    scores: scores(v.scores, isFridayId),
+    mocks: scores(v.mocks, (id) => !!mockTitle(id)),
+    later: days(v.later, (id) => PLAN_LINES.some((l) => l.id === id)),
+    catchups: days(v.catchups, (id) => PLAN_CYCLES.some((c) => c.id === id)),
+    at: str(v.at),
+  };
+}
+
 export function cleanFitnessOS(v: unknown): FitnessOSState | undefined {
   if (!isObj(v)) return undefined;
   const base = emptyFitnessOS();

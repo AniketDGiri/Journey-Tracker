@@ -7,6 +7,7 @@ import { useUI } from '../../store/ui';
 import { completedOn, completeOn, deleteItem, deriveStatus, editItem, logProgress, onDay, rescheduleItem, reviewItem, setSubItems } from '../../engine/actions';
 import { itemMastery } from '../../engine/mastery';
 import { isLearned, nextInterval } from '../../engine/revision';
+import { ladderFor } from '../../domain/coursePlan';
 import { grantedFor } from '../../engine/progression';
 import { formatDay, addDays } from '../../lib/date';
 import { Bar, Button, Confidence, Field, Modal, Segmented } from '../ui';
@@ -44,6 +45,7 @@ export function ItemSheet({ itemId }: { itemId: string }) {
 
   const topics = state.topics.filter((t) => t.domain === item.domain);
   const learned = isLearned(item);
+  const ladder = ladderFor(item.id, state.settings.intervals);
   const mastery = itemMastery(item, today);
   const xpEarned = grantedFor(state, 'outcome', item.id);
 
@@ -182,7 +184,7 @@ export function ItemSheet({ itemId }: { itemId: string }) {
                 {(['fail', 'partial', 'success'] as RecallQuality[]).map((q) => (
                   <Button key={q} size="sm" variant={q === 'success' ? 'primary' : 'secondary'} onClick={() => recall(q)}>
                     {q === 'fail' ? 'Forgot' : q === 'partial' ? 'Partial' : 'Recalled'}
-                    <span className="num text-[10px] opacity-70">+{nextInterval(item.review.stage, q, state.settings.intervals).interval}d</span>
+                    <span className="num text-[10px] opacity-70">+{nextInterval(item.review.stage, q, ladder.intervals, ladder.gentle).interval}d</span>
                   </Button>
                 ))}
               </div>

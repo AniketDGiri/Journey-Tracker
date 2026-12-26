@@ -9,6 +9,7 @@ import type { MoneyState } from './money';
 import type { LifePlanState } from './lifePlan';
 import type { PlannerPrefs } from './templates';
 import type { FitnessOSState } from './fitnessOS';
+import type { CoursePlanState } from './coursePlan';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -342,6 +343,8 @@ export interface AppState {
   plannerPrefs?: PlannerPrefs;
   /** FitnessOS tracking (Fitness → Progress, Daily log, Setup): profile, goal, daily log, weekly waist. Absent until first used. */
   fitnessOS?: FitnessOSState;
+  /** Scores, mocks and set-aside lines of the Course Plan (see domain/coursePlan). Absent until first used. */
+  coursePlan?: CoursePlanState;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

@@ -11,6 +11,7 @@ import {
   Clock,
   Crown,
   Dumbbell,
+  GraduationCap,
   HeartPulse,
   Home,
   Hourglass,
@@ -56,6 +57,7 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
   { route: 'calendar', label: 'Growth Calendar', icon: CalendarCheck, group: 'growth' },
   { route: 'dashboard', label: 'Dashboard', icon: LayoutGrid, group: 'study' },
   { route: 'plan', label: 'Week Plan', icon: CalendarRange, group: 'study' },
+  { route: 'course', label: 'Course Plan', icon: GraduationCap, group: 'study' },
   { route: 'campaign', label: 'Campaign', icon: MapIcon, group: 'study' },
   { route: 'quests', label: 'Quests', icon: Swords, group: 'study' },
   { route: 'dsa', label: 'DSA', icon: Binary, group: 'study' },
@@ -249,7 +251,7 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
               {more && (
                 <div className="absolute right-0 top-11 z-30 max-h-[calc(100vh-4.5rem)] w-52 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-2xl [max-height:calc(100dvh-4.5rem)]" onClick={() => setMore(false)}>
                   {navItems
-                    .filter((n) => ['calendar', 'campaign', 'plan', 'sessions', 'dashboard', 'analytics', 'overview', 'year', 'goals', 'productivity', 'todo', 'travel', 'fitness', 'money', 'reviews', 'insights', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
+                    .filter((n) => ['calendar', 'course', 'campaign', 'plan', 'sessions', 'dashboard', 'analytics', 'overview', 'year', 'goals', 'productivity', 'todo', 'travel', 'fitness', 'money', 'reviews', 'insights', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
                     .map(({ route: r, label, icon: Icon }) => (
                       <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
                         <Icon size={16} aria-hidden="true" /> {label}
