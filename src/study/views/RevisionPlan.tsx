@@ -3,26 +3,36 @@ import { CalendarDays, Check, RotateCcw, Search, X } from 'lucide-react';
 import type { DayKey, Domain, ReviewState } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
+import { ladderFor } from '../domain/coursePlan';
 import { planRevisions } from '../engine/actions';
+import { nextStudyDay, revisionCaps } from '../engine/revisionCaps';
 import { isLearned } from '../engine/revision';
 import { answeredQuestions, planQuestionRevisions } from '../engine/questions';
 import { useOpenQuestions } from '../lib/workspaceTab';
-import { addDays, formatDay, formatDayInline, shortWeekday, weekday } from '../lib/date';
+import { addDays, formatDay, formatDayInline, shortWeekday, startOfWeek, studyWeekday, weekday } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Button, Panel, Segmented } from '../components/ui';
 import { DomainTag } from '../components/bits';
 import { SystemTag, SystemWindow } from '../components/system';
 
-const WEEKENDS_AHEAD = 4;
-/** More revisions than this on one day, next to that day's DSA and Java, starts to feel like a slog. */
+const WEEKS_AHEAD = 4;
+/** More revisions than this on one day starts to feel like a slog. */
 const HEAVY_DAY = 6;
 
-/** Saturdays and Sundays from today on, `weeks` weekends' worth. Today counts when it is a weekend day. */
-export function weekendDays(today: DayKey, weeks = WEEKENDS_AHEAD): DayKey[][] {
-  const wd = weekday(today);
-  // The Saturday of the current (or coming) weekend; on a Sunday that is yesterday.
-  const sat = wd === 0 ? addDays(today, -1) : addDays(today, 6 - wd);
-  return Array.from({ length: weeks }, (_, i) => [addDays(sat, i * 7), addDays(sat, i * 7 + 1)].filter((d) => d >= today));
+const isWeekend = (d: DayKey) => weekday(d) === 0 || weekday(d) === 6;
+
+/** The next `n` weekdays, today included when it is one. */
+function nextWeekdays(today: DayKey, n: number): DayKey[] {
+  const out = [studyWeekday(today)];
+  while (out.length < n) out.push(studyWeekday(addDays(out[out.length - 1], 1)));
+  return out;
+}
+
+/** Monday to Friday from today on, a week at a time. A weekend day shows only when something is on it. */
+function planWeeks(today: DayKey, has: (d: DayKey) => boolean): DayKey[][] {
+  const monday = startOfWeek(today);
+  const weeks = Array.from({ length: WEEKS_AHEAD + 1 }, (_, i) => Array.from({ length: 7 }, (_, k) => addDays(monday, i * 7 + k)).filter((d) => d >= today && (!isWeekend(d) || has(d))));
+  return weeks.filter((days) => days.length).slice(0, WEEKS_AHEAD);
 }
 
 /** "2 days ago" reads lower-case mid-sentence; a calendar date ("Oct 22") keeps its capital. */
@@ -59,8 +69,9 @@ export function RevisionPlan() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [other, setOther] = useState('');
 
-  const weekends = useMemo(() => weekendDays(today), [today]);
-  const nextWeekend = weekends[0];
+  const quickDays = nextWeekdays(today, 5);
+  const moveTo = nextStudyDay(today);
+  const caps = revisionCaps(state);
   const topicName = useMemo(() => new Map(state.topics.map((t) => [t.id, t.name])), [state.topics]);
   const openEntry = useOpenEntry();
   const completed = useMemo<Entry[]>(
@@ -79,6 +90,7 @@ export function RevisionPlan() {
     }
     return m;
   }, [completed]);
+  const weeks = planWeeks(today, (d) => byDay.has(d));
   const missed = completed.filter((it) => it.review.nextReviewAt && it.review.nextReviewAt < today);
 
   const list = useMemo(() => {
@@ -101,7 +113,7 @@ export function RevisionPlan() {
     const n = ids.length;
     const questions = new Set(completed.filter((e) => e.question).map((e) => e.id));
     act((s, ctx) => planQuestionRevisions(planRevisions(s, ids.filter((id) => !questions.has(id)), date, ctx), ids.filter((id) => questions.has(id)), date, ctx), {
-      success: date ? `${n} item${n > 1 ? 's' : ''} planned for ${fullDay(date, today)}` : `${n} item${n > 1 ? 's' : ''} taken off the plan`,
+      success: date ? `${n} item${n > 1 ? 's' : ''} planned ${n > 1 ? 'from' : 'for'} ${fullDay(date, today)}` : `${n} item${n > 1 ? 's' : ''} taken off the plan`,
     });
     setPicked(new Set());
   };
@@ -121,9 +133,9 @@ export function RevisionPlan() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <SystemTag>REVISION PLAN</SystemTag>
-            <h2 className="mt-2 text-lg font-semibold">Revise on weekends, a little at a time</h2>
+            <h2 className="mt-2 text-lg font-semibold">Revise on weekdays, a little at a time</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              Pick what you’ve completed and the weekend day you’ll revise it. Weekends also carry DSA, so keep each day light — about {HEAVY_DAY} items — and spread the rest to the next weekend.
+              Pick what you’ve completed and the weekday you’ll revise it. A day holds up to {caps.dsa} DSA and {caps.hld} System Design; anything more moves to the next weekday with room.
             </p>
           </div>
           <dl className="flex gap-6">
@@ -139,16 +151,16 @@ export function RevisionPlan() {
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {weekends.map((days, i) => (
+          {weeks.map((days, i) => (
             <div key={days[0] ?? i} className={cn('rounded-lg border p-3', i === 0 ? 'border-arc-soft/60 bg-arc/5' : 'border-line')}>
-              <p className="st-label">{i === 0 ? (days.includes(today) ? 'This weekend' : 'Coming weekend') : `In ${i} week${i > 1 ? 's' : ''}`}</p>
+              <p className="st-label">{startOfWeek(days[0]) === startOfWeek(today) ? 'This week' : startOfWeek(days[0]) === addDays(startOfWeek(today), 7) ? 'Next week' : `Week of ${formatDay(startOfWeek(days[0]))}`}</p>
               {days.map((d) => {
                 const items = byDay.get(d) ?? [];
                 return (
                   <div key={d} className="mt-2">
                     <p className="flex items-center justify-between text-xs">
                       <span className={cn('font-medium', d === today ? 'text-arc-soft' : 'text-ink')}>{fullDay(d, today)}</span>
-                      <span className={cn('num', items.length > HEAVY_DAY ? 'text-ember-soft' : 'text-ink-muted')} title={items.length > HEAVY_DAY ? 'A heavy day — consider moving some to the next weekend' : undefined}>
+                      <span className={cn('num', items.length > HEAVY_DAY ? 'text-ember-soft' : 'text-ink-muted')} title={items.length > HEAVY_DAY ? 'A heavy day — consider moving some to another day' : undefined}>
                         {items.length}
                         {items.length > HEAVY_DAY && ' · heavy'}
                       </span>
@@ -187,13 +199,13 @@ export function RevisionPlan() {
           ))}
         </div>
 
-        {missed.length > 0 && nextWeekend?.[0] && (
+        {missed.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-rose/40 bg-rose/5 px-3 py-2.5 text-sm">
             <span className="text-ink">
               {missed.length} planned revision{missed.length > 1 ? 's' : ''} slipped past {missed.length > 1 ? 'their days' : 'its day'}.
             </span>
-            <Button size="sm" variant="secondary" className="ml-auto" onClick={() => plan(missed.map((it) => it.id), nextWeekend[0])}>
-              Move to {fullDay(nextWeekend[0], today)}
+            <Button size="sm" variant="secondary" className="ml-auto" onClick={() => plan(missed.map((it) => it.id), moveTo)}>
+              {missed.length > 1 ? 'Spread out from' : 'Move to'} {fullDay(moveTo, today)}
             </Button>
           </div>
         )}
@@ -246,7 +258,7 @@ export function RevisionPlan() {
         {picked.size > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-violet/40 bg-violet/10 px-3 py-2 text-xs">
             <span className="font-medium text-ink">{picked.size} selected · plan for</span>
-            {weekends.slice(0, 2).flat().map((d) => (
+            {quickDays.map((d) => (
               <Button key={d} size="sm" variant="secondary" onClick={() => plan([...picked], d)}>
                 {fullDay(d, today)}
               </Button>
@@ -269,7 +281,7 @@ export function RevisionPlan() {
             </label>
             <ul className="flex flex-col divide-y divide-line/60">
               {list.map((it) => (
-                <CompletedRow key={it.id} item={it} topic={topicName.get(it.topicId ?? '') ?? ''} picked={picked.has(it.id)} onPick={() => toggle(it.id)} weekend={nextWeekend ?? []} onPlan={(d) => plan([it.id], d)} />
+                <CompletedRow key={it.id} item={it} topic={topicName.get(it.topicId ?? '') ?? ''} picked={picked.has(it.id)} onPick={() => toggle(it.id)} days={quickDays.slice(0, 2)} onPlan={(d) => plan([it.id], d)} />
               ))}
             </ul>
           </>
@@ -328,12 +340,12 @@ export function RevisionGauge({ count, target, className }: { count: number; tar
   );
 }
 
-function CompletedRow({ item: it, topic, picked, onPick, weekend, onPlan }: { item: Entry; topic: string; picked: boolean; onPick: () => void; weekend: DayKey[]; onPlan: (d: DayKey | null) => void }) {
+function CompletedRow({ item: it, topic, picked, onPick, days, onPlan }: { item: Entry; topic: string; picked: boolean; onPick: () => void; days: DayKey[]; onPlan: (d: DayKey | null) => void }) {
   const { state, today } = useStore();
   const openEntry = useOpenEntry();
   const next = it.review.nextReviewAt;
   const revised = it.review.history.length;
-  const ladder = state.settings.intervals.length;
+  const ladder = ladderFor(it.id, state.settings.intervals).intervals.length;
   return (
     <li className="flex flex-wrap items-center gap-3 py-2.5">
       <input type="checkbox" checked={picked} onChange={onPick} aria-label={`Select “${it.title}”`} className="h-4 w-4 shrink-0 accent-violet" />
@@ -362,7 +374,7 @@ function CompletedRow({ item: it, topic, picked, onPick, weekend, onPlan }: { it
         </span>
       ) : (
         <span className="flex flex-wrap items-center gap-1.5">
-          {weekend.map((d) => (
+          {days.map((d) => (
             <Button key={d} size="sm" variant="secondary" onClick={() => onPlan(d)} title={`Revise on ${fullDay(d, today)}`}>
               <Check size={12} aria-hidden="true" /> {shortWeekday(d)} {formatDay(d)}
             </Button>

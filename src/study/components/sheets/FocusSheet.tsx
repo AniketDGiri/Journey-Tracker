@@ -14,8 +14,7 @@ import { cn } from '../../lib/cn';
 import { Bar, Button, Confidence, Empty, Modal, Segmented } from '../ui';
 import { DiffBadge, DomainTag } from '../bits';
 import { ParkForm } from '../revision';
-import { weekendDays } from '../../views/RevisionPlan';
-import { WEEKDAY_DOMAINS, nextStudyDay } from '../../engine/revisionCaps';
+import { nextStudyDay } from '../../engine/revisionCaps';
 import { followsLadder } from '../../engine/revisionCalendar';
 
 /**
@@ -169,8 +168,7 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
   const planNext = (date: DayKey) => {
     if (act((s, ctx) => (item ? planRevisions(s, [id], date, ctx) : planQuestionRevisions(s, [id], date, ctx)), { success: `Next revision: ${formatDay(date, today)}` })) onDone(graded!.quality);
   };
-  // System Design and DSA move to the next weekday. Elsewhere, hand-planned revisions move to the next weekend day and automatic ones to tomorrow.
-  const postponeTo = planned && !WEEKDAY_DOMAINS.includes(domain) ? (weekendDays(addDays(today, 1), 1)[0]?.[0] ?? addDays(today, 1)) : nextStudyDay(domain, today);
+  const postponeTo = nextStudyDay(today);
   const postpone = () => {
     if (act((s, ctx) => (item ? rescheduleItem(s, id, postponeTo, ctx) : planQuestionRevisions(s, [id], postponeTo, ctx)), { silent: true })) onDone('skipped');
   };

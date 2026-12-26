@@ -18,8 +18,8 @@ export const DEFAULT_REVISION_CAPS: Partial<Record<Domain, number>> = { dsa: 2, 
  */
 export const WEEKDAY_DOMAINS: Domain[] = ['hld', 'dsa'];
 
-/** The next day a revision of this section can be put off to. */
-export const nextStudyDay = (domain: Domain, today: DayKey): DayKey => (WEEKDAY_DOMAINS.includes(domain) ? studyWeekday(addDays(today, 1)) : addDays(today, 1));
+/** The next day a revision can be put off to: the next weekday, in every section. */
+export const nextStudyDay = (today: DayKey): DayKey => studyWeekday(addDays(today, 1));
 
 export const revisionCaps = (state: AppState): Partial<Record<Domain, number>> => ({ ...DEFAULT_REVISION_CAPS, ...(state.settings.revisionCaps ?? {}) });
 
@@ -29,7 +29,7 @@ interface Planned {
   date: DayKey;
   stage: number;
   title: string;
-  /** Keeps to weekdays: a System Design or DSA date the ladder set. Hand-picked dates stay where you put them. */
+  /** Keeps to weekdays: a System Design or DSA date the ladder set. A hand-picked weekend date stays where you put it. */
   weekdays: boolean;
 }
 
@@ -65,9 +65,9 @@ export function levelRevisions(state: AppState, ctx: Ctx): AppState {
 
     const load = new Map<DayKey, number>();
     for (const p of planned) {
-      const allowed = (d: DayKey) => (p.weekdays ? studyWeekday(d) : d);
-      let day = allowed(p.date);
-      while ((load.get(day) ?? 0) >= cap) day = allowed(addDays(day, 1));
+      let day = p.weekdays ? studyWeekday(p.date) : p.date;
+      // What doesn't fit goes to the next weekday, hand-picked or not.
+      while ((load.get(day) ?? 0) >= cap) day = WEEKDAY_DOMAINS.includes(domain) ? studyWeekday(addDays(day, 1)) : addDays(day, 1);
       load.set(day, (load.get(day) ?? 0) + 1);
       if (day !== p.date) (p.question ? qMoves : moves).set(p.id, day);
     }

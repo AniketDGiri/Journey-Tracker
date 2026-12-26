@@ -12,8 +12,7 @@ import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Empty, Panel, Segmented } from '../components/ui';
 import { DomainTag } from '../components/bits';
 import { SystemTag, SystemWindow } from '../components/system';
-import { weekendDays } from './RevisionPlan';
-import { WEEKDAY_DOMAINS, nextStudyDay } from '../engine/revisionCaps';
+import { nextStudyDay } from '../engine/revisionCaps';
 
 const ICONS: Record<BacklogCategory, typeof Swords> = { quest: Swords, plan: ClipboardList, revision: RotateCcw };
 
@@ -176,7 +175,7 @@ function OpenRow({ entry: e }: { entry: BacklogEntry }) {
   const { today, act } = useStore();
   const { open, navigate } = useUI();
   const left = remaining(e);
-  const moveTo: DayKey | undefined = e.category !== 'revision' ? undefined : e.domain && WEEKDAY_DOMAINS.includes(e.domain) ? nextStudyDay(e.domain, today) : weekendDays(today, 1)[0]?.[0];
+  const moveTo: DayKey | undefined = e.category === 'revision' ? nextStudyDay(today) : undefined;
 
   const detail =
     e.category === 'quest'
