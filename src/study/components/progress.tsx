@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { Check, Flame, Lock, Pencil, Shield } from 'lucide-react';
 import type { Domain } from '../domain/types';
 import { DOMAIN_META } from '../domain/catalog';
+import { PLAN_CYCLES } from '../domain/coursePlan';
+import { chapterDone, courseStats } from '../engine/courseStats';
 import { useStore } from '../store/AppStore';
 import { hiddenTopicIds } from '../domain/tracks';
 import { useUI } from '../store/ui';
@@ -226,12 +228,16 @@ export function Heatmap({ weeks = 18 }: { weeks?: number }) {
 // ── Branch overview (dashboard) ─────────────────────────────────────────
 
 export function BranchOverview() {
-  const { derived } = useStore();
+  const { derived, state } = useStore();
   const { navigate } = useUI();
+  // System Design is the course: its lectures and chapters, not topics.
+  const chapters = PLAN_CYCLES.map((c) => ({ c, n: chapterDone(state, c.id) }));
+  const lectures = courseStats(state).lectures.length;
   return (
     <div className="flex flex-col gap-4">
       {(['dsa', 'hld', 'lld'] as Domain[]).map((d) => {
         const list = [...derived.stats.values()].filter((s) => s.topic.domain === d).sort((a, b) => a.topic.tier - b.topic.tier);
+        const course = d === 'hld';
         const m = domainMastery(derived.stats, d);
         const mastered = list.filter((s) => s.state === 'mastered').length;
         return (
@@ -243,11 +249,12 @@ export function BranchOverview() {
               <div className="flex items-baseline justify-between">
                 <p className="text-sm font-medium">{DOMAIN_META[d].title}</p>
                 <p className="num text-[11px] text-ink-muted">
-                  {mastered}/{list.length} mastered
+                  {course ? `${lectures} lecture${lectures === 1 ? '' : 's'} done` : `${mastered}/${list.length} mastered`}
                 </p>
               </div>
               <div className="mt-2 flex flex-wrap gap-1" aria-hidden="true">
-                {list.map((s) => (
+                {course && chapters.map(({ c, n: [done, all] }) => <span key={c.id} title={`${c.title} · ${done} of ${all} lectures`} className={cn('h-2 w-4 rounded-sm', TOPIC_STATE_META[done === all ? 'mastered' : done ? 'in-progress' : 'available'].dot)} />)}
+                {!course && list.map((s) => (
                   <span key={s.topic.id} title={`${s.topic.name} · ${TOPIC_STATE_META[s.state].label} · ${s.mastery}%`} className={cn('h-2 w-4 rounded-sm', TOPIC_STATE_META[s.state].dot, s.state === 'locked' && 'opacity-60')} />
                 ))}
               </div>

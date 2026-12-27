@@ -14,7 +14,8 @@ import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
 import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type LifeReview, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
-import { EXTRA_LINES, MAX_LESSON_MIN, PLAN_CYCLES, PLAN_LINES, isFridayId, mockTitle, type CourseLogState, type CoursePlanState, type PlanScore, type StudyLog } from '../domain/coursePlan';
+import { courseStageLink, isCourseStage } from '../domain/campaign';
+import { DEFAULT_LECTURE_MIN, EXTRA_LINES, MAX_LESSON_MIN, PLAN_CYCLES, PLAN_LINES, isFridayId, isMyLecture, mockTitle, type CourseLogState, type CoursePlanState, type MyLecture, type MyLecturesState, type PlanScore, type StudyLog } from '../domain/coursePlan';
 import { FITNESS_GOALS, emptyFitnessOS, type FitnessDayEntry, type FitnessGoal, type FitnessOSState, type FitnessProfile, type WaistEntry } from '../domain/fitnessOS';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
 
@@ -236,6 +237,7 @@ export function migrate(raw: unknown): AppState {
     fitnessOS: cleanFitnessOS(payload.fitnessOS),
     coursePlan: cleanCoursePlan(payload.coursePlan),
     courseLog: cleanCourseLog(payload.courseLog),
+    myLectures: cleanMyLectures(payload.myLectures),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -502,6 +504,7 @@ export function cleanTodos(v: unknown): TodoState | undefined {
 function cleanMilestoneLink(v: unknown): MilestoneLink | undefined {
   if (!isObj(v)) return undefined;
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && !!s) : []);
+  if (v.kind === 'stage' && typeof v.stageId === 'string' && isCourseStage(v.stageId)) return { kind: 'stage', stageId: v.stageId };
   if (v.kind === 'topic' && typeof v.topicId === 'string' && v.topicId) return { kind: 'topic', topicId: v.topicId };
   if (v.kind === 'items' && ids(v.itemIds).length) return { kind: 'items', itemIds: ids(v.itemIds) };
   if (v.kind === 'studyGoals' && ids(v.goalIds).length) return { kind: 'studyGoals', goalIds: ids(v.goalIds) };
@@ -561,7 +564,8 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
       due: m.due as string,
       ...(isDayKey(m.doneAt) ? { doneAt: m.doneAt as string } : {}),
       dependsOn: ids(m.dependsOn),
-      ...(cleanMilestoneLink(m.link) ? { link: cleanMilestoneLink(m.link)! } : {}),
+      // A level's milestone always follows its level: a copy of the app from before levels drops the link.
+      ...(cleanMilestoneLink(m.link) ?? courseStageLink(m.id as string) ? { link: (cleanMilestoneLink(m.link) ?? courseStageLink(m.id as string))! } : {}),
       createdAt: str(m.createdAt),
     }));
   const events = (Array.isArray(v.events) ? v.events : [])
@@ -683,22 +687,50 @@ export function cleanCoursePlan(v: unknown): CoursePlanState | undefined {
   };
 }
 
+const lessonMin = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= MAX_LESSON_MIN;
+
+function cleanProgress(v: unknown, known: Set<string>): Record<string, StudyLog[]> {
+  const out: Record<string, StudyLog[]> = {};
+  if (!isObj(v)) return out;
+  for (const [id, list] of Object.entries(v)) {
+    if (!known.has(id) || !Array.isArray(list)) continue;
+    const good = list.flatMap((e): StudyLog[] =>
+      isObj(e) && isDayKey(e.date) && (e.kind === 'watch' || e.kind === 'notes') && lessonMin(e.min) ? [{ date: e.date, kind: e.kind, min: e.min, ...(typeof e.event === 'string' ? { event: e.event } : {}) }] : [],
+    );
+    if (good.length) out[id] = good;
+  }
+  return out;
+}
+
+/** Lectures you added yourself, with the time logged on them. */
+export function cleanMyLectures(v: unknown): MyLecturesState | undefined {
+  if (!isObj(v)) return undefined;
+  const seen = new Set<string>();
+  const list = (Array.isArray(v.list) ? v.list : []).flatMap((m): MyLecture[] => {
+    if (!isObj(m) || typeof m.id !== 'string' || !isMyLecture(m.id) || seen.has(m.id) || typeof m.title !== 'string' || !m.title.trim()) return [];
+    seen.add(m.id);
+    const known = lessonMin(m.minutes);
+    return [
+      {
+        id: m.id,
+        title: m.title.trim().slice(0, 200),
+        minutes: known ? (m.minutes as number) : DEFAULT_LECTURE_MIN,
+        ...(m.estimated === true || !known ? { estimated: true } : {}),
+        ...(typeof m.link === 'string' && /^https?:\/\//i.test(m.link) ? { link: m.link } : {}),
+        addedOn: isDayKey(m.addedOn) ? m.addedOn : toDayKey(new Date()),
+      },
+    ];
+  });
+  return { list, progress: cleanProgress(v.progress, seen), at: str(v.at) };
+}
+
 /** Time logged on Course Plan lessons. Unknown lessons and bad entries are dropped. */
 export function cleanCourseLog(v: unknown): CourseLogState | undefined {
   if (!isObj(v)) return undefined;
   const known = new Set([...PLAN_LINES, ...EXTRA_LINES].map((l) => l.id));
-  const minutes = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 1 && (x as number) <= MAX_LESSON_MIN;
-  const progress: Record<string, StudyLog[]> = {};
-  if (isObj(v.progress))
-    for (const [id, list] of Object.entries(v.progress)) {
-      if (!known.has(id) || !Array.isArray(list)) continue;
-      const good = list.flatMap((e): StudyLog[] =>
-        isObj(e) && isDayKey(e.date) && (e.kind === 'watch' || e.kind === 'notes') && minutes(e.min) ? [{ date: e.date, kind: e.kind, min: e.min, ...(typeof e.event === 'string' ? { event: e.event } : {}) }] : [],
-      );
-      if (good.length) progress[id] = good;
-    }
+  const progress = cleanProgress(v.progress, known);
   const lengths: Record<string, number> = {};
-  if (isObj(v.lengths)) for (const [id, m] of Object.entries(v.lengths)) if (known.has(id) && minutes(m)) lengths[id] = m;
+  if (isObj(v.lengths)) for (const [id, m] of Object.entries(v.lengths)) if (known.has(id) && lessonMin(m)) lengths[id] = m;
   return { progress, lengths, at: str(v.at) };
 }
 

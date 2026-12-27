@@ -52,6 +52,10 @@ export interface PlanLine {
   days: number;
   /** Try the design on a blank page before the lesson. */
   tryFirst?: boolean;
+  /** A lecture you added yourself. */
+  own?: boolean;
+  /** Where to watch it. */
+  link?: string;
 }
 
 export interface FridayDesign {
@@ -336,5 +340,34 @@ export interface CoursePlanState {
   catchups: Record<string, DayKey>;
   at: Iso;
 }
+
+/** A lecture you added to the course yourself. */
+export interface MyLecture {
+  id: string;
+  title: string;
+  minutes: number;
+  /** You didn't know the length, so `minutes` is a guess. */
+  estimated?: boolean;
+  link?: string;
+  addedOn: DayKey;
+}
+
+/**
+ * The lectures you added, with the time logged on them. Its own field: a copy of the app from
+ * before it doesn't know their ids and would drop that time from `courseLog`.
+ */
+export interface MyLecturesState {
+  list: MyLecture[];
+  progress: Record<string, StudyLog[]>;
+  at: Iso;
+}
+
+const MY_PREFIX = `${CARD_PREFIX}my-`;
+export const myLectureId = (key: string) => MY_PREFIX + key;
+export const isMyLecture = (id: string) => id.startsWith(MY_PREFIX);
+/** What a lecture is taken to last when you don't give its length. */
+export const DEFAULT_LECTURE_MIN = 60;
+export const emptyMyLectures = (at: Iso = ''): MyLecturesState => ({ list: [], progress: {}, at });
+export const myLine = (m: MyLecture): PlanLine => ({ id: m.id, title: m.title, sections: [], minutes: m.minutes, days: Math.ceil(m.minutes / WATCH_MIN), own: true, ...(m.estimated && { estimated: true }), ...(m.link && { link: m.link }) });
 
 export const emptyCoursePlan = (at: Iso = ''): CoursePlanState => ({ scores: {}, mocks: {}, later: {}, catchups: {}, at });

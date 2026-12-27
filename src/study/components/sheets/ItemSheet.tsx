@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExternalLink, Trash2 } from 'lucide-react';
 import type { Difficulty, ItemStatus, RecallQuality } from '../../domain/types';
 import { KIND_LABELS } from '../../domain/catalog';
+import { hiddenTopicIds } from '../../domain/tracks';
 import { useStore } from '../../store/AppStore';
 import { useUI } from '../../store/ui';
 import { completedOn, completeOn, deleteItem, deriveStatus, editItem, logProgress, onDay, rescheduleItem, reviewItem, setSubItems } from '../../engine/actions';
@@ -46,9 +47,10 @@ export function ItemSheet({ itemId }: { itemId: string }) {
     );
   }
 
-  const topics = state.topics.filter((t) => t.domain === item.domain);
+  const hidden = hiddenTopicIds(state);
+  const topics = state.topics.filter((t) => t.domain === item.domain && (!hidden.has(t.id) || t.id === item.topicId));
   const learned = isLearned(item);
-  const lesson = lineOf(item.id);
+  const lesson = lineOf(state, item.id);
   const ladder = ladderFor(item.id, state.settings.intervals);
   const mastery = itemMastery(item, today);
   const xpEarned = grantedFor(state, 'outcome', item.id);

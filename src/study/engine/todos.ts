@@ -320,7 +320,8 @@ export function taskForGoal(state: AppState, day: DayKey, goalId: string): PlanT
 
 /** A planned lecture takes 50 minutes; its last round only what is left after the rounds before it. */
 function lessonMinutes(state: AppState, goalId: string, id: string, ctx: Ctx): number {
-  const line = lineOf(id)!;
+  const line = lineOf(state, id);
+  if (!line) return WATCH_MIN + NOTES_MIN;
   const p = lessonProgress(state, line, ctx.today);
   const open = lessonGoals(state, ctx.today).filter((v) => v.goal.itemId === id && v.status === 'open');
   const before = Math.max(0, open.findIndex((v) => v.goal.id === goalId));

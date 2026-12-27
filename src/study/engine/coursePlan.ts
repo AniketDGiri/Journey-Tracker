@@ -14,9 +14,13 @@ import {
   PLAN_TOPIC_ID,
   PLAN_TOPIC_NAME,
   WATCH_MIN,
+  DEFAULT_LECTURE_MIN,
+  emptyCourseLog,
   emptyCoursePlan,
+  isMyLecture,
   isPlanCard,
   mockTitle,
+  myLectureId,
   notesFor,
   type CoursePlanState,
   type PlanCycle,
@@ -25,14 +29,16 @@ import {
   type StudyLog,
 } from '../domain/coursePlan';
 import { addDays, studyWeekday } from '../lib/date';
+import { uid } from '../lib/id';
 import { ActionError, activity, addGoal, logProgress, reviewItem, type Ctx } from './actions';
-import { courseLogOf, isLessonGoal, lineOf } from './lessonGoals';
+import { allLines, courseLogOf, isLessonGoal, lineOf, myLecturesOf } from './lessonGoals';
 import { evaluateGoals, type GoalView } from './plan';
 import { isLearned } from './revision';
+import { renameTask } from './todos';
 import { reconcileClaims, reverseXp, withoutEvents } from './undo';
 
 /**
- * The course plan page (Study → Course Plan). A tick is an ordinary completed card, so XP, streaks,
+ * The course on the System Design page. A tick is an ordinary completed card, so XP, streaks,
  * quests and the revision calendar all follow from it; taking a tick back uses the same undo.
  */
 
@@ -55,7 +61,7 @@ function withCard(state: AppState, id: string, title: string, ctx: Ctx): AppStat
   if (cardOf(state, id)) return state;
   let next = state;
   if (!next.topics.some((t) => t.id === PLAN_TOPIC_ID)) {
-    const topic = { id: PLAN_TOPIC_ID, domain: 'hld' as const, name: PLAN_TOPIC_NAME, tier: 0, prerequisites: [], target: PLAN_CARD_TITLES.size - EXTRA_LINES.length, description: 'Lessons and designs from your Course Plan', custom: true };
+    const topic = { id: PLAN_TOPIC_ID, domain: 'hld' as const, name: PLAN_TOPIC_NAME, tier: 0, prerequisites: [], target: PLAN_CARD_TITLES.size - EXTRA_LINES.length, description: 'Lectures and designs of your System Design course', custom: true };
     next = { ...next, topics: [...next.topics, topic] };
   }
   return { ...next, items: [...next.items, makeItem({ id, domain: 'hld', topicId: PLAN_TOPIC_ID, kind: 'concept', title, custom: true }, ctx.now)] };
@@ -63,7 +69,7 @@ function withCard(state: AppState, id: string, title: string, ctx: Ctx): AppStat
 
 /** Done and first revision. The card is made now, unless the lesson was planned before. */
 export function tickLine(state: AppState, id: string, ctx: Ctx): AppState {
-  const title = PLAN_CARD_TITLES.get(id);
+  const title = PLAN_CARD_TITLES.get(id) ?? lineOf(state, id)?.title;
   if (!title) throw new ActionError('That line isn’t in the plan.');
   const have = cardOf(state, id);
   if (have && isLearned(have)) return state;
@@ -183,36 +189,108 @@ export function lessonProgress(state: AppState, line: PlanLine, today: DayKey): 
 
 /** Adds a day's worth of watching (20 min) or notes (30 min), or what is left when that is less. */
 export function logLesson(state: AppState, id: string, kind: StudyLog['kind'], ctx: Ctx): AppState {
-  const line = lineOf(id);
+  const line = lineOf(state, id);
   if (!line) throw new ActionError('That lesson isn’t in the plan.');
   const p = lessonProgress(state, line, ctx.today);
   const min = kind === 'watch' ? Math.min(WATCH_MIN, p.watchTotal - p.watched) : Math.min(NOTES_MIN, p.notesTotal - p.noted);
   if (min <= 0) return state;
   const next = activity(state, ctx, { type: 'progress', domain: 'hld', label: `${kind === 'watch' ? 'Watched' : 'Notes'}: ${line.title} · ${min} min` });
-  const log = courseLogOf(state);
   const entry: StudyLog = { date: ctx.today, kind, min, event: next.activity[next.activity.length - 1].id };
-  return { ...next, courseLog: { ...log, progress: { ...log.progress, [id]: [...(log.progress[id] ?? []), entry] }, at: ctx.now } };
+  return putProgress(next, id, [...(courseLogOf(state).progress[id] ?? []), entry], ctx);
+}
+
+/** Saves a lecture's logged time: your own lectures keep theirs beside them. */
+function putProgress(state: AppState, id: string, entries: StudyLog[], ctx: Ctx): AppState {
+  const change = (all: Record<string, StudyLog[]>) => (entries.length ? { ...all, [id]: entries } : without(all, id));
+  if (isMyLecture(id)) {
+    const mine = myLecturesOf(state);
+    return { ...state, myLectures: { ...mine, progress: change(mine.progress), at: ctx.now } };
+  }
+  const log = state.courseLog ?? emptyCourseLog();
+  return { ...state, courseLog: { ...log, progress: change(log.progress), at: ctx.now } };
 }
 
 /** Takes back the last time logged on a lesson (or the last of one kind on one day), with its activity. */
 export function undoLesson(state: AppState, id: string, ctx: Ctx, only?: { kind: StudyLog['kind']; date: DayKey }): AppState {
-  const log = courseLogOf(state);
-  const entries = log.progress[id] ?? [];
+  const entries = courseLogOf(state).progress[id] ?? [];
   const at = only ? entries.map((e) => e.kind === only.kind && e.date === only.date).lastIndexOf(true) : entries.length - 1;
   const last = entries[at];
   if (!last) return state;
   const rest = entries.filter((_, i) => i !== at);
-  const next: AppState = { ...state, courseLog: { ...log, progress: rest.length ? { ...log.progress, [id]: rest } : without(log.progress, id), at: ctx.now } };
+  const next = putProgress(state, id, rest, ctx);
   return last.event ? reconcileClaims(withoutEvents(next, [last.event]), [last.date], ctx) : next;
 }
 
 /** Sets a lesson's real length, for one the course doesn't show. */
 export function setLessonLength(state: AppState, id: string, minutes: number, ctx: Ctx): AppState {
-  if (!lineOf(id)) throw new ActionError('That lesson isn’t in the plan.');
+  const line = lineOf(state, id);
+  if (!line) throw new ActionError('That lesson isn’t in the plan.');
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_LESSON_MIN) throw new ActionError(`Enter the length in minutes, from 1 to ${MAX_LESSON_MIN}.`);
-  const log = courseLogOf(state);
+  if (line.own) return editLecture(state, id, { title: line.title, minutes, link: line.link }, ctx);
+  const log = state.courseLog ?? emptyCourseLog();
   if (log.lengths[id] === minutes) return state;
   return { ...state, courseLog: { ...log, lengths: { ...log.lengths, [id]: minutes }, at: ctx.now } };
+}
+
+// ── Your own lectures ────────────────────────────────────────────────────
+
+export interface LectureInput {
+  title: string;
+  /** Missing: you don't know it yet, so an hour is assumed until you set it. */
+  minutes?: number;
+  link?: string;
+}
+
+function checkLecture(input: LectureInput) {
+  const title = input.title.trim().slice(0, 200);
+  if (!title) throw new ActionError('Name the lecture first.');
+  const { minutes } = input;
+  if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_LESSON_MIN)) throw new ActionError(`Enter the length in minutes, from 1 to ${MAX_LESSON_MIN}.`);
+  const link = input.link?.trim();
+  if (link && !/^https?:\/\/\S+$/i.test(link)) throw new ActionError('Paste a full link that starts with https://');
+  return { title, minutes: minutes ?? DEFAULT_LECTURE_MIN, ...(minutes === undefined && { estimated: true }), ...(link && { link }) };
+}
+
+/** Adds a lecture of your own. It is planned, logged, ticked and revised like the course's. */
+export function addLecture(state: AppState, input: LectureInput, ctx: Ctx): AppState {
+  const next = checkLecture(input);
+  if (allLines(state).some((l) => l.title.toLowerCase() === next.title.toLowerCase())) throw new ActionError('That lecture is already on the page.');
+  const mine = myLecturesOf(state);
+  return { ...state, myLectures: { ...mine, list: [...mine.list, { id: myLectureId(uid('l')), ...next, addedOn: ctx.today }], at: ctx.now } };
+}
+
+/** Changes its name, length or link. A card it already has is renamed with it. */
+export function editLecture(state: AppState, id: string, input: LectureInput, ctx: Ctx): AppState {
+  const mine = myLecturesOf(state);
+  if (!mine.list.some((m) => m.id === id)) throw new ActionError('That lecture no longer exists.');
+  const next = checkLecture(input);
+  if (allLines(state).some((l) => l.id !== id && l.title.toLowerCase() === next.title.toLowerCase())) throw new ActionError('Another lecture already has that name.');
+  const was = lineOf(state, id)!.title;
+  let out: AppState = {
+    ...state,
+    myLectures: { ...mine, list: mine.list.map((m) => (m.id === id ? { id, ...next, addedOn: m.addedOn } : m)), at: ctx.now },
+    items: state.items.map((i) => (i.id === id && i.title !== next.title ? { ...i, title: next.title, updatedAt: ctx.now } : i)),
+  };
+  if (was === next.title) return out;
+  // Its tasks in the Planner carry the name too.
+  const goals = new Set(state.goals.filter((g) => g.itemId === id).map((g) => g.id));
+  for (const [day, plan] of Object.entries(state.productivity?.days ?? {}))
+    for (const t of plan.tasks) if (t.title === was && goals.has(state.todos?.meta[t.id]?.goal ?? '')) out = renameTask(out, day, t.id, next.title, ctx);
+  return out;
+}
+
+/** Removes a lecture you added, with its plans. Study time already recorded stays in your history. */
+export function removeLecture(state: AppState, id: string, ctx: Ctx): AppState {
+  const mine = myLecturesOf(state);
+  if (!mine.list.some((m) => m.id === id)) return state;
+  const card = cardOf(state, id);
+  if (card && isLearned(card)) throw new ActionError('You’ve finished this lecture. Take its tick back first.');
+  return {
+    ...state,
+    myLectures: { list: mine.list.filter((m) => m.id !== id), progress: without(mine.progress, id), at: ctx.now },
+    items: state.items.filter((i) => i.id !== id),
+    goals: state.goals.filter((g) => g.itemId !== id),
+  };
 }
 
 // ── Planning a lesson ────────────────────────────────────────────────────
@@ -236,7 +314,7 @@ export function lessonDays(state: AppState, id: string, day: DayKey, count: numb
 
 /** Plans a lesson: one round on each of `count` days from `day`, or one any day of a week. */
 export function planLesson(state: AppState, input: { id: string; period: 'day' | 'week' | 'month'; day: DayKey; count?: number }, ctx: Ctx): AppState {
-  const line = lineOf(input.id);
+  const line = lineOf(state, input.id);
   if (!line) throw new ActionError('That lesson isn’t in the plan.');
   const p = lessonProgress(state, line, ctx.today);
   if (p.left <= 0) throw new ActionError('That lecture is finished. Its revisions are planned for you.');
@@ -354,6 +432,7 @@ export interface CoursePlanView {
   due?: PracticeItem;
   /** A plan card already revised today. */
   revisedToday?: PracticeItem;
+  /** Every lecture done: the plan's, the extra ones and your own. */
   lessonsDone: number;
   extrasDone: number;
   designsTried: number;
@@ -372,11 +451,11 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
   const open = PLAN_LINES.filter((l) => !isDone(l.id) && !plan.later[l.id]);
 
   // Lessons can be taken in any order: today's planned one comes first, then the one you were last on.
-  const byId = (id?: string) => (id && !isDone(id) ? lineOf(id) : undefined);
+  const byId = (id?: string) => (id && !isDone(id) ? lineOf(state, id) : undefined);
   const planned = lessonGoals(state, today).find((v) => v.goal.period === 'day' && v.goal.start === today && v.status !== 'done' && byId(v.goal.itemId));
   const log = courseLogOf(state);
-  const last = open
-    .filter((l) => log.progress[l.id]?.length)
+  const last = allLines(state)
+    .filter((l) => !isDone(l.id) && !plan.later[l.id] && log.progress[l.id]?.length)
     .sort((a, b) => log.progress[b.id][log.progress[b.id].length - 1].date.localeCompare(log.progress[a.id][log.progress[a.id].length - 1].date))[0];
   const current = byId(planned?.goal.itemId) ?? last ?? open[0];
 
@@ -408,7 +487,7 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
     later: PLAN_LINES.filter((l) => plan.later[l.id] && !isDone(l.id)).sort((a, b) => plan.later[a.id].localeCompare(plan.later[b.id])),
     due,
     revisedToday: learned.find((c) => c.review.lastReviewedAt === today),
-    lessonsDone: PLAN_LINES.filter((l) => isDone(l.id)).length,
+    lessonsDone: allLines(state).filter((l) => isDone(l.id)).length,
     extrasDone: EXTRA_LINES.filter((l) => isDone(l.id)).length,
     designsTried: best.size,
     designsAt3: [...best.values()].filter((s) => s >= 3).length,

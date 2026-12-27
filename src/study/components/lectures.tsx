@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { CalendarPlus, Check, NotebookPen, Play, Search, Undo2, X } from 'lucide-react';
+import { CalendarPlus, Check, NotebookPen, Play, Plus, Search, Undo2, X } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { EXTRA_GROUPS, NOTES_MIN, PLAN_CYCLES, WATCH_MIN, type PlanLine } from '../domain/coursePlan';
-import { coursePlanView, lessonDays, lessonGoals, lessonProgress, logLesson, planLesson, roundMinutes, roundsLeft, setLessonLength, setRoundHalf, undoLesson, type LessonProgress } from '../engine/coursePlan';
-import { lineOf } from '../engine/lessonGoals';
+import { addLecture, coursePlanView, editLecture, lessonDays, lessonGoals, lessonProgress, logLesson, planLesson, roundMinutes, roundsLeft, setLessonLength, setRoundHalf, undoLesson, type LessonProgress } from '../engine/coursePlan';
+import { lineOf, myLecturesOf, myLines } from '../engine/lessonGoals';
 import { moveGoal, onDay, removeGoal } from '../engine/actions';
 import type { GoalView } from '../engine/plan';
 import { fmtMin } from '../engine/studytime';
@@ -14,7 +14,7 @@ import { useUI } from '../store/ui';
 import { Button, Field, Modal, Panel } from './ui';
 
 /**
- * Course Plan lectures wherever work is planned: Quests, Week Plan, the Planner and To-do.
+ * System Design lectures wherever work is planned: Quests, Week Plan, the Planner and To-do.
  * A planned lecture is one round, 20 minutes watching and 30 minutes of notes (engine/lessonGoals).
  */
 
@@ -72,7 +72,7 @@ export function LessonLog({ line, p }: { line: PlanLine; p: LessonProgress }) {
             if (act((s, ctx) => setLessonLength(s, line.id, Number(length), ctx), { success: 'Length saved' })) setLength('');
           }}
         >
-          <label htmlFor={`len-${line.id}`}>{p.estimated ? 'The course doesn’t show this length, so it’s a guess. Real length:' : 'You set this length. Change it:'}</label>
+          <label htmlFor={`len-${line.id}`}>{p.estimated ? (line.own ? 'Length not set, so an hour is assumed. Real length:' : 'The course doesn’t show this length, so it’s a guess. Real length:') : 'You set this length. Change it:'}</label>
           <input id={`len-${line.id}`} type="number" min={1} max={1200} step={1} value={length} onChange={(e) => setLength(e.target.value)} placeholder={`${p.watchTotal}`} className="st-input num h-8 w-20 py-1 text-xs" />
           min
           <Button size="sm" type="submit" disabled={!length}>
@@ -87,7 +87,7 @@ export function LessonLog({ line, p }: { line: PlanLine; p: LessonProgress }) {
 /** The two halves of a planned round, each its own button; pressing a done one takes it back. `day` records them on that (past) day. */
 export function RoundButtons({ view, day }: { view: GoalView; day?: DayKey }) {
   const { state, act, today } = useStore();
-  const line = lineOf(view.goal.itemId);
+  const line = lineOf(state, view.goal.itemId);
   const l = view.lesson;
   if (!line || !l) return null;
   const p = lessonProgress(state, line, today);
@@ -125,7 +125,7 @@ export function RoundButtons({ view, day }: { view: GoalView; day?: DayKey }) {
 /** "Lecture · 39% · 1h 18m left". */
 export function LectureMeta({ id }: { id: string }) {
   const { state, today } = useStore();
-  const line = lineOf(id);
+  const line = lineOf(state, id);
   if (!line) return null;
   const p = lessonProgress(state, line, today);
   return (
@@ -208,10 +208,12 @@ const GROUPS: { title: string; lines: PlanLine[] }[] = [...PLAN_CYCLES.map((c, i
 /** Pick any lecture, in any order. Finished ones are left out. */
 function LecturePicker({ onPick }: { onPick: (id: string) => void }) {
   const { state, today } = useStore();
+  const { open } = useUI();
   const [q, setQ] = useState('');
   const view = coursePlanView(state, today);
   const needle = q.trim().toLowerCase();
-  const groups = GROUPS.map((g) => ({ ...g, lines: g.lines.filter((l) => !view.isDone(l.id) && l.title.toLowerCase().includes(needle)) })).filter((g) => g.lines.length);
+  const mine = myLines(state);
+  const groups = [...(mine.length ? [{ title: 'Added by you', lines: mine }] : []), ...GROUPS].map((g) => ({ ...g, lines: g.lines.filter((l) => !view.isDone(l.id) && l.title.toLowerCase().includes(needle)) })).filter((g) => g.lines.length);
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor="lecture-q" className="text-xs font-medium text-ink-soft">
@@ -247,7 +249,61 @@ function LecturePicker({ onPick }: { onPick: (id: string) => void }) {
           </section>
         ))}
       </div>
+      <button type="button" className="flex min-h-8 items-center gap-1.5 self-start text-xs font-medium text-violet-soft hover:underline" onClick={() => open({ type: 'my-lecture' })}>
+        <Plus size={13} aria-hidden="true" /> Not in the list? Add your own lecture
+      </button>
     </div>
+  );
+}
+
+/** Add a lecture the course list doesn't have, or change one you added. */
+export function MyLectureSheet({ id }: { id?: string }) {
+  const { state, act } = useStore();
+  const { close } = useUI();
+  const have = id ? myLecturesOf(state).list.find((m) => m.id === id) : undefined;
+  const [title, setTitle] = useState(have?.title ?? '');
+  const [minutes, setMinutes] = useState(have && !have.estimated ? `${have.minutes}` : '');
+  const [link, setLink] = useState(have?.link ?? '');
+  const save = () => {
+    const input = { title, link, ...(minutes ? { minutes: Number(minutes) } : {}) };
+    if (act((s, ctx) => (id ? editLecture(s, id, input, ctx) : addLecture(s, input, ctx)), { success: id ? 'Lecture updated' : `Added: ${title.trim()}` })) close();
+  };
+  return (
+    <Modal
+      open
+      onClose={close}
+      title={id ? 'Edit lecture' : 'Add a lecture'}
+      footer={
+        <>
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form="my-lecture" disabled={!title.trim()}>
+            {id ? 'Save' : 'Add lecture'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="my-lecture"
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <Field label="Lecture name" htmlFor="ml-title">
+          <input id="ml-title" className="st-input" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Redis internals" autoFocus />
+        </Field>
+        <Field label="Length in minutes" htmlFor="ml-min" hint="Leave it empty if you don’t know. You can set it later.">
+          <input id="ml-min" type="number" min={1} max={1200} step={1} className="st-input num w-32" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+        </Field>
+        <Field label="Link (optional)" htmlFor="ml-link">
+          <input id="ml-link" type="url" className="st-input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
+        </Field>
+        <p className="text-xs text-ink-muted">It works like every other lecture: a progress bar, planning on any day, revisions on day 3, 14, 30 and 90, and it counts towards your next level.</p>
+      </form>
+    </Modal>
   );
 }
 
@@ -259,7 +315,7 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
   const [period, setPeriod] = useState<'day' | 'week'>(week ? 'week' : 'day');
   const [day, setDay] = useState<DayKey>(initial && initial >= today ? initial : studyWeekday(today));
   const [count, setCount] = useState(1);
-  const line = picked ? lineOf(picked) : undefined;
+  const line = picked ? lineOf(state, picked) : undefined;
   const moving = goalId ? state.goals.find((g) => g.id === goalId) : undefined;
   const p: LessonProgress | undefined = line && lessonProgress(state, line, today);
   const max = p ? Math.max(1, roundsLeft(p)) : 1;

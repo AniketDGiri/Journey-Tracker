@@ -3,7 +3,7 @@ import type { Difficulty, Domain, ItemKind, ItemStatus, RecallQuality, SubItem }
 import { DOMAIN_META, KIND_LABELS, STATUS_LABELS } from '../../domain/catalog';
 import { formatDay } from '../../lib/date';
 import { useStore } from '../../store/AppStore';
-import { hiddenTopicIds } from '../../domain/tracks';
+import { hiddenTopicIds, shownItems } from '../../domain/tracks';
 import { useUI } from '../../store/ui';
 import { addItem, deriveStatus, logProgress, outcomeTarget, reviewItem, setSubItems, type Ctx } from '../../engine/actions';
 import { grantedFor } from '../../engine/progression';
@@ -37,7 +37,7 @@ export function LogSheet({
   const { close } = useUI();
   const preset = initialItem ? state.items.find((i) => i.id === initialItem) : undefined;
   const startDomain = preset?.domain ?? initialDomain ?? 'dsa';
-  const hasItems = (d: Domain) => state.items.some((i) => i.domain === d);
+  const hasItems = (d: Domain) => shownItems(state).some((i) => i.domain === d);
   // Nothing to pick from yet → start on "New item".
   const [mode, setMode] = useState<'existing' | 'new'>(initialMode ?? (preset || hasItems(startDomain) ? 'existing' : 'new'));
   const [domain, setDomain] = useState<Domain>(startDomain);
@@ -47,7 +47,6 @@ export function LogSheet({
   // New-item fields
   const domainTopics = useMemo(() => {
     const hidden = hiddenTopicIds(state);
-    // System Design keeps the roadmap's phase order.
     return state.topics.filter((t) => t.domain === domain && !hidden.has(t.id)).sort((a, b) => (domain === 'hld' ? 0 : a.tier - b.tier));
   }, [state, domain]);
   const [topicId, setTopicId] = useState(domainTopics.some((t) => t.id === initialTopic) ? initialTopic! : (domainTopics[0]?.id ?? ''));
@@ -257,6 +256,7 @@ export function LogSheet({
                   </optgroup>
                 ))}
               </select>
+              {!domainTopics.length && <p className="mt-1 text-xs text-ink-muted">{domain === 'hld' ? 'Add lectures and questions on the System Design page.' : 'No topics here yet.'}</p>}
             </Field>
             {KINDS[domain].length > 1 && (
               <Field label="Type">

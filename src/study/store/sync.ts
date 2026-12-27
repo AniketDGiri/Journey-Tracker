@@ -115,6 +115,7 @@ export function dropsAnything(saved: AppState, mine: AppState): boolean {
   for (const [day, d] of Object.entries(saved.productivity?.days ?? {})) if ((d.at ?? '') > (mine.productivity?.days[day]?.at ?? '')) return true;
   for (const day of Object.keys(saved.timeBlocks ?? {})) if (!mine.timeBlocks?.[day]) return true;
   if ((saved.courseLog?.at ?? '') > (mine.courseLog?.at ?? '')) return true;
+  if ((saved.myLectures?.at ?? '') > (mine.myLectures?.at ?? '')) return true;
   if ((saved.coursePlan?.at ?? '') > (mine.coursePlan?.at ?? '')) return true;
   for (const [day, d] of Object.entries(saved.fitnessOS?.days ?? {})) if (d.at > (mine.fitnessOS?.days[day]?.at ?? '')) return true;
   for (const [day, w] of Object.entries(saved.fitnessOS?.waist ?? {})) if (w.at > (mine.fitnessOS?.waist[day]?.at ?? '')) return true;
@@ -153,7 +154,7 @@ export function migrateLegacy(raw: unknown): AppState {
  * the app from before one existed loads the data without it (it doesn't know the field) and saves
  * that back.
  */
-export const ADDED_FIELDS = ['productivity', 'questions', 'questionReviews', 'questionTopics', 'money', 'lifePlan', 'todos', 'timeBlocks', 'plannerPrefs', 'fitnessOS', 'coursePlan', 'courseLog'] as const;
+export const ADDED_FIELDS = ['productivity', 'questions', 'questionReviews', 'questionTopics', 'money', 'lifePlan', 'todos', 'timeBlocks', 'plannerPrefs', 'fitnessOS', 'coursePlan', 'courseLog', 'myLectures'] as const;
 export type AddedField = (typeof ADDED_FIELDS)[number];
 
 /**

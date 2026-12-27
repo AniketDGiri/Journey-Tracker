@@ -1,5 +1,5 @@
 import type { AppState, DayKey, Goal } from '../domain/types';
-import { ALL_LINES, emptyCourseLog, notesFor, type CourseLogState, type PlanLine, type StudyLog } from '../domain/coursePlan';
+import { ALL_LINES, emptyCourseLog, emptyMyLectures, isMyLecture, myLine, notesFor, type CourseLogState, type MyLecturesState, type PlanLine, type StudyLog } from '../domain/coursePlan';
 import { endOfMonth, addDays } from '../lib/date';
 
 /**
@@ -9,10 +9,25 @@ import { endOfMonth, addDays } from '../lib/date';
  */
 
 const BY_ID = new Map(ALL_LINES.map((l) => [l.id, l]));
-export const lineOf = (id: string): PlanLine | undefined => BY_ID.get(id);
-export const courseLogOf = (state: AppState): CourseLogState => state.courseLog ?? emptyCourseLog();
+export const myLecturesOf = (state: AppState): MyLecturesState => state.myLectures ?? emptyMyLectures();
+/** The lectures you added yourself, as lines of the plan. */
+export const myLines = (state: AppState): PlanLine[] => myLecturesOf(state).list.map(myLine);
+/** Every lecture: the course's and your own. */
+export const allLines = (state: AppState): PlanLine[] => [...ALL_LINES, ...myLines(state)];
+export const lineOf = (state: AppState, id: string): PlanLine | undefined => {
+  const known = BY_ID.get(id);
+  if (known || !isMyLecture(id)) return known;
+  const mine = myLecturesOf(state).list.find((m) => m.id === id);
+  return mine && myLine(mine);
+};
+/** Logged time on every lecture, your own included. */
+export const courseLogOf = (state: AppState): CourseLogState => {
+  const log = state.courseLog ?? emptyCourseLog();
+  const mine = state.myLectures?.progress;
+  return mine && Object.keys(mine).length ? { ...log, progress: { ...log.progress, ...mine } } : log;
+};
 /** A planned lecture (not one of its steps, and not a design or catch-up card). */
-export const isLessonGoal = (g: Goal): boolean => !g.questionId && !g.subItemId && BY_ID.has(g.itemId);
+export const isLessonGoal = (g: Goal): boolean => !g.questionId && !g.subItemId && (BY_ID.has(g.itemId) || isMyLecture(g.itemId));
 
 export interface LessonRound {
   /** The day each half was logged, when it was. */
@@ -52,7 +67,8 @@ export function lessonRounds(state: AppState): Map<string, LessonRound> {
   for (const g of state.goals) if (isLessonGoal(g)) byLesson.set(g.itemId, [...(byLesson.get(g.itemId) ?? []), g]);
   const log = courseLogOf(state);
   for (const [id, goals] of byLesson) {
-    const line = BY_ID.get(id)!;
+    const line = lineOf(state, id);
+    if (!line) continue;
     const entries = [...(log.progress[id] ?? [])].sort((a, b) => a.date.localeCompare(b.date));
     const total = log.lengths[id] ?? line.minutes;
     const watchFull = filledOn(entries, 'watch', total);

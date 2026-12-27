@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import type { Domain, PracticeItem } from '../domain/types';
 import { STATUS_LABELS } from '../domain/catalog';
 import { useStore } from '../store/AppStore';
-import { hiddenTopicIds } from '../domain/tracks';
+import { shownItems } from '../domain/tracks';
 import { cn } from '../lib/cn';
 import { DiffDot } from './bits';
 
@@ -26,9 +26,8 @@ export function ItemPicker({
   const selected = value ? state.items.find((i) => i.id === value) : undefined;
   const results = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    const hidden = hiddenTopicIds(state);
-    return state.items
-      .filter((i) => !hidden.has(i.topicId) && (!domain || i.domain === domain) && (!needle || i.title.toLowerCase().includes(needle) || (topicName.get(i.topicId) ?? '').toLowerCase().includes(needle)))
+    return shownItems(state)
+      .filter((i) => (!domain || i.domain === domain) && (!needle || i.title.toLowerCase().includes(needle) || (topicName.get(i.topicId) ?? '').toLowerCase().includes(needle)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 8);
   }, [q, state, domain, topicName]);

@@ -9,7 +9,7 @@ import type { MoneyState } from './money';
 import type { LifePlanState } from './lifePlan';
 import type { PlannerPrefs } from './templates';
 import type { FitnessOSState } from './fitnessOS';
-import type { CourseLogState, CoursePlanState } from './coursePlan';
+import type { CourseLogState, CoursePlanState, MyLecturesState } from './coursePlan';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -347,6 +347,8 @@ export interface AppState {
   coursePlan?: CoursePlanState;
   /** Time logged on Course Plan lessons (see domain/coursePlan). Absent until first used. */
   courseLog?: CourseLogState;
+  /** Lectures you added to the course yourself, with their logged time. Absent until first used. */
+  myLectures?: MyLecturesState;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

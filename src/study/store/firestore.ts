@@ -2,7 +2,7 @@ import { doc, getDoc, onSnapshot, runTransaction, setDoc, type DocumentData } fr
 import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
-import { cleanCourseLog, cleanCoursePlan, cleanFitnessOS, cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
+import { cleanCourseLog, cleanMyLectures, cleanCoursePlan, cleanFitnessOS, cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
 import { absorbLegacy, dropsAnything, migrateLegacy, staleNotice } from './sync';
 import { packState } from './pack';
 
@@ -137,6 +137,7 @@ export class FirestoreAdapter implements StorageAdapter {
       if (state.fitnessOS) window.localStorage.setItem(this.fitnessOSKey, JSON.stringify(state.fitnessOS));
       if (state.coursePlan) window.localStorage.setItem(this.coursePlanKey, JSON.stringify(state.coursePlan));
       if (state.courseLog) window.localStorage.setItem(this.coursePlanKey + '.log', JSON.stringify(state.courseLog));
+      if (state.myLectures) window.localStorage.setItem(this.coursePlanKey + '.mine', JSON.stringify(state.myLectures));
     } catch {
       /* storage full or blocked: the server copy is still there */
     }
@@ -179,6 +180,15 @@ export class FirestoreAdapter implements StorageAdapter {
     try {
       const raw = window.localStorage.getItem(this.coursePlanKey);
       return raw ? cleanCoursePlan(JSON.parse(raw)) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private savedMyLectures(): AppState['myLectures'] {
+    try {
+      const raw = window.localStorage.getItem(this.coursePlanKey + '.mine');
+      return raw ? cleanMyLectures(JSON.parse(raw)) : undefined;
     } catch {
       return undefined;
     }
@@ -464,7 +474,7 @@ export class FirestoreAdapter implements StorageAdapter {
       if (coursePlan) {
         state = { ...state, coursePlan };
         changed = true;
-        this.notice = 'Restored your Course Plan scores, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+        this.notice = 'Restored your System Design scores, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 
@@ -473,7 +483,16 @@ export class FirestoreAdapter implements StorageAdapter {
       if (courseLog) {
         state = { ...state, courseLog };
         changed = true;
-        this.notice = 'Restored your lesson progress, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+        this.notice = 'Restored your lecture progress, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
+      }
+    }
+
+    if (state && !state.myLectures) {
+      const myLectures = this.savedMyLectures();
+      if (myLectures) {
+        state = { ...state, myLectures };
+        changed = true;
+        this.notice = 'Restored the lectures you added, which an older copy of the app saved without. Reload the app on your other tabs and devices.';
       }
     }
 

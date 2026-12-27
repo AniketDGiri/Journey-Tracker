@@ -1,3 +1,4 @@
+import { PLAN_TOPIC_ID } from '../domain/coursePlan';
 import type { AppState, Domain } from '../domain/types';
 import type { TopicStats } from './mastery';
 
@@ -82,8 +83,8 @@ export const BOSSES: BossDef[] = [
     challenge: 'Design a URL shortener for 100M URLs/day from a blank page, out loud.',
     timeLimitMin: 45,
     reward: 200,
-    // System Design foundations (requirements, estimation, caching): roadmap Phase 1.
-    requires: [{ topicId: 'hld-p1', mastery: 40 }],
+    // About five lectures of the course.
+    requires: [{ topicId: PLAN_TOPIC_ID, mastery: 6 }],
     criteria: [
       { key: 'requirements', label: 'Clarified functional & non-functional requirements', weight: 15 },
       { key: 'estimation', label: 'Capacity estimate within an order of magnitude', weight: 10 },
@@ -101,8 +102,8 @@ export const BOSSES: BossDef[] = [
     challenge: 'Design a scalable hotel reservation system that never double-books.',
     timeLimitMin: 60,
     reward: 300,
-    // Transactions and locking (roadmap Phase 2) and distributed-systems correctness (Phase 3).
-    requires: [{ topicId: 'hld-p2', mastery: 40 }, { topicId: 'hld-p3', mastery: 30 }],
+    // About half of the course.
+    requires: [{ topicId: PLAN_TOPIC_ID, mastery: 20 }],
     criteria: [
       { key: 'requirements', label: 'Requirements & scale assumptions', weight: 10 },
       { key: 'data', label: 'Data model for rooms, inventory & bookings', weight: 20 },

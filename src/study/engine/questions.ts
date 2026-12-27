@@ -1,4 +1,5 @@
 import type { AppState, DayKey, Difficulty, Domain, PracticeItem, QuestionReview, RecallQuality } from '../domain/types';
+import { hiddenQuestion } from '../domain/tracks';
 import { questionXp, type ConceptLevel, type Question, type QuestionConcept, type QuestionPriority } from '../domain/questions';
 import { ActionError, activity, onDay, type Ctx } from './actions';
 import { grant } from './progression';
@@ -8,7 +9,11 @@ import { reconcileClaims, reverseXp } from './undo';
 import { autoRevision, followsLadder } from './revisionCalendar';
 import { uid } from '../lib/id';
 
-export const questionsOf = (state: AppState, domain?: Domain): Question[] => (state.questions ?? []).filter((q) => !domain || q.domain === domain);
+/** The questions shown (the Notion roadmap's own ones are left out until you work on them). */
+export function questionsOf(state: AppState, domain?: Domain): Question[] {
+  const hidden = hiddenQuestion(state);
+  return (state.questions ?? []).filter((q) => (!domain || q.domain === domain) && !hidden(q));
+}
 
 /** Progress of a concept: a linked item's own progress, or the player's tick for a free-text one. */
 export function conceptLevel(concept: QuestionConcept, items: Map<string, PracticeItem>): ConceptLevel {

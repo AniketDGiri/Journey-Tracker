@@ -14,7 +14,8 @@ import { Revision } from './views/Revision';
 import { StudyTime } from './views/StudyTime';
 import { Quests } from './views/Quests';
 import { Campaign } from './views/Campaign';
-import { CoursePlan } from './views/CoursePlan';
+import { SystemDesign } from './views/SystemDesign';
+import { useOpenTab } from './lib/workspaceTab';
 import { WeekPlan } from './views/WeekPlan';
 import { Analytics } from './views/Analytics';
 import { Settings } from './views/Settings';
@@ -26,7 +27,7 @@ import { CaptureSheet } from './components/sheets/CaptureSheet';
 import { BossSheet } from './components/sheets/BossSheet';
 import { TopicSheet } from './components/sheets/TopicSheet';
 import { PlanSheet } from './components/sheets/PlanSheet';
-import { LectureSheet } from './components/lectures';
+import { LectureSheet, MyLectureSheet } from './components/lectures';
 import { WorkoutLogSheet } from './components/sheets/WorkoutLogSheet';
 import { Workout } from './views/Workout';
 import { Nutrition } from './views/Nutrition';
@@ -81,6 +82,8 @@ function Sheets() {
       return <TopicSheet domain={sheet.domain} topicId={sheet.topicId} />;
     case 'plan':
       return <PlanSheet key={`${sheet.questionId ?? sheet.itemId}-${sheet.subItemId}-${sheet.goalId}`} itemId={sheet.itemId} subItemId={sheet.subItemId} goalId={sheet.goalId} questionId={sheet.questionId} />;
+    case 'my-lecture':
+      return <MyLectureSheet key={sheet.id} id={sheet.id} />;
     case 'lecture':
       return <LectureSheet key={`${sheet.lessonId}-${sheet.goalId}-${sheet.day}`} lessonId={sheet.lessonId} day={sheet.day} week={sheet.week} goalId={sheet.goalId} />;
     case 'capture':
@@ -177,6 +180,13 @@ function GoTo({ route }: { route: Parameters<ReturnType<typeof useUI>['navigate'
   return null;
 }
 
+/** The course had its own page once: its address opens System Design on the Course tab. */
+function ToCourse() {
+  const openTab = useOpenTab();
+  useEffect(() => openTab('hld', 'course'), [openTab]);
+  return null;
+}
+
 function Routes() {
   const { route } = useUI();
   const { state } = useStore();
@@ -204,8 +214,9 @@ function Routes() {
   if (route === 'calendar') return <GrowthCalendarPage />;
   if (!state.onboarded) return <Onboarding />;
   switch (route) {
-    case 'dsa':
     case 'hld':
+      return <SystemDesign />;
+    case 'dsa':
     case 'lld':
       return <Workspace key={route} domain={route} />;
     case 'revision':
@@ -215,7 +226,7 @@ function Routes() {
     case 'plan':
       return <WeekPlan />;
     case 'course':
-      return <CoursePlan />;
+      return <ToCourse />;
     case 'campaign':
       return <Campaign />;
     case 'quests':

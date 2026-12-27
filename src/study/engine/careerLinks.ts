@@ -2,6 +2,7 @@ import type { AppState, DayKey, Domain } from '../domain/types';
 import type { MilestoneLink } from '../domain/lifePlan';
 import { DOMAIN_META } from '../domain/catalog';
 import { completedOn } from './actions';
+import { trackView } from './campaign';
 import { evaluateGoals } from './plan';
 import { isLearned } from './revision';
 
@@ -25,6 +26,18 @@ const latest = (days: (DayKey | undefined)[]) => days.filter((d): d is DayKey =>
 
 export function linkProgress(state: AppState, link: MilestoneLink, today: DayKey): LinkProgress {
   switch (link.kind) {
+    case 'stage': {
+      const s = trackView(state, 'hld', today).stages.find((x) => x.def.id === link.stageId);
+      if (!s) return { progress: 0, done: false, detail: 'That level no longer exists' };
+      const { level, mocks } = s.def;
+      const have = Math.min(s.reached, level?.lectures ?? s.need);
+      return {
+        progress: level ? have / level.lectures : s.progress,
+        done: s.state === 'cleared',
+        ...(s.clearedOn ? { doneAt: s.clearedOn } : {}),
+        detail: level ? `${have} of ${level.lectures} lectures done` : `${have} of ${s.need} mocks at ${mocks?.min} or more`,
+      };
+    }
     case 'topic': {
       const topic = state.topics.find((t) => t.id === link.topicId);
       const items = state.items.filter((i) => i.topicId === link.topicId);
@@ -103,6 +116,8 @@ export function linkProgress(state: AppState, link: MilestoneLink, today: DayKey
 /** A short label for the kind of link, for the milestone form and lists. */
 export function linkLabel(state: AppState, link: MilestoneLink): string {
   switch (link.kind) {
+    case 'stage':
+      return 'System Design level';
     case 'topic':
       return `Topic: ${state.topics.find((t) => t.id === link.topicId)?.name ?? 'removed'}`;
     case 'items':

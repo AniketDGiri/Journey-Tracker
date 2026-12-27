@@ -26,7 +26,7 @@ import {
 import { isLearned } from '../engine/revision';
 
 /**
- * Study → Campaign: System Design and DSA as two maps of stages. Everything here is read from your cards
+ * Study → Campaign: System Design levels and DSA stages as two maps. Everything here is read from your cards
  * (engine/campaign); the only thing it saves is the stage milestones, when you choose to put them on your goal.
  */
 
@@ -40,7 +40,7 @@ const PACE_META: Record<Pace, { label: string; tone: 'jade' | 'arc' | 'rose' | '
 const GOLD = '#fbbf24';
 const fmt1 = (n: number) => (n >= 10 ? Math.round(n).toString() : (Math.round(n * 10) / 10).toString());
 
-function Stars({ n, size = 12 }: { n: number; size?: number }) {
+export function Stars({ n, size = 12 }: { n: number; size?: number }) {
   return (
     <span className="inline-flex gap-0.5" aria-label={`${n} of 3 stars`}>
       {[1, 2, 3].map((k) => (
@@ -59,7 +59,7 @@ function StageNode({ s, selected, onSelect, today }: { s: StageView; selected: b
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        'group relative flex min-h-[132px] flex-col gap-2 rounded-xl border p-3 text-left transition',
+        'group relative flex h-full min-h-[132px] w-full flex-col gap-2 rounded-xl border p-3 text-left transition',
         s.state === 'cleared' && 'border-jade/50 bg-jade/[0.07]',
         s.state === 'in-progress' && (tone === 'arc' ? 'border-arc/50 bg-arc/[0.06]' : 'border-violet/50 bg-violet/[0.07]'),
         s.state === 'available' && 'border-line-strong bg-surface-2',
@@ -88,15 +88,82 @@ function StageNode({ s, selected, onSelect, today }: { s: StageView; selected: b
         {s.def.name}
       </p>
       <div className="mt-auto flex flex-col gap-1.5">
-        <Bar value={s.progress} tone={s.state === 'cleared' ? 'jade' : tone} label={`${s.def.name} progress`} />
+        <Bar value={s.def.level ? Math.min(1, s.reached / s.def.level.lectures) : s.progress} tone={s.state === 'cleared' ? 'jade' : tone} label={`${s.def.name} progress`} />
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <span className="num text-ink-muted">
-            {Math.min(s.learned, s.need)}/{s.need}
+            {s.def.level ? `${Math.min(s.reached, s.def.level.lectures)}/${s.def.level.lectures}` : `${Math.min(s.learned, s.need)}/${s.need}`}
           </span>
           {s.state === 'cleared' ? <Stars n={s.stars} size={11} /> : <span className={cn('num', s.overdue ? 'text-rose' : 'text-ink-faint')}>{s.overdue ? 'overdue' : `by ${formatDay(s.due).replace(/^\w+, /, '')}`}</span>}
         </div>
       </div>
     </button>
+  );
+}
+
+/** A System Design level: what earns each star, and the lectures that filled it. */
+function LevelDetail({ s, today }: { s: StageView; today: string }) {
+  const { open } = useUI();
+  const left = Math.max(0, s.need - s.learned);
+  return (
+    <div className="rounded-xl border border-line-strong bg-surface-2 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="st-label">{s.state === 'cleared' ? `Reached ${s.clearedOn ? formatDay(s.clearedOn, today) : ''}` : s.state === 'locked' ? `${s.def.tag} · opens after the one before` : s.def.tag}</p>
+          <h3 className="mt-1 text-lg font-semibold">{s.def.name}</h3>
+          <p className="mt-1 max-w-2xl text-sm text-ink-soft">{s.def.blurb}</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Stars n={s.stars} size={16} />
+          <Badge tone="violet">
+            <Sparkles size={11} aria-hidden="true" /> {s.xp} XP
+          </Badge>
+        </div>
+      </div>
+      {s.goals ? (
+        <ul className="mt-4 flex flex-col gap-3">
+          {s.goals.map((g, n) => (
+            <li key={g.label} className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 sm:grid-cols-[auto_220px_1fr_auto]">
+              <Star size={14} aria-label={`Star ${n + 1}`} style={g.have >= g.need ? { color: GOLD, fill: GOLD } : undefined} className={g.have >= g.need ? '' : 'text-ink-faint'} />
+              <span className="flex justify-between gap-2 text-sm">
+                {g.label}
+                <span className="num text-xs text-ink-muted sm:hidden">
+                  {g.have}/{g.need}
+                </span>
+              </span>
+              <span className="col-start-2 sm:col-start-auto">
+                <Bar value={g.have / g.need} tone={g.have >= g.need ? 'jade' : 'arc'} label={g.label} />
+              </span>
+              <span className="num hidden w-12 text-right text-xs text-ink-muted sm:block">
+                {g.have}/{g.need}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-sm">
+          <span className="num font-semibold">{Math.min(s.learned, s.need)}</span> of {s.need} mocks done at 4 or more. Mocks are in the Course tab, at the end of each cycle and after the last one.
+        </p>
+      )}
+      {s.cards.length > 0 && (
+        <div className="mt-4">
+          <p className="st-label mb-2">{s.state === 'cleared' ? 'Lectures that got you here' : 'Counted so far'}</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {s.cards.map((i) => (
+              <li key={i.id}>
+                <button type="button" onClick={() => open({ type: 'item', itemId: i.id })} className="flex min-h-8 items-center gap-1.5 rounded-lg border border-jade/40 bg-jade/[0.07] px-2.5 text-sm hover:border-jade">
+                  <CheckCircle2 size={13} className="text-jade" aria-hidden="true" /> {i.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {s.def.level && s.state !== 'cleared' && s.state !== 'locked' && (
+        <p className="mt-3 text-sm text-ink-soft">
+          <span className="num font-semibold text-ink">{left}</span> more lecture{left === 1 ? '' : 's'} to reach it.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -165,7 +232,7 @@ function StageDetail({ s, today }: { s: StageView; today: string }) {
   );
 }
 
-function CampaignMap({ t, today }: { t: TrackView; today: string }) {
+export function CampaignMap({ t, today }: { t: TrackView; today: string }) {
   const [sel, setSel] = useState<string | undefined>(() => t.next?.def.id);
   const selected = t.stages.find((s) => s.def.id === sel);
   return (
@@ -177,7 +244,7 @@ function CampaignMap({ t, today }: { t: TrackView; today: string }) {
           </li>
         ))}
       </ol>
-      {selected && <StageDetail s={selected} today={today} />}
+      {selected && (selected.def.track === 'hld' ? <LevelDetail s={selected} today={today} /> : <StageDetail s={selected} today={today} />)}
     </div>
   );
 }
@@ -214,7 +281,7 @@ function Header({ views, paces, today }: { views: TrackView[]; paces: PaceView[]
   return (
     <section className="st-panel relative overflow-hidden p-5">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(600px_220px_at_0%_0%,rgba(59,130,246,0.14),transparent),radial-gradient(600px_220px_at_100%_0%,rgba(139,92,246,0.16),transparent)]" aria-hidden="true" />
-      <div className="relative grid gap-5 lg:grid-cols-[auto_1fr_1fr]">
+      <div className="relative grid gap-5 lg:grid-cols-3">
         <div className="flex items-center gap-4">
           <Ring value={need ? done / need : 0} size={84} stroke={5} label={`Campaign ${Math.round((done / (need || 1)) * 100)}% done`}>
             <span className="num text-xl font-semibold">{Math.round((done / (need || 1)) * 100)}%</span>
@@ -241,7 +308,8 @@ function Header({ views, paces, today }: { views: TrackView[]; paces: PaceView[]
           {nexts.length ? (
             nexts.map((s) => (
               <p key={s.def.id} className="text-sm">
-                <span className="num font-semibold text-ink">{s.need - s.learned}</span> more {s.def.track === 'dsa' ? 'problems' : 'cards'} to clear <span className="font-medium">{s.def.name}</span>{' '}
+                <span className="num font-semibold text-ink">{s.need - s.learned}</span> more {s.def.track === 'dsa' ? 'problem' : s.def.mocks ? 'good mock' : 'lecture'}
+                {s.need - s.learned === 1 ? '' : 's'} to clear <span className="font-medium">{s.def.name}</span>{' '}
                 <span className="text-xs text-violet-soft">+{s.xp} XP</span>
               </p>
             ))
@@ -379,7 +447,7 @@ function Progress({ views, paces, today }: { views: TrackView[]; paces: PaceView
                     </dd>
                   </div>
                   <div>
-                    <dt className="st-label">Steps ticked</dt>
+                    <dt className="st-label">{t.track === 'hld' ? 'Study logged' : 'Steps ticked'}</dt>
                     <dd className="num text-base">{cur.steps}</dd>
                   </div>
                   <div>
@@ -454,27 +522,27 @@ function History({ views, today }: { views: TrackView[]; today: string }) {
   );
 }
 
-function MilestoneSetup() {
+export function MilestoneSetup() {
   const { state, today, act } = useStore();
   const [open, setOpen] = useState(false);
   const plan = useMemo(() => stageMilestonePlan(state, today), [state, today]);
-  if (!plan.goalId || !plan.add.length) return null;
+  if (!plan.goalId || (!plan.add.length && !plan.replace.length)) return null;
   const titleOf = (id: string) => [...plan.add, ...(state.lifePlan?.milestones ?? [])].find((m) => m.id === id)?.title ?? id;
   return (
     <section className="st-panel flex flex-wrap items-center justify-between gap-3 p-4" style={{ borderColor: 'rgba(251,191,36,0.3)' }}>
-      <div className="min-w-0">
-        <p className="text-sm font-medium">Put the stages on your goal’s milestones</p>
+      <div className="min-w-0 flex-[1_1_260px]">
+        <p className="text-sm font-medium">Your goal still has the old milestones</p>
         <p className="text-xs text-ink-muted">
-          {plan.add.length} stage milestones in place of {plan.replace.length} System Design and DSA milestones, so stages show on Overview, Year and Goals with dates you can edit.
+          Swap {plan.replace.length} old one{plan.replace.length === 1 ? '' : 's'} for {plan.add.length} new one{plan.add.length === 1 ? '' : 's'} that follow your course and DSA stages. They show on Overview, Year and Goals, and tick themselves.
         </p>
       </div>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-        Review the change
+        Review and replace
       </Button>
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Stage milestones"
+        title="Replace the old milestones"
         wide
         footer={
           <>
@@ -484,11 +552,11 @@ function MilestoneSetup() {
             <Button
               variant="primary"
               onClick={() => {
-                act((s, c) => applyStageMilestones(s, c.today), { success: `${plan.add.length} stage milestones added` });
+                act((s, c) => applyStageMilestones(s, c.today), { success: `${plan.replace.length} old removed, ${plan.add.length} new added` });
                 setOpen(false);
               }}
             >
-              Replace {plan.replace.length}, add {plan.add.length}
+              Remove {plan.replace.length}, add {plan.add.length}
             </Button>
           </>
         }
@@ -500,7 +568,7 @@ function MilestoneSetup() {
               {plan.replace.map((m) => (
                 <li key={m.id} className="flex justify-between gap-2">
                   <span className="truncate line-through decoration-ink-faint">{m.title}</span>
-                  <span className="num shrink-0 text-xs text-ink-faint">{m.due}</span>
+                  <span className="num shrink-0 text-xs text-ink-faint">{m.doneAt ? 'done' : m.due}</span>
                 </li>
               ))}
               {!plan.replace.length && <li className="text-ink-muted">None</li>}
@@ -530,7 +598,7 @@ function MilestoneSetup() {
             </ul>
           </div>
         )}
-        <p className="mt-4 text-xs text-ink-muted">Low-Level Design and mock-interview milestones stay; the ones above only change what they wait on. Week priorities and planner tasks that pointed at a removed milestone are cleared. Due dates can be changed on the Goals page.</p>
+        <p className="mt-4 text-xs text-ink-muted">Removed milestones can’t be brought back. The cards and progress behind them stay. Low-Level Design and mock-interview milestones stay too. Week priorities and planner tasks that pointed at a removed milestone are cleared. Due dates can be changed on the Goals page.</p>
       </Modal>
     </section>
   );

@@ -7,6 +7,7 @@ import { useUI } from '../../store/ui';
 import { finishSession, sessionElapsedMs, startSession, cancelSession, type FinishSessionInput } from '../../engine/actions';
 import { formatDay } from '../../lib/date';
 import { Button, Checkbox, Confidence, Field, Modal, Segmented } from '../ui';
+import { hiddenTopicIds } from '../../domain/tracks';
 import { ItemPicker } from '../ItemPicker';
 import { StatusPicker } from '../bits';
 
@@ -16,7 +17,8 @@ export function StartSessionSheet({ domain: d0, itemId: i0 }: { domain?: Domain;
   const [domain, setDomain] = useState<Domain>(d0 ?? 'dsa');
   const [itemId, setItemId] = useState<string | undefined>(i0);
   const [topicId, setTopicId] = useState('');
-  const topics = state.topics.filter((t) => t.domain === domain);
+  const hidden = hiddenTopicIds(state);
+  const topics = state.topics.filter((t) => t.domain === domain && !hidden.has(t.id));
   const item = itemId ? state.items.find((i) => i.id === itemId) : undefined;
 
   const start = () => {

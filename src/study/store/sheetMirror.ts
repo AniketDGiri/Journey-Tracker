@@ -2,6 +2,7 @@ import type { AppState, DayKey, Iso } from '../domain/types';
 import { addDays, daysBetween, diffDays, shortWeekday } from '../lib/date';
 import { computeStreak } from '../engine/streak';
 import { levelInfo, totalXp } from '../engine/progression';
+import { withoutRoadmap } from '../domain/tracks';
 import { computeTopicStats } from '../engine/mastery';
 import { dueBucket, daysOverdue, revisionQueues } from '../engine/revision';
 import { evaluateGoals } from '../engine/plan';
@@ -91,7 +92,9 @@ export function buildMirror(state: AppState, personal: PersonalData, today: DayK
   const itemTitle = (id?: string) => (id ? (item.get(id)?.title ?? '(deleted)') : '');
   const streak = computeStreak(state, today);
   const level = levelInfo(totalXp(state));
-  const stats = computeTopicStats(state, today);
+  // The Notion roadmap is only a link in the app: its untouched topics and cards aren't listed here either.
+  const listed = withoutRoadmap(state);
+  const stats = computeTopicStats(listed, today);
   const queues = revisionQueues(state.items, today);
   const goals = evaluateGoals(state, today);
   const backlog = computeBacklog(state, today);
@@ -161,7 +164,7 @@ export function buildMirror(state: AppState, personal: PersonalData, today: DayK
     ['Revisions due today', queues.today.length],
     ['Revisions upcoming (7 days)', queues.upcoming.length],
     ['Backlog open', backlog.open.length],
-    ['Items total', state.items.length],
+    ['Items total', listed.items.length],
     ['Items done', state.items.filter((i) => i.status === 'independent' || i.status === 'with-hints').length],
     ['Achievements earned', Object.keys(state.achievements).length],
     ['Journey target date', state.settings.targetDate],
@@ -195,7 +198,7 @@ export function buildMirror(state: AppState, personal: PersonalData, today: DayK
       editable: ['Log now'],
       hidden: ['ID'],
       header: ['Log now', 'Domain', 'Topic', 'Title', 'Kind', 'Difficulty', 'Status', 'Confidence', 'Minutes spent', 'Best solve (min)', 'Steps done', 'Next revision', 'Last revised', 'Revisions OK', 'Lapses', 'Tags', 'Link', 'Notes', 'Created', 'Updated', 'ID'],
-      rows: state.items.map((i) => [
+      rows: listed.items.map((i) => [
         '',
         up(i.domain),
         topicName.get(i.topicId) ?? '',
@@ -250,7 +253,7 @@ export function buildMirror(state: AppState, personal: PersonalData, today: DayK
     {
       name: 'Topics',
       header: ['Domain', 'Track', 'Tier', 'Topic', 'State', 'Mastery %', 'Solved', 'Started', 'Target', 'Revisions due'],
-      rows: state.topics.map((t) => {
+      rows: listed.topics.map((t) => {
         const s = stats.get(t.id);
         return [up(t.domain), t.track ?? '', t.tier, t.name, s?.state ?? '', s ? Math.round(s.mastery) : '', s?.solved ?? 0, s?.started ?? 0, t.target, s?.due ?? 0];
       }),

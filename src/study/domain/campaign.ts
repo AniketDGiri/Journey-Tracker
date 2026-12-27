@@ -1,12 +1,14 @@
 import type { DayKey } from './types';
+import type { MilestoneLink } from './lifePlan';
+import { PLAN_CYCLES } from './coursePlan';
 import { SD_PHASES } from './sdRoadmapData';
 import { SD_READINESS_ID, sdTopicId } from './sdRoadmap';
 
 /**
  * The Campaign (Study → Campaign): System Design and DSA as a game map of stages, read from the cards
- * you already track. Nothing about progress is saved: a stage is cleared when its cards are learned
- * (System Design: every card of the phase; DSA: a number of problems in its topics), its stars come from
- * how independently you know them, and its XP is granted, topped up or taken back to match (engine/campaign).
+ * you already track. Nothing about progress is saved: a System Design level is reached by finishing lectures of
+ * the course, any of them in any order; a DSA stage by solving a number of problems in its topics. Stars and XP
+ * are granted, topped up or taken back to match (engine/campaign).
  *
  * Each stage can stand behind a milestone of your interview goal (`stageMilestoneId`), so the stages show on
  * Overview, Year and Goals with due dates you can edit there.
@@ -24,8 +26,12 @@ export interface StageDef {
   blurb: string;
   /** Topics whose cards count. */
   topicIds: string[];
-  /** DSA: problems to solve (with hints or independently) to clear it. System Design: every card. */
+  /** DSA: problems to solve (with hints or independently) to clear it. */
   quota?: number;
+  /** A System Design level: lectures done in all to reach it, the designs at 3 or more for its second star, and its date. */
+  level?: { lectures: number; designs: number; due: DayKey };
+  /** The last System Design level: mocks to score `min` or more in. */
+  mocks?: { count: number; min: number; due: DayKey };
   /** The final stage: these cards learned. */
   itemIds?: string[];
   /** The last stage of its track. */
@@ -34,7 +40,26 @@ export interface StageDef {
 
 const phaseName = (key: string) => SD_PHASES.find((p) => p.key === key)!.name.replace(/^Phase \d+ · /, '');
 
+const LEVELS: [name: string, designs: number, due: DayKey][] = [
+  ['Apprentice', 1, '2027-01-31'],
+  ['Builder', 3, '2027-03-07'],
+  ['Integrator', 6, '2027-04-11'],
+  ['Distributed Thinker', 9, '2027-05-16'],
+  ['Scaler', 13, '2027-06-20'],
+  ['Architect', 16, '2027-07-25'],
+  ['Senior Architect', 17, '2027-08-22'],
+];
+/** A cycle's worth of lectures a level, counted over the whole course so they can be taken in any order. */
 export const HLD_STAGES: StageDef[] = [
+  ...LEVELS.map(([name, designs, due], n): StageDef => {
+    const lectures = PLAN_CYCLES.slice(0, n + 1).reduce((a, c) => a + c.lines.length, 0);
+    return { id: `hld-l${n + 1}`, track: 'hld', name, tag: `Level ${n + 1}`, blurb: `Finish ${lectures} lectures in all. Any lecture counts, in any order.`, topicIds: [], level: { lectures, designs, due } };
+  }),
+  { id: 'hld-final', track: 'hld', name: 'Interview ready', tag: 'Final', blurb: 'Score 4 or more in three mock interviews.', topicIds: [], mocks: { count: 3, min: 4, due: '2027-09-19' }, final: true },
+];
+
+/** The stages System Design had before the course became the plan: only used to take their XP back when their work is undone. */
+export const RETIRED_STAGES: StageDef[] = [
   ...SD_PHASES.map(
     (p): StageDef => ({
       id: `hld-${p.key}`,
@@ -93,6 +118,13 @@ export const FINAL_XP = 500;
 
 /** The milestone a stage stands behind, under the interview goal. */
 export const stageMilestoneId = (stageId: string) => `ms_camp_${stageId}`;
+const COURSE_STAGE_IDS = new Set(HLD_STAGES.map((s) => s.id));
+export const isCourseStage = (id: string) => COURSE_STAGE_IDS.has(id);
+/** The link of a System Design level's milestone, from the milestone's own id. */
+export const courseStageLink = (milestoneId: string): MilestoneLink | undefined => {
+  const stageId = stageOfMilestone(milestoneId);
+  return stageId && isCourseStage(stageId) ? { kind: 'stage', stageId } : undefined;
+};
 export const stageOfMilestone = (milestoneId: string) => (milestoneId.startsWith('ms_camp_') ? milestoneId.slice('ms_camp_'.length) : undefined);
 
 /** The interview goal the stage milestones belong to, and the day it is due. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarPlus, Check, ChevronDown, Coffee, RotateCcw, Undo2 } from 'lucide-react';
+import { CalendarPlus, Check, ChevronDown, Coffee, ExternalLink, MessageCircleQuestion, Pencil, Plus, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { Badge, Button, Panel } from '../components/ui';
@@ -7,16 +7,17 @@ import { LessonBar, LessonLog, LessonTime, PlannedLectures } from '../components
 import { cn } from '../lib/cn';
 import { fmtMin } from '../engine/studytime';
 import { formatDay, formatDayInline, weekday } from '../lib/date';
-import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
-import { coursePlanOf, coursePlanView, lessonGoals, lessonProgress, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
+import { myLines } from '../engine/lessonGoals';
+import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, PLAN_LINES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
+import { coursePlanOf, coursePlanView, lessonGoals, lessonProgress, removeLecture, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
 
 /**
- * Study → Course Plan: the AlgoCamp plan, in any order. The page shows the lecture you are on and
- * counts what you have done; what is left is only in the full checklist, closed until you open it.
+ * System Design → Course: the AlgoCamp plan and the lectures you add, in any order. It shows the lecture you are
+ * on and counts what you have done; what is left is only in the full checklist, closed until you open it.
  */
 
 /** Where to find a lesson in the course. */
-const inCourse = (l: PlanLine) => `Course section${l.sections.length > 1 ? 's' : ''} ${l.sections.join(' and ')}`;
+const inCourse = (l: PlanLine) => l.own ? 'Added by you' : `Course section${l.sections.length > 1 ? 's' : ''} ${l.sections.join(' and ')}`;
 
 /** A square tick box, at least 32px to tap. */
 function Tick({ checked, onClick, label, disabled, size = 'md' }: { checked: boolean; onClick: () => void; label: string; disabled?: boolean; size?: 'sm' | 'md' }) {
@@ -107,9 +108,19 @@ function CurrentProgress({ line }: { line: PlanLine }) {
       </div>
       <LessonLog key={line.id} line={line} p={p} />
       <p className="text-xs text-ink-muted">
-        {inCourse(line)}. {todayDone ? 'Today’s new learning is done.' : `Each day: ${WATCH_MIN} min watching, then ${NOTES_MIN} min of notes.`}
+        {inCourse(line)}. <WatchLink line={line} /> {todayDone ? 'Today’s new learning is done.' : `Each day: ${WATCH_MIN} min watching, then ${NOTES_MIN} min of notes.`}
       </p>
     </div>
+  );
+}
+
+/** Opens a lecture you added, when it has a link. */
+function WatchLink({ line }: { line: PlanLine }) {
+  if (!line.link) return null;
+  return (
+    <a href={line.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-violet-soft hover:underline">
+      Open it <ExternalLink size={11} aria-hidden="true" />
+    </a>
   );
 }
 
@@ -131,7 +142,11 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
         <p className="text-xs text-ink-muted">
           <LessonTime p={p} />
         </p>
-        {!done && <p className="text-xs text-ink-muted">{inCourse(line)}</p>}
+        {(!done || line.link) && (
+          <p className="text-xs text-ink-muted">
+            {inCourse(line)} <WatchLink line={line} />
+          </p>
+        )}
         {!done && planned.length > 0 && (
           <p className="text-xs text-violet-soft">
             Planned: {planned.slice(0, 3).map((v) => (v.goal.period === 'day' ? formatDay(v.goal.start, today) : `week of ${formatDay(v.goal.start)}`)).join(' · ')}
@@ -147,6 +162,27 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
           {!current && (
             <Button size="sm" variant="ghost" aria-expanded={logging} aria-label={`Log time on ${line.title}`} onClick={() => setLogging((v) => !v)}>
               Log time
+            </Button>
+          )}
+        </span>
+      )}
+      {line.own && (
+        <span className={cn('flex shrink-0', done && 'ml-auto')}>
+          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Edit ${line.title}`} title="Edit" onClick={() => open({ type: 'my-lecture', id: line.id })}>
+            <Pencil size={13} aria-hidden="true" />
+          </Button>
+          {!done && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8"
+              aria-label={`Remove ${line.title}`}
+              title="Remove"
+              onClick={() => {
+                if (window.confirm(`Remove “${line.title}”?\n\nIts progress and planned days go too. Study time already recorded stays in your history.`)) act((s, ctx) => removeLecture(s, line.id, ctx), { success: 'Lecture removed' });
+              }}
+            >
+              <Trash2 size={13} aria-hidden="true" />
             </Button>
           )}
         </span>
@@ -245,7 +281,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function CoursePlan() {
+export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
   const { state, today, act } = useStore();
   const { open } = useUI();
   const [shown, setShown] = useState<string>();
@@ -254,11 +290,12 @@ export function CoursePlan() {
   const plannedNow = !!current && lessonGoals(state, today).some((v) => v.goal.itemId === current.id && v.goal.period === 'day' && v.goal.start === today);
   const wd = weekday(today);
   const weekend = wd === 0 || wd === 6;
+  const mine = myLines(state);
 
   return (
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Lessons done" value={`${view.lessonsDone}`} />
+        <Stat label="Lectures done" value={`${view.lessonsDone}`} />
         <Stat label="Designs tried" value={`${view.designsTried}`} />
         <Stat label="Designs at 3 or more" value={`${view.designsAt3}`} />
         <Stat label="Latest mock" value={view.latestMock ? `${view.latestMock.score} of 5` : 'None yet'} />
@@ -283,9 +320,14 @@ export function CoursePlan() {
               <Button variant="primary" onClick={() => act((s, ctx) => tickLine(s, current.id, ctx), { success: 'Done and first revision' })}>
                 <Check size={16} aria-hidden="true" /> Done and revised once
               </Button>
-              <Button variant="ghost" onClick={() => act((s, ctx) => setLater(s, current.id, true, ctx), { success: 'Kept for the catch-up week' })}>
-                Still unclear, come back later
+              <Button variant="secondary" onClick={() => onAsk(current.title)}>
+                <MessageCircleQuestion size={15} aria-hidden="true" /> Add a question
               </Button>
+              {PLAN_LINES.some((l) => l.id === current.id) && (
+                <Button variant="ghost" onClick={() => act((s, ctx) => setLater(s, current.id, true, ctx), { success: 'Kept for the catch-up week' })}>
+                  Still unclear, come back later
+                </Button>
+              )}
               <Button variant="ghost" onClick={() => open({ type: 'lecture' })}>
                 Choose another lecture
               </Button>
@@ -327,6 +369,25 @@ export function CoursePlan() {
         )}
       </Panel>
 
+      <Panel
+        title="Added by you"
+        action={
+          <Button size="sm" variant="secondary" onClick={() => open({ type: 'my-lecture' })}>
+            <Plus size={14} aria-hidden="true" /> Add a lecture
+          </Button>
+        }
+      >
+        {mine.length ? (
+          <ul className="divide-y divide-line/60">
+            {mine.map((l) => (
+              <LineRow key={l.id} line={l} view={view} current={current?.id === l.id} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-ink-muted">New lecture in the course, or something you found elsewhere? Add it here and it’s planned, tracked and revised like the rest.</p>
+        )}
+      </Panel>
+
       {view.later.length > 0 && (
         <Panel title="Come back to these in the catch-up week">
           <ul className="divide-y divide-line/60">
@@ -338,7 +399,7 @@ export function CoursePlan() {
       )}
 
       {cycle && (
-        <Panel title={`Cycle ${PLAN_CYCLES.indexOf(cycle) + 1}: ${cycle.title}`}>
+        <Panel title={`Chapter ${PLAN_CYCLES.indexOf(cycle) + 1}: ${cycle.title}`}>
           <CycleBody cycle={cycle} view={view} lines={false} />
           <p className="mt-3 text-xs text-ink-muted">Score yourself on scoping, a working design, depth and communication. Your score is the lowest of the four.</p>
         </Panel>

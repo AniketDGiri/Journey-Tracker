@@ -6,11 +6,13 @@ import { MASTERED_ITEM, itemMastery } from './mastery';
 import { evaluateGoals } from './plan';
 import { levelInfo, totalXp } from './progression';
 import { cleanRuns, computeBacklog } from './backlog';
+import { PLAN_CYCLES } from '../domain/coursePlan';
+import { chapterDone, courseStats } from './courseStats';
 
-export type AchievementGroup = 'Items' | 'Steps' | 'Revision' | 'Consistency' | 'Mastery' | 'Planning' | 'Backlog' | 'Time' | 'Quests & bosses';
+export type AchievementGroup = 'System Design' | 'Items' | 'Steps' | 'Revision' | 'Consistency' | 'Mastery' | 'Planning' | 'Backlog' | 'Time' | 'Quests & bosses';
 
 /** Display order of the groups. */
-export const ACHIEVEMENT_GROUPS: AchievementGroup[] = ['Items', 'Steps', 'Revision', 'Consistency', 'Mastery', 'Planning', 'Backlog', 'Time', 'Quests & bosses'];
+export const ACHIEVEMENT_GROUPS: AchievementGroup[] = ['System Design', 'Items', 'Steps', 'Revision', 'Consistency', 'Mastery', 'Planning', 'Backlog', 'Time', 'Quests & bosses'];
 
 export interface AchievementDef {
   id: string;
@@ -264,6 +266,26 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   { id: 'backlog-free-7', name: 'Nothing Owed', description: 'Go 7 days in a row without anything falling into the backlog.', group: 'Backlog', reward: 2, measure: ({ state, today }) => [cleanRuns(state, today).longest, 7] },
   { id: 'backlog-free-30', name: 'Debt-Free Month', description: 'Go 30 days in a row without anything falling into the backlog.', group: 'Backlog', reward: 5, measure: ({ state, today }) => [cleanRuns(state, today).longest, 30] },
+
+  // ── System Design (the course) ─────────────────────────────────────────
+  { id: 'sd-first', name: 'First Lecture', description: 'Finish your first lecture.', group: 'System Design', measure: ({ state }) => [courseStats(state).lectures.length, 1] },
+  { id: 'sd-three', name: 'Warming Up', description: 'Finish 3 lectures.', group: 'System Design', measure: ({ state }) => [courseStats(state).lectures.length, 3] },
+  { id: 'sd-days-5', name: 'Showing Up', description: 'Work on the course on 5 different days.', group: 'System Design', measure: ({ state }) => [courseStats(state).days.size, 5] },
+  { id: 'sd-days-25', name: 'Part of the Routine', description: 'Work on the course on 25 different days.', group: 'System Design', reward: 2, measure: ({ state }) => [courseStats(state).days.size, 25] },
+  { id: 'sd-days-100', name: 'A Hundred Days', description: 'Work on the course on 100 different days.', group: 'System Design', reward: 5, measure: ({ state }) => [courseStats(state).days.size, 100] },
+  { id: 'sd-notes', name: 'Note Taker', description: 'Write 10 hours of notes.', group: 'System Design', reward: 2, measure: ({ state }) => [Math.floor(courseStats(state).minutes.notes / 60), 10] },
+  { id: 'sd-design-1', name: 'Blank Page', description: 'Try and score your first design.', group: 'System Design', measure: ({ state }) => [courseStats(state).best.size, 1] },
+  { id: 'sd-design-10', name: 'Ten Designs', description: 'Try 10 different designs.', group: 'System Design', reward: 2, measure: ({ state }) => [courseStats(state).best.size, 10] },
+  { id: 'sd-design-4', name: 'Strong Design', description: 'Score 4 or more on a design.', group: 'System Design', reward: 2, measure: ({ state }) => [[...courseStats(state).best.values()].some((s) => s >= 4) ? 1 : 0, 1] },
+  { id: 'sd-improved', name: 'Better Than Before', description: 'Try a design again and beat your first score.', group: 'System Design', reward: 2, measure: ({ state }) => [courseStats(state).improved, 1] },
+  { id: 'sd-mock-1', name: 'In the Hot Seat', description: 'Do your first mock interview.', group: 'System Design', reward: 2, measure: ({ state }) => [courseStats(state).mocks.length, 1] },
+  { id: 'sd-mock-4', name: 'Hire Signal', description: 'Score 4 or more in a mock interview.', group: 'System Design', reward: 4, measure: ({ state }) => [courseStats(state).mocks.some((m) => m.score >= 4) ? 1 : 0, 1] },
+  { id: 'sd-day30', name: 'It Stuck', description: 'Remember 5 lectures at their day-30 revision.', group: 'System Design', reward: 2, measure: ({ state }) => [courseStats(state).remembered30, 5] },
+  { id: 'sd-day90', name: 'Long-Term Memory', description: 'Remember a lecture at its day-90 revision.', group: 'System Design', reward: 3, measure: ({ state }) => [courseStats(state).remembered90, 1] },
+  { id: 'sd-questions', name: 'Curious Mind', description: 'Answer 10 System Design questions.', group: 'System Design', reward: 2, measure: ({ state }) => [(state.questions ?? []).filter((q) => q.domain === 'hld' && q.answeredAt).length, 10] },
+  { id: 'sd-beyond', name: 'Beyond the Plan', description: 'Finish an extra lecture, or one you added yourself.', group: 'System Design', reward: 2, measure: ({ state }) => [courseStats(state).lectures.filter((l) => l.line.own || l.line.id.includes('cp-extra-')).length, 1] },
+  // One badge a chapter: what you have learned, whatever order you took the lectures in.
+  ...PLAN_CYCLES.map((c): AchievementDef => ({ id: `sd-chapter-${c.id}`, name: c.title, description: `Chapter complete: all ${c.lines.length} of its lectures.`, group: 'System Design', reward: 2, measure: ({ state }) => chapterDone(state, c.id) })),
 
   // ── Time ───────────────────────────────────────────────────────────────
   { id: 'time-10h', name: 'Ten Hours In', description: 'Study for 10 hours in total.', group: 'Time', measure: ({ state }) => [Math.floor(studyMinutes(state) / 60), 10] },

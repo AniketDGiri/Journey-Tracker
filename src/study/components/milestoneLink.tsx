@@ -3,7 +3,7 @@ import { BookOpen, X } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { DOMAINS, type Domain } from '../domain/types';
 import { DOMAIN_META } from '../domain/catalog';
-import { hiddenTopicIds } from '../domain/tracks';
+import { hiddenTopicIds, shownItems } from '../domain/tracks';
 import type { MilestoneLink } from '../domain/lifePlan';
 import { linkProgress } from '../engine/careerLinks';
 import { evaluateGoals } from '../engine/plan';
@@ -30,8 +30,11 @@ export function MilestoneLinkEditor({ value, onChange }: { value: MilestoneLink 
   const { state, today } = useStore();
   const kind: Kind = value?.kind ?? 'none';
   const hidden = useMemo(() => hiddenTopicIds(state), [state]);
-  const topics = state.topics.filter((t) => !hidden.has(t.id));
+  const topics = state.topics.filter((t) => !hidden.has(t.id) || (value?.kind === 'topic' && value.topicId === t.id));
+  // A System Design level can only be linked by its own milestone.
+  const kinds = value?.kind === 'stage' ? [{ id: 'stage' as Kind, label: 'A System Design level' }] : KINDS;
   const pick = (k: Kind) => {
+    if (k === 'stage') return;
     if (k === 'none') return onChange(null);
     if (k === 'topic') return onChange({ kind: 'topic', topicId: topics[0]?.id ?? '' });
     if (k === 'items') return onChange({ kind: 'items', itemIds: [] });
@@ -45,7 +48,7 @@ export function MilestoneLinkEditor({ value, onChange }: { value: MilestoneLink 
       <label className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
         <BookOpen size={13} aria-hidden="true" /> Counts from my study work
         <select className="st-input h-8 min-w-0 flex-1 text-sm" value={kind} onChange={(e) => pick(e.target.value as Kind)} aria-label="Link to study work">
-          {KINDS.map((k) => (
+          {kinds.map((k) => (
             <option key={k.id} value={k.id}>
               {k.label}
             </option>
@@ -69,7 +72,7 @@ export function MilestoneLinkEditor({ value, onChange }: { value: MilestoneLink 
         </select>
       )}
 
-      {value?.kind === 'items' && <ItemsPicker ids={value.itemIds} hidden={hidden} onChange={(itemIds) => onChange({ kind: 'items', itemIds })} />}
+      {value?.kind === 'items' && <ItemsPicker ids={value.itemIds} onChange={(itemIds) => onChange({ kind: 'items', itemIds })} />}
 
       {value?.kind === 'studyGoals' && <StudyGoalsPicker ids={value.goalIds} onChange={(goalIds) => onChange({ kind: 'studyGoals', goalIds })} />}
 
@@ -114,13 +117,13 @@ export function MilestoneLinkEditor({ value, onChange }: { value: MilestoneLink 
   );
 }
 
-function ItemsPicker({ ids, hidden, onChange }: { ids: string[]; hidden: Set<string>; onChange: (ids: string[]) => void }) {
+function ItemsPicker({ ids, onChange }: { ids: string[]; onChange: (ids: string[]) => void }) {
   const { state } = useStore();
   const [q, setQ] = useState('');
   const chosen = ids.map((id) => state.items.find((i) => i.id === id)).filter((i): i is NonNullable<typeof i> => !!i);
   const needle = q.trim().toLowerCase();
   const results = needle
-    ? state.items.filter((i) => !hidden.has(i.topicId) && !ids.includes(i.id) && i.title.toLowerCase().includes(needle)).slice(0, 8)
+    ? shownItems(state).filter((i) => !ids.includes(i.id) && i.title.toLowerCase().includes(needle)).slice(0, 8)
     : [];
   return (
     <div className="flex flex-col gap-2">

@@ -2,17 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Domain } from '../domain/types';
 import { useUI } from '../store/ui';
 
-/** The tabs of a domain workspace (Skill tree, Items, Revision queue, Questions). */
-export type WorkspaceTab = 'questions' | 'tree' | 'items' | 'revision';
+/** The tabs of a domain workspace. System Design is the course page: Course, Milestones, Questions, Revision. */
+export type WorkspaceTab = 'questions' | 'tree' | 'items' | 'revision' | 'course' | 'milestones';
 
-const key = (d: Domain) => `ascend.ws.tab.${d}`;
+// System Design has its own key: tabs remembered from before the course took the page over don't apply.
+const key = (d: Domain) => (d === 'hld' ? 'ascend.sd.tab' : `ascend.ws.tab.${d}`);
 const EVENT = 'ascend:ws-tab';
 const TABS: WorkspaceTab[] = ['questions', 'tree', 'items', 'revision'];
+const HLD_TABS: WorkspaceTab[] = ['course', 'milestones', 'questions', 'revision'];
 
 function read(d: Domain): WorkspaceTab | undefined {
   try {
     const t = window.localStorage.getItem(key(d));
-    return TABS.includes(t as WorkspaceTab) ? (t as WorkspaceTab) : undefined;
+    return (d === 'hld' ? HLD_TABS : TABS).includes(t as WorkspaceTab) ? (t as WorkspaceTab) : undefined;
   } catch {
     return undefined;
   }
@@ -52,16 +54,22 @@ export function useWorkspaceTab(domain: Domain, fallback: WorkspaceTab): [Worksp
   return [tab, set];
 }
 
-/** Go to a domain's Questions tab, from anywhere. */
-export function useOpenQuestions() {
+/** Go to a tab of a domain's page, from anywhere. */
+export function useOpenTab() {
   const { navigate, close } = useUI();
   return useCallback(
-    (domain: Domain) => {
-      write(domain, 'questions');
-      window.dispatchEvent(new CustomEvent(EVENT, { detail: { domain, tab: 'questions' } }));
+    (domain: Domain, tab: WorkspaceTab) => {
+      write(domain, tab);
+      window.dispatchEvent(new CustomEvent(EVENT, { detail: { domain, tab } }));
       close();
       navigate(domain);
     },
     [navigate, close],
   );
+}
+
+/** Go to a domain's Questions tab, from anywhere. */
+export function useOpenQuestions() {
+  const openTab = useOpenTab();
+  return useCallback((domain: Domain) => openTab(domain, 'questions'), [openTab]);
 }

@@ -25,7 +25,13 @@ export interface QuestionGroup {
   questions: Question[];
 }
 
-export const questionTopicsOf = (state: AppState, domain: Domain): QuestionTopic[] => (state.questionTopics ?? []).filter((t) => t.domain === domain);
+/** The section's topics, without the Notion roadmap's while none of their questions is shown. */
+export function questionTopicsOf(state: AppState, domain: Domain): QuestionTopic[] {
+  const mine = (state.questionTopics ?? []).filter((t) => t.domain === domain);
+  if (!mine.some((t) => t.id.startsWith('qt_sd_'))) return mine;
+  const shown = new Set(questionsOf(state, domain).map((q) => q.id));
+  return mine.filter((t) => !t.id.startsWith('qt_sd_') || t.ids.some((id) => shown.has(id)));
+}
 
 /** Oldest first; questions are stored newest first, so on the same day the later one in the list is older. */
 const oldestFirst = (list: Question[]) => {
@@ -118,7 +124,7 @@ export function nudgeQuestionTopic(state: AppState, domain: Domain, key: string,
   const next = materialize(state, domain, studyTopics, ctx);
   const id = resolve(next, domain, key, studyTopics);
   const list = next.questionTopics ?? [];
-  const mine = list.filter((t) => t.domain === domain);
+  const mine = questionTopicsOf(next, domain);
   const i = mine.findIndex((t) => t.id === id);
   const j = i + by;
   if (i < 0 || j < 0 || j >= mine.length) return next;

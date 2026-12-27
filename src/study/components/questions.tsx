@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, CalendarPlus, Check, ChevronDown, ChevronsDownUp, C
 import type { AppState, Difficulty, Domain, PracticeItem, Topic } from '../domain/types';
 import type { Ctx } from '../engine/actions';
 import { CONCEPT_LEVELS, questionXp, type ConceptLevel, type Question, type QuestionPriority } from '../domain/questions';
+import { shownItems } from '../domain/tracks';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { addQuestion, answerQuestionOn, conceptLevel, deleteQuestion, isReady, questionsOf, setAnswered, toggleConceptKnown, updateQuestion, type QuestionInput } from '../engine/questions';
@@ -46,13 +47,13 @@ function LevelDot({ level }: { level: ConceptLevel }) {
  * Questions sit under topics you name, in your own order: open a topic to see its questions in
  * the flow you want to revise them in, add one straight into it, and move them up or down.
  */
-export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic[] }) {
+export function QuestionsTab({ domain, topics, compose }: { domain: Domain; topics: Topic[]; /** Open with a new question that came up there, e.g. a lecture. */ compose?: string }) {
   const { state, act, today } = useStore();
   const { open } = useUI();
   /** Where the composer is open: '' at the top, a group key inside that group, undefined closed. */
-  const [composerAt, setComposerAt] = useState<string>();
+  const [composerAt, setComposerAt] = useState<string | undefined>(compose === undefined ? undefined : '');
   const [editing, setEditing] = useState<string>();
-  const [draft, setDraft] = useState<Draft>(blank);
+  const [draft, setDraft] = useState<Draft>(() => ({ ...blank(), source: compose ?? '' }));
   const [conceptText, setConceptText] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
@@ -65,8 +66,8 @@ export function QuestionsTab({ domain, topics }: { domain: Domain; topics: Topic
   const [dropAt, setDropAt] = useState<string>();
 
   const items = useMemo(() => new Map(state.items.map((i) => [i.id, i])), [state.items]);
-  // Only items under visible topics (e.g. not the hidden Java track).
-  const own = useMemo(() => { const shown = new Set(topics.map((t) => t.id)); return state.items.filter((i) => i.domain === domain && shown.has(i.topicId)); }, [state.items, domain, topics]);
+  // Only what is shown (e.g. not the hidden Java track).
+  const own = useMemo(() => { const shown = new Set(topics.map((t) => t.id)); return shownItems(state).filter((i) => i.domain === domain && shown.has(i.topicId)); }, [state, domain, topics]);
   const topicName = useMemo(() => new Map(topics.map((t) => [t.id, t.name])), [topics]);
   const all = useMemo(() => questionsOf(state, domain), [state, domain]);
   const groups = useMemo(() => questionGroups(state, domain, topics), [state, domain, topics]);

@@ -710,8 +710,8 @@ function AddGoalModal({ period, day, onClose }: { period: GoalPeriod; day: DayKe
           domain={domain === 'all' ? undefined : domain}
           value={itemId}
           onChange={(id) => {
-            // A Course Plan lecture is planned as 20 + 30 minutes, on its own sheet.
-            if (id && lineOf(id)) {
+            // A lecture is planned as 20 + 30 minutes, on its own sheet.
+            if (id && lineOf(state, id)) {
               onClose();
               openSheet({ type: 'lecture', lessonId: id, day: start < today ? today : start, week: period === 'week' });
               return;

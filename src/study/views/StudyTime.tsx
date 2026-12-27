@@ -3,6 +3,7 @@ import { Clock, History, Plus, Timer, Trash2, X } from 'lucide-react';
 import type { Domain, SessionOutcome, StudySession } from '../domain/types';
 import { DOMAINS } from '../domain/types';
 import { DOMAIN_META } from '../domain/catalog';
+import { hiddenTopicIds } from '../domain/tracks';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { deleteSession, finishSession } from '../engine/actions';
@@ -58,8 +59,10 @@ function LogTimeForm() {
   const [outcome, setOutcome] = useState<SessionOutcome>('practiced');
   const [notes, setNotes] = useState('');
 
-  // System Design keeps the roadmap's phase order.
-  const topics = useMemo(() => state.topics.filter((t) => t.domain === domain).sort((a, b) => (domain === 'hld' ? 0 : a.tier - b.tier || a.name.localeCompare(b.name))), [state.topics, domain]);
+  const topics = useMemo(() => {
+    const hidden = hiddenTopicIds(state);
+    return state.topics.filter((t) => t.domain === domain && !hidden.has(t.id)).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+  }, [state, domain]);
   const item = itemId ? state.items.find((i) => i.id === itemId) : undefined;
   const minutes = (Number(hours) || 0) * 60 + (Number(mins) || 0);
   const setDuration = (m: number) => {

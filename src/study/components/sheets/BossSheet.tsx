@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Crown, Flag, Hourglass, Lock } from 'lucide-react';
 import { useStore } from '../../store/AppStore';
 import { useUI } from '../../store/ui';
+import { PLAN_TOPIC_ID } from '../../domain/coursePlan';
 import { BOSSES, bossOutcome, bossReward, bossScore, bossStatuses } from '../../engine/bosses';
 import { recordBossAttempt } from '../../engine/actions';
 import { grantedFor } from '../../engine/progression';
@@ -98,7 +99,7 @@ export function BossSheet({ bossId }: { bossId: string }) {
               <ul className="text-xs text-ink-muted">
                 {boss.requires.map((r) => (
                   <li key={r.topicId}>
-                    {derived.stats.get(r.topicId)?.topic.name}: <span className="num">{derived.stats.get(r.topicId)?.mastery ?? 0}</span> / {r.mastery}% mastery
+                    {r.topicId === PLAN_TOPIC_ID ? 'System Design course' : derived.stats.get(r.topicId)?.topic.name}: <span className="num">{derived.stats.get(r.topicId)?.mastery ?? 0}</span> / {r.mastery}% mastery
                   </li>
                 ))}
               </ul>

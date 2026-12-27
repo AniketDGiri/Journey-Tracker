@@ -20,19 +20,18 @@ import { ParkingLotPanel, RevisionGuide, RevisionTracker } from '../components/r
 import { answeredQuestions, questionQueues, questionsOf } from '../engine/questions';
 import { useOpenQuestions, useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
 import { hiddenTopicIds } from '../domain/tracks';
-import { SD_READINESS_ID, SD_ROADMAP_URL } from '../domain/sdRoadmap';
-import { SD_MASTERY_RULE } from '../domain/sdRoadmapData';
 
 type Tab = WorkspaceTab;
 type DueFilter = 'all' | 'due' | 'upcoming' | 'unscheduled' | 'weak';
 type Sort = 'topic' | 'next' | 'mastery' | 'recent';
 const STARTED_FIRST: Record<ItemStatus, number> = { attempted: 0, unsolved: 1, 'with-hints': 2, independent: 3, 'not-started': 4 };
 
-export function Workspace({ domain }: { domain: Domain }) {
+/** DSA and Low-Level Design. System Design has its own page (views/SystemDesign). */
+export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
   const { state, derived, today, act } = useStore();
   const { open } = useUI();
   const meta = DOMAIN_META[domain];
-  // System design opens on its question log; DSA on the skill tree. The last tab used is remembered.
+  // The last tab used is remembered.
   const [tab, setTab] = useWorkspaceTab(domain, 'questions');
   const [topic, setTopic] = useState<string | undefined>();
   const [q, setQ] = useState('');
@@ -47,11 +46,10 @@ export function Workspace({ domain }: { domain: Domain }) {
   const items = useMemo(() => state.items.filter((i) => i.domain === domain && !hidden.has(i.topicId)), [state.items, domain, hidden]);
   const stats = useMemo(() => new Map([...derived.stats].filter(([id]) => !hidden.has(id))), [derived.stats, hidden]);
   const weakQueue = useMemo(() => derived.queues.weak.filter((w) => !hidden.has(w.topicId)), [derived.queues.weak, hidden]);
-  // System Design follows the roadmap's phase order; DSA its playlists' order within a tier; LLD sorts by name within a tier.
+  // DSA follows its playlists' order within a tier; LLD sorts by name within a tier.
   const topics = useMemo(() => {
     const own = state.topics.filter((t) => t.domain === domain && !hidden.has(t.id));
     const pos = new Map(own.map((t, i) => [t.id, i]));
-    if (domain === 'hld') return own;
     return own.sort((a, b) => a.tier - b.tier || (domain === 'dsa' ? pos.get(a.id)! - pos.get(b.id)! : a.name.localeCompare(b.name)));
   }, [state.topics, domain, hidden]);
   const topicName = useMemo(() => new Map(topics.map((t) => [t.id, t.name])), [topics]);
@@ -110,7 +108,7 @@ export function Workspace({ domain }: { domain: Domain }) {
       {/* Header */}
       <section className="st-panel flex flex-col gap-5 p-5 lg:flex-row lg:items-center">
         <div className="flex items-center gap-4">
-          <Ring value={mastery / 100} size={72} stroke={4} tone={domain === 'hld' ? 'arc' : 'violet'} label={`${meta.label} mastery ${mastery}%`}>
+          <Ring value={mastery / 100} size={72} stroke={4} tone="violet" label={`${meta.label} mastery ${mastery}%`}>
             <span className="num text-lg font-semibold">{mastery}%</span>
           </Ring>
           <div>
@@ -281,7 +279,6 @@ export function Workspace({ domain }: { domain: Domain }) {
           />
         </Panel>
       )}
-      {view === 'tree' && domain === 'hld' && <RoadmapGuide items={state.items} />}
 
       {view === 'items' && (
         <Panel>
@@ -351,51 +348,6 @@ export function Workspace({ domain }: { domain: Domain }) {
       {view === 'revision' && <RevisionList domain={domain} />}
 
       {view === 'questions' && <QuestionsTab domain={domain} topics={topics} />}
-    </div>
-  );
-}
-
-/** The roadmap's mastery rule and final readiness checklist (ticked on its Phase 12 card). */
-function RoadmapGuide({ items }: { items: PracticeItem[] }) {
-  const readiness = items.find((i) => i.id === SD_READINESS_ID);
-  const steps = readiness?.subItems ?? [];
-  const rule = SD_MASTERY_RULE.filter((l) => l.includes(':'));
-  const note = SD_MASTERY_RULE.find((l) => !l.includes(':'));
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <Panel title="Mastery rule for every topic">
-        <ol className="flex flex-col gap-1.5 text-sm">
-          {rule.map((l, n) => {
-            const [head, ...body] = l.split(':');
-            return (
-              <li key={l}>
-                <span className="num text-ink-faint">{n + 1}.</span> <span className="font-medium">{head}</span>
-                <span className="text-ink-soft">:{body.join(':')}</span>
-              </li>
-            );
-          })}
-        </ol>
-        {note && <p className="mt-3 text-xs text-ink-muted">{note}</p>}
-        <a className="mt-2 inline-block text-xs text-violet-soft hover:underline" href={SD_ROADMAP_URL} target="_blank" rel="noreferrer">
-          Open the roadmap in Notion
-        </a>
-      </Panel>
-      {readiness && (
-        <Panel title={`Final readiness · ${steps.filter((s) => s.done).length}/${steps.length}`}>
-          <ul className="flex flex-col gap-1.5 text-sm">
-            {steps.map((s) => (
-              <li key={s.id} className={cn('flex items-start gap-2', s.done ? 'text-ink-muted line-through' : 'text-ink-soft')}>
-                <span aria-hidden="true">{s.done ? '✓' : '○'}</span>
-                <span>
-                  {s.title}
-                  <span className="sr-only">{s.done ? ' (done)' : ' (not yet)'}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-ink-muted">Tick these on the “{readiness.title}” card in Phase 12.</p>
-        </Panel>
-      )}
     </div>
   );
 }

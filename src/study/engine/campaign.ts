@@ -1,8 +1,9 @@
 import type { AppState, DayKey, PracticeItem } from '../domain/types';
 import type { Milestone, MilestoneLink } from '../domain/lifePlan';
-import { CAMPAIGN_END, CAMPAIGN_GOAL_TITLE, FINAL_XP, STAGES, STAGE_XP, STAR_XP, TRACK_LABEL, stageMilestoneId, type StageDef, type Track } from '../domain/campaign';
-import { SD_PHASES } from '../domain/sdRoadmapData';
+import { CAMPAIGN_END, CAMPAIGN_GOAL_TITLE, FINAL_XP, RETIRED_STAGES, STAGES, STAGE_XP, STAR_XP, TRACK_LABEL, courseStageLink, stageMilestoneId, type StageDef, type Track } from '../domain/campaign';
 import { addDays, diffDays, endOfMonth, startOfMonth, startOfWeek } from '../lib/date';
+import { courseStats } from './courseStats';
+import { courseLogOf } from './lessonGoals';
 import { isLearned } from './revision';
 import { completedOn, type Ctx } from './actions';
 import { grant, grantedFor } from './progression';
@@ -20,6 +21,10 @@ export interface StageView {
   need: number;
   /** Learned so far (can pass `need` on DSA). */
   learned: number;
+  /** Counted from the very start of the track: lectures done in all (System Design), else `learned`. */
+  reached: number;
+  /** What earns each star of a System Design level, and how far it is. */
+  goals?: { label: string; have: number; need: number }[];
   independent: number;
   progress: number;
   stars: 0 | 1 | 2 | 3;
@@ -68,34 +73,85 @@ function defaultDues(defs: StageDef[], needs: number[]): DayKey[] {
 }
 
 const prereqsOf = (def: StageDef, defs: StageDef[]): string[] => {
-  if (def.track === 'dsa') {
-    const n = defs.indexOf(def);
-    return n > 0 ? [defs[n - 1].id] : [];
-  }
-  if (def.id === 'hld-ready') return ['hld-p12'];
-  const phase = SD_PHASES.find((p) => `hld-${p.key}` === def.id);
-  return (phase?.prerequisites ?? []).map((k) => `hld-${k}`);
+  const n = defs.indexOf(def);
+  return n > 0 ? [defs[n - 1].id] : [];
 };
+
+/**
+ * System Design: a level a cycle's worth of lectures, counted over the whole course so they can be taken in any
+ * order. Its cards are the lectures that filled it, in the order you finished them.
+ */
+function courseTrack(state: AppState): TrackView {
+  const milestones = new Map((state.lifePlan?.milestones ?? []).map((m) => [m.id, m]));
+  const c = courseStats(state);
+  let before = 0;
+  let open = false;
+  const stages = STAGES.hld.map((def): StageView => {
+    const m = milestones.get(stageMilestoneId(def.id));
+    const days = def.mocks ? c.mocks.filter((x) => x.score >= def.mocks!.min).map((x) => x.date) : c.lectures.slice(before, def.level!.lectures).map((l) => l.on);
+    const need = def.mocks ? def.mocks.count : def.level!.lectures - before;
+    const cards = def.level ? c.lectures.slice(before, def.level.lectures).map((l) => l.card) : [];
+    const learned = days.length;
+    const cleared = learned >= need;
+    const goals = def.level && [
+      { label: 'Lectures done', have: Math.min(c.lectures.length, def.level.lectures), need: def.level.lectures },
+      { label: 'Designs scored 3 or more', have: Math.min(c.designsAt3, def.level.designs), need: def.level.designs },
+      { label: 'Lectures remembered at day 30', have: Math.min(c.remembered30, def.level.lectures), need: def.level.lectures },
+    ];
+    const stars: StageView['stars'] = !cleared ? 0 : !goals ? 3 : goals[1].have < goals[1].need ? 1 : goals[2].have < goals[2].need ? 2 : 3;
+    // One level at a time: the ones after it wait. Mocks can be done any time.
+    const locked = !cleared && !def.mocks && open;
+    if (!cleared && !def.mocks) open = true;
+    if (def.level) before = def.level.lectures;
+    return {
+      def,
+      state: cleared ? 'cleared' : locked ? 'locked' : learned > 0 ? 'in-progress' : 'available',
+      cards,
+      need,
+      learned,
+      reached: def.level ? c.lectures.length : learned,
+      ...(goals ? { goals } : {}),
+      independent: learned,
+      progress: Math.min(1, learned / need),
+      stars,
+      ...(cleared && days[need - 1] ? { clearedOn: days[need - 1] } : {}),
+      due: m?.due ?? (def.level ?? def.mocks)!.due,
+      ...(m ? { milestoneId: m.id } : {}),
+      xp: stageXp(def, cleared ? stars : 3),
+      // Lectures go at your own pace: a level is never shown as late.
+      overdue: false,
+    };
+  });
+  const levels = stages.filter((s) => s.def.level);
+  const need = before;
+  const done = Math.min(c.lectures.length, need);
+  const next = levels.find((s) => s.state !== 'cleared') ?? stages.find((s) => s.state !== 'cleared');
+  return { track: 'hld', stages, cleared: stages.filter((s) => s.state === 'cleared').length, need, done, progress: done / need, ...(next ? { next } : {}) };
+}
+
+/** Is a stage cleared, and with how many stars, from its cards. */
+function cardStage(state: AppState, def: StageDef) {
+  const cards = cardsOf(state, def);
+  const learnedCards = cards.filter(isLearned);
+  const need = def.quota ? Math.min(def.quota, cards.length || def.quota) : Math.max(1, cards.length);
+  const independentCards = learnedCards.filter((i) => i.status === 'independent');
+  const cleared = cards.length > 0 && learnedCards.length >= need;
+  const stars: StageView['stars'] = !cleared ? 0 : independentCards.filter(revised).length >= need ? 3 : independentCards.length >= Math.ceil(need / 2) ? 2 : 1;
+  return { def, cards, learnedCards, need, independentCards, cleared, stars };
+}
 
 /** How far each stage of a track is, from the cards (nothing is stored). */
 export function trackView(state: AppState, track: Track, today: DayKey): TrackView {
+  if (track === 'hld') return courseTrack(state);
   const defs = STAGES[track];
   const milestones = new Map((state.lifePlan?.milestones ?? []).map((m) => [m.id, m]));
-  const base = defs.map((def) => {
-    const cards = cardsOf(state, def);
-    const learnedCards = cards.filter(isLearned);
-    const need = def.quota ? Math.min(def.quota, cards.length || def.quota) : Math.max(1, cards.length);
-    return { def, cards, learnedCards, need };
-  });
+  const base = defs.map((def) => cardStage(state, def));
   const dues = defaultDues(
     defs,
     base.map((b) => b.need),
   );
-  const views: StageView[] = base.map(({ def, cards, learnedCards, need }, n) => {
+  const views: StageView[] = base.map(({ def, cards, learnedCards, need, independentCards, cleared, stars }, n) => {
     const learned = learnedCards.length;
-    const independentCards = learnedCards.filter((i) => i.status === 'independent');
-    const cleared = cards.length > 0 && learned >= need;
-    const stars: StageView['stars'] = !cleared ? 0 : independentCards.filter(revised).length >= need ? 3 : independentCards.length >= Math.ceil(need / 2) ? 2 : 1;
     const days = learnedCards.map((i) => completedOn(state, i) ?? DAY_ZERO).sort();
     const clearedOn = cleared ? days[need - 1] : undefined;
     const m = milestones.get(stageMilestoneId(def.id));
@@ -106,6 +162,7 @@ export function trackView(state: AppState, track: Track, today: DayKey): TrackVi
       cards,
       need,
       learned,
+      reached: learned,
       independent: independentCards.length,
       progress: Math.min(1, learned / need),
       stars,
@@ -138,6 +195,7 @@ export const stageXp = (def: StageDef, stars: number) => (stars ? STAGE_XP + STA
 
 /** Cards of a track learned, by day (the day each was completed). */
 export function learnedDays(state: AppState, track: Track): DayKey[] {
+  if (track === 'hld') return courseStats(state).lectures.map((l) => l.on);
   const ids = new Set(STAGES[track].flatMap((d) => cardsOf(state, d).map((i) => i.id)));
   return state.items
     .filter((i) => ids.has(i.id) && isLearned(i))
@@ -195,7 +253,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function buckets(state: AppState, t: TrackView, span: Span, today: DayKey): Bucket[] {
   const learned = learnedDays(state, t.track);
   const ids = new Set(t.stages.flatMap((s) => s.cards.map((i) => i.id)));
-  const steps = state.items.filter((i) => ids.has(i.id)).flatMap((i) => (i.subItems ?? []).filter((s) => s.done && s.doneAt).map((s) => s.doneAt!));
+  // Steps: checklist steps ticked, or for System Design each stretch of watching or notes.
+  const steps = t.track === 'hld' ? Object.values(courseLogOf(state).progress).flatMap((l) => l.map((e) => e.date)) : state.items.filter((i) => ids.has(i.id)).flatMap((i) => (i.subItems ?? []).filter((s) => s.done && s.doneAt).map((s) => s.doneAt!));
   const revisions = state.activity.filter((a) => a.type === 'review' && a.itemId && ids.has(a.itemId)).map((a) => a.date);
   const ranges: { start: DayKey; end: DayKey; label: string }[] = [];
   if (span === 'week') {
@@ -212,7 +271,7 @@ export function buckets(state: AppState, t: TrackView, span: Span, today: DayKey
     }
   }
   const count = (days: DayKey[], a: DayKey, b: DayKey) => days.filter((d) => d >= a && d <= b).length;
-  const plannedBy = (day: DayKey) => t.stages.filter((s) => s.due <= day).reduce((a, s) => a + s.need, 0);
+  const plannedBy = (day: DayKey) => t.stages.filter((s) => s.due <= day && !s.def.mocks).reduce((a, s) => a + s.need, 0);
   return ranges.map((r) => ({
     ...r,
     learned: count(learned, r.start, r.end),
@@ -268,6 +327,14 @@ export function syncCampaign(state: AppState, ctx: Ctx): { state: AppState; clea
       }
     }
   }
+  // Stages System Design had before: what they earned stays, unless the work behind it is undone.
+  for (const def of RETIRED_STAGES) {
+    const have = grantedFor(next, 'mission', xpRef(def.id));
+    if (have <= 0) continue;
+    const s = cardStage(state, def);
+    const want = s.cleared ? stageXp(def, s.stars) : 0;
+    if (want < have) next = reverseXp(next, 'mission', xpRef(def.id), `Stage ${want ? 'star' : 'clear'} taken back · ${def.name}`, ctx, want);
+  }
   return { state: next, cleared };
 }
 
@@ -278,8 +345,8 @@ export const campaignGoal = (state: AppState) => lifePlanOf(state).goals.find((g
 
 /** The milestone link a stage completes by. */
 export function stageLink(def: StageDef): MilestoneLink {
-  if (def.itemIds) return { kind: 'items', itemIds: def.itemIds };
-  if (def.track === 'hld') return { kind: 'topic', topicId: def.topicIds[0] };
+  const level = courseStageLink(stageMilestoneId(def.id));
+  if (level) return level;
   return { kind: 'count', what: 'learned', domain: 'dsa', count: def.quota ?? 1, since: '2020-01-01', topicIds: def.topicIds };
 }
 
@@ -297,21 +364,23 @@ export function stageMilestonePlan(state: AppState, today: DayKey): StageMilesto
   if (!goal) return { replace: [], add: [], repoint: [] };
   const p = lifePlanOf(state);
   const mine = p.milestones.filter((m) => m.goalId === goal.id);
-  const replace = mine.filter((m) => !m.id.startsWith('ms_camp_') && /^(HLD|DSA)\b/.test(m.title));
+  const current = new Set([...STAGES.hld, ...STAGES.dsa].map((d) => stageMilestoneId(d.id)));
+  // The hand-made System Design and DSA ones, and the stage milestones of the old roadmap phases.
+  const replace = mine.filter((m) => (m.id.startsWith('ms_camp_') ? !current.has(m.id) : /^(HLD|DSA)\b/.test(m.title)));
   const have = new Set(mine.map((m) => m.id));
   const add: Milestone[] = [];
   for (const track of ['hld', 'dsa'] as const) {
     for (const s of trackView(state, track, today).stages) {
       const id = stageMilestoneId(s.def.id);
       if (have.has(id)) continue;
-      add.push({ id, goalId: goal.id, title: `${TRACK_LABEL[track]} · ${s.def.tag.startsWith('Phase') ? `${s.def.tag} · ` : ''}${s.def.name}`, due: s.due, dependsOn: [], link: stageLink(s.def), createdAt: new Date(`${today}T12:00:00`).toISOString() });
+      add.push({ id, goalId: goal.id, title: s.def.level ? `${TRACK_LABEL[track]} · ${s.def.tag} · ${s.def.name} (${s.def.level.lectures} lectures)` : `${TRACK_LABEL[track]} · ${s.def.name}`, due: s.due, dependsOn: [], link: stageLink(s.def), createdAt: new Date(`${today}T12:00:00`).toISOString() });
     }
   }
   // A replaced dependency becomes the stage milestone of the same track due on or before it (the first stage if none).
   const gone = new Map(replace.map((m) => [m.id, m]));
-  const stages = [...p.milestones.filter((m) => m.id.startsWith('ms_camp_')), ...add];
+  const stages = [...p.milestones.filter((m) => current.has(m.id)), ...add];
   const stand = (d: Milestone) => {
-    const track = /^HLD\b/.test(d.title) ? 'ms_camp_hld-' : 'ms_camp_dsa-';
+    const track = /^HLD\b/.test(d.title) || d.id.startsWith('ms_camp_hld-') ? 'ms_camp_hld-' : 'ms_camp_dsa-';
     const same = stages.filter((m) => m.id.startsWith(track)).sort((a, b) => a.due.localeCompare(b.due));
     return [...same].reverse().find((m) => m.due <= d.due) ?? same[0];
   };
