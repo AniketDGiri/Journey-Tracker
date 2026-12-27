@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Coffee, RotateCcw, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, Coffee, NotebookPen, Play, RotateCcw, Undo2 } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { Badge, Button, Panel } from '../components/ui';
 import { cn } from '../lib/cn';
+import { fmtMin } from '../engine/studytime';
 import { formatDay, formatDayInline, weekday } from '../lib/date';
-import { EXTRA_GROUPS, FINAL_MOCKS, PLAN_CYCLES, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
-import { coursePlanOf, coursePlanView, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
+import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
+import { coursePlanOf, coursePlanView, lessonProgress, logLesson, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, setLessonLength, tickLine, undoLesson, undoRevision, untickLine, type CoursePlanView, type LessonProgress, type RevisionBox } from '../engine/coursePlan';
 
 /**
  * Study → Course Plan: the AlgoCamp plan, one line at a time. The page shows the line you are on and
@@ -15,6 +16,72 @@ import { coursePlanOf, coursePlanView, revise, revisionBoxes, scoreFriday, score
 
 /** Where to find a lesson in the course. */
 const inCourse = (l: PlanLine) => `Course section${l.sections.length > 1 ? 's' : ''} ${l.sections.join(' and ')}`;
+
+/** "Video 1h 40m + notes 2h 30m = 4h 10m · 5 days". */
+function LessonTime({ p }: { p: LessonProgress }) {
+  const days = Math.ceil(p.watchTotal / WATCH_MIN);
+  return (
+    <>
+      Video {p.estimated && 'about '}
+      {fmtMin(p.watchTotal)} + notes {fmtMin(p.notesTotal)} = <span className="font-medium text-ink-soft">{fmtMin(p.watchTotal + p.notesTotal)}</span> · {days} day{days === 1 ? '' : 's'}
+    </>
+  );
+}
+
+/** 0–100%: watching in violet, then notes in blue. */
+function LessonBar({ p, title, big }: { p: LessonProgress; title: string; big?: boolean }) {
+  const total = p.watchTotal + p.notesTotal;
+  return (
+    <div className="flex items-center gap-2">
+      <div role="progressbar" aria-label={`Progress on ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent} className={cn('flex min-w-0 flex-1 overflow-hidden rounded-full bg-surface-3', big ? 'h-3' : 'h-1.5')}>
+        <div className="h-full bg-violet transition-[width] duration-500" style={{ width: `${(p.watched / total) * 100}%` }} />
+        <div className="h-full bg-arc transition-[width] duration-500" style={{ width: `${(p.noted / total) * 100}%` }} />
+      </div>
+      <span className={cn('num shrink-0 text-right', big ? 'w-12 text-base font-semibold' : 'w-9 text-xs text-ink-soft')}>{p.percent}%</span>
+    </div>
+  );
+}
+
+/** Adds today's 20 minutes of watching or 30 minutes of notes, takes the last one back, and sets a length the course doesn't show. */
+function LessonLog({ line, p }: { line: PlanLine; p: LessonProgress }) {
+  const { act } = useStore();
+  const [length, setLength] = useState('');
+  const watch = Math.min(WATCH_MIN, p.watchTotal - p.watched);
+  const notes = Math.min(NOTES_MIN, p.notesTotal - p.noted);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" disabled={watch <= 0} onClick={() => act((s, ctx) => logLesson(s, line.id, 'watch', ctx), { success: `Watched ${watch} min` })}>
+          <Play size={13} className="text-violet-soft" aria-hidden="true" /> {watch > 0 ? `Watched ${watch} min` : 'All watched'}
+        </Button>
+        <Button size="sm" disabled={notes <= 0} onClick={() => act((s, ctx) => logLesson(s, line.id, 'notes', ctx), { success: `Notes ${notes} min` })}>
+          <NotebookPen size={13} className="text-arc-soft" aria-hidden="true" /> {notes > 0 ? `Wrote notes ${notes} min` : 'Notes finished'}
+        </Button>
+        {p.logged && (
+          <Button size="sm" variant="ghost" onClick={() => act((s, ctx) => undoLesson(s, line.id, ctx), { success: 'Last entry taken back' })}>
+            <Undo2 size={13} aria-hidden="true" /> Undo last
+          </Button>
+        )}
+      </div>
+      {line.estimated && (
+        <form
+          className="flex flex-wrap items-center gap-2 text-xs text-ink-muted"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (act((s, ctx) => setLessonLength(s, line.id, Number(length), ctx), { success: 'Length saved' })) setLength('');
+          }}
+        >
+          <label htmlFor={`len-${line.id}`}>{p.estimated ? 'The course doesn’t show this length, so it’s a guess. Real length:' : 'You set this length. Change it:'}</label>
+          <input id={`len-${line.id}`} type="number" min={1} max={1200} step={1} value={length} onChange={(e) => setLength(e.target.value)} placeholder={`${p.watchTotal}`} className="st-input num h-8 w-20 py-1 text-xs" />
+          min
+          <Button size="sm" type="submit" disabled={!length}>
+            Save
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
 
 /** A square tick box, at least 32px to tap. */
 function Tick({ checked, onClick, label, disabled, size = 'md' }: { checked: boolean; onClick: () => void; label: string; disabled?: boolean; size?: 'sm' | 'md' }) {
@@ -81,8 +148,40 @@ function RevisionTicks({ id, title, view }: { id: string; title: string; view: C
   );
 }
 
+/** The current lesson's length, its bar, and today's buttons. */
+function CurrentProgress({ line }: { line: PlanLine }) {
+  const { state, today } = useStore();
+  const p = lessonProgress(state, line, today);
+  const todayDone = p.today.watch > 0 && p.today.notes > 0;
+  return (
+    <div className="mt-4 flex max-w-2xl flex-col gap-3 rounded-lg border border-line bg-void/30 p-3 sm:p-4">
+      <p className="text-sm text-ink-muted">
+        <LessonTime p={p} />
+      </p>
+      <div>
+        <LessonBar p={p} title={line.title} big />
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-violet" aria-hidden="true" /> Watched {fmtMin(p.watched)} of {fmtMin(p.watchTotal)}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-arc" aria-hidden="true" /> Notes {fmtMin(p.noted)} of {fmtMin(p.notesTotal)}
+          </span>
+          <span className="font-medium text-ink-soft">{p.left > 0 ? `${fmtMin(p.left)} left` : 'All done, ready to tick'}</span>
+        </p>
+      </div>
+      <LessonLog key={line.id} line={line} p={p} />
+      <p className="text-xs text-ink-muted">
+        {inCourse(line)}. {todayDone ? 'Today’s new learning is done.' : `Each day: ${WATCH_MIN} min watching, then ${NOTES_MIN} min of notes.`}
+      </p>
+    </div>
+  );
+}
+
 function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView; current?: boolean }) {
-  const { state, act } = useStore();
+  const { state, act, today } = useStore();
+  const [logging, setLogging] = useState(false);
+  const p = lessonProgress(state, line, today);
   const done = view.isDone(line.id);
   const later = !done && !!coursePlanOf(state).later[line.id];
   return (
@@ -92,19 +191,28 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
         <p className={cn('text-sm', done ? 'text-ink-soft' : 'text-ink')}>
           {line.title} {line.tryFirst && <span className="text-xs text-ink-muted">· try it first</span>}
         </p>
-        {!done && (
-          <p className="text-xs text-ink-muted">
-            {inCourse(line)}
-            {line.days && ` · usually ${line.days} short day${line.days > 1 ? 's' : ''}`}
-          </p>
-        )}
+        <p className="text-xs text-ink-muted">
+          <LessonTime p={p} />
+        </p>
+        {!done && <p className="text-xs text-ink-muted">{inCourse(line)}</p>}
       </div>
+      {!done && !current && (
+        <Button size="sm" variant="ghost" aria-expanded={logging} aria-label={`Log time on ${line.title}`} onClick={() => setLogging((v) => !v)}>
+          Log time
+        </Button>
+      )}
       {later && (
         <Button size="sm" variant="ghost" onClick={() => act((s, ctx) => setLater(s, line.id, false, ctx))}>
           <Undo2 size={13} aria-hidden="true" /> Bring back
         </Button>
       )}
       {done && <RevisionTicks id={line.id} title={line.title} view={view} />}
+      {!done && (
+        <div className="flex w-full flex-col gap-2 pl-11">
+          <LessonBar p={p} title={line.title} />
+          {logging && !current && <LessonLog line={line} p={p} />}
+        </div>
+      )}
     </li>
   );
 }
@@ -219,7 +327,7 @@ export function CoursePlan() {
               {current.tryFirst ? 'Try this design on a blank page before the lesson. ' : ''}
               Seen it before? Recall what you remember, then go through only what you forgot. Tick it when you can explain it without notes.
             </p>
-            <p className="mt-1 text-xs text-ink-muted">{inCourse(current)}. Usually {current.days} day{current.days === 1 ? '' : 's'} of 20 minutes when it’s new. That’s a guide, not a deadline.</p>
+            <CurrentProgress line={current} />
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="primary" onClick={() => act((s, ctx) => tickLine(s, current.id, ctx), { success: 'Done and first revision' })}>
                 <Check size={16} aria-hidden="true" /> Done and revised once

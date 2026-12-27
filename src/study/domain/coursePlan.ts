@@ -32,14 +32,24 @@ export interface Ladder {
 
 export const ladderFor = (id: string, intervals: number[]): Ladder => (isPlanCard(id) ? { intervals: PLAN_INTERVALS, gentle: true } : { intervals, gentle: false });
 
+/** One day of new learning: 20 minutes of the lesson, then 30 minutes writing notes on it. */
+export const WATCH_MIN = 20;
+export const NOTES_MIN = 30;
+/** Notes time for a lesson of this many minutes. */
+export const notesFor = (minutes: number) => Math.round((minutes * NOTES_MIN) / WATCH_MIN);
+
 export interface PlanLine {
   /** The card's id once it is ticked. */
   id: string;
   title: string;
   /** The course sections it comes from, by their number in the syllabus. */
   sections: number[];
-  /** How many 20-minute days it takes when it is all new. A guide, not a deadline. */
-  days?: number;
+  /** Length of its videos in minutes, from the course list. */
+  minutes: number;
+  /** The course doesn't show the length of (some of) it, such as live classes: `minutes` is a guess. */
+  estimated?: boolean;
+  /** How many days of watching it takes when it is all new. A guide, not a deadline. */
+  days: number;
   /** Try the design on a blank page before the lesson. */
   tryFirst?: boolean;
 }
@@ -72,7 +82,13 @@ export interface PlanCycle {
   catchup?: Catchup;
 }
 
-const line = (key: string, title: string, days: number, sections: number[], tryFirst = false): PlanLine => ({ id: CARD_PREFIX + key, title, sections, days, ...(tryFirst && { tryFirst }) });
+type Length = number | { about: number };
+const about = (minutes: number): Length => ({ about: minutes });
+const lengthOf = (l: Length) => {
+  const minutes = typeof l === 'number' ? l : l.about;
+  return { minutes, days: Math.ceil(minutes / WATCH_MIN), ...(typeof l !== 'number' && { estimated: true }) };
+};
+const line = (key: string, title: string, length: Length, sections: number[], tryFirst = false): PlanLine => ({ id: CARD_PREFIX + key, title, sections, ...lengthOf(length), ...(tryFirst && { tryFirst }) });
 const friday = (n: number, design: string, title: string, seenAt: string, extra: { note?: string; own?: boolean } = {}): FridayDesign => ({
   id: `f${n}`,
   title,
@@ -88,11 +104,11 @@ export const PLAN_CYCLES: PlanCycle[] = [
     title: 'Foundations',
     when: '28 Dec – 31 Jan',
     lines: [
-      line('estimation', 'Estimation and scalability', 4, [32, 41]),
-      line('load-balancers', 'Load balancers', 3, [38]),
-      line('url-shortener', 'URL shortener', 3, [42, 48], true),
-      line('rate-limiter', 'Rate limiter', 5, [81], true),
-      line('databases-1', 'Databases for scale, part 1', 5, [34]),
+      line('estimation', 'Estimation and scalability', about(80), [32, 41]),
+      line('load-balancers', 'Load balancers', 51, [38]),
+      line('url-shortener', 'URL shortener', about(60), [42, 48], true),
+      line('rate-limiter', 'Rate limiter', 85, [81], true),
+      line('databases-1', 'Databases for scale, part 1 (videos 1–15)', 100, [34]),
     ],
     fridays: [
       friday(1, 'url-shortener', 'URL shortener', 'Google, Amazon, Salesforce', { note: 'Your starting score' }),
@@ -107,10 +123,10 @@ export const PLAN_CYCLES: PlanCycle[] = [
     title: 'Data and bookings',
     when: '1 Feb – 7 Mar',
     lines: [
-      line('key-value-store', 'Key-value store', 3, [51], true),
-      line('databases-2', 'Databases for scale, part 2', 6, [34]),
-      line('transactions', 'Transactions and isolation levels', 8, [35]),
-      line('hotel-booking', 'Hotel booking', 3, [45], true),
+      line('key-value-store', 'Key-value store', 50, [51], true),
+      line('databases-2', 'Databases for scale, part 2 (videos 16–28)', 108, [34]),
+      line('transactions', 'Transactions and isolation levels', 157, [35]),
+      line('hotel-booking', 'Hotel booking', about(60), [45], true),
     ],
     fridays: [
       friday(5, 'leaderboard', 'Game leaderboard', 'Meta', { own: true }),
@@ -125,10 +141,10 @@ export const PLAN_CYCLES: PlanCycle[] = [
     title: 'Messaging and consistency',
     when: '8 Mar – 11 Apr',
     lines: [
-      line('kafka', 'Kafka and async systems', 9, [39]),
-      line('news-feed', 'News feed', 3, [49], true),
-      line('two-generals', 'Two Generals and Byzantine problems', 1, [40]),
-      line('consistency', 'Consistency models', 7, [50, 66]),
+      line('kafka', 'Kafka and async systems', 171, [39]),
+      line('news-feed', 'News feed', about(60), [49], true),
+      line('two-generals', 'Two Generals and Byzantine problems', 20, [40]),
+      line('consistency', 'Consistency models', 127, [50, 66]),
     ],
     fridays: [
       friday(9, 'news-feed', 'News feed', 'Rippling, Meta, Google', { note: 'Then the news aggregator version' }),
@@ -143,10 +159,10 @@ export const PLAN_CYCLES: PlanCycle[] = [
     title: 'Distributed transactions and streaming',
     when: '12 Apr – 16 May',
     lines: [
-      line('chat', 'Chat', 3, [76], true),
-      line('two-phase-commit', 'Distributed transactions and two-phase commit', 5, [63, 64]),
-      line('saga-cqrs', 'Saga and CQRS', 5, [65]),
-      line('ad-click', 'Ad click platform', 5, [83], true),
+      line('chat', 'Chat', about(60), [76], true),
+      line('two-phase-commit', 'Distributed transactions and two-phase commit', 80, [63, 64]),
+      line('saga-cqrs', 'Saga and CQRS', 94, [65]),
+      line('ad-click', 'Ad click platform', about(100), [83], true),
     ],
     fridays: [
       friday(13, 'autocomplete', 'Autocomplete', 'Google, Meta', { own: true }),
@@ -161,12 +177,12 @@ export const PLAN_CYCLES: PlanCycle[] = [
     title: 'Matching, scheduling and search',
     when: '17 May – 20 Jun',
     lines: [
-      line('top-k', 'Top-K / heavy hitters', 4, [62], true),
-      line('elasticsearch', 'Elasticsearch', 3, [67]),
-      line('uber', 'Uber', 4, [43], true),
-      line('job-scheduler', 'Job scheduler', 2, [44], true),
-      line('consensus', 'Consensus basics', 2, [58]),
-      line('leetcode', 'LeetCode (in the Kafka section)', 4, [39], true),
+      line('top-k', 'Top-K / heavy hitters', 66, [62], true),
+      line('elasticsearch', 'Elasticsearch', 56, [67]),
+      line('uber', 'Uber', about(80), [43], true),
+      line('job-scheduler', 'Job scheduler', about(40), [44], true),
+      line('consensus', 'Consensus basics', 33, [58]),
+      line('leetcode', 'LeetCode (in the Kafka section)', 66, [39], true),
     ],
     fridays: [
       friday(17, 'uber', 'Uber', 'Uber, Google, Meta', { note: 'Then the driver heatmap version' }),
@@ -181,11 +197,11 @@ export const PLAN_CYCLES: PlanCycle[] = [
     title: 'Storage and media',
     when: '21 Jun – 25 Jul',
     lines: [
-      line('web-crawler', 'Web crawler', 3, [71], true),
-      line('raft', 'Raft', 4, [59]),
-      line('dropbox', 'Dropbox', 3, [74], true),
-      line('video-streaming', 'Video streaming', 5, [75], true),
-      line('google-search', 'Google Search', 3, [47], true),
+      line('web-crawler', 'Web crawler', about(60), [71], true),
+      line('raft', 'Raft', 61, [59]),
+      line('dropbox', 'Dropbox', about(60), [74], true),
+      line('video-streaming', 'Video streaming', 84, [75], true),
+      line('google-search', 'Google Search', 56, [47], true),
     ],
     fridays: [
       friday(21, 'dropbox', 'Dropbox', 'Google, Meta, Snowflake', { note: 'Then the Google Photos version' }),
@@ -200,56 +216,56 @@ export const PLAN_CYCLES: PlanCycle[] = [
     title: 'Patterns, notifications and auctions',
     when: '26 Jul – 22 Aug',
     lines: [
-      line('design-patterns', 'Design patterns for scalable systems', 5, [46]),
-      line('notifications', 'Notification service', 6, [84], true),
+      line('design-patterns', 'Design patterns for scalable systems', about(100), [46]),
+      line('notifications', 'Notification service', 115, [84], true),
       // The auction was a Friday design with its own card before its lesson joined the plan: same card.
-      line('design-auction', 'Online auction', 7, [70], true),
+      line('design-auction', 'Online auction', 130, [70], true),
     ],
     fridays: [friday(25, 'notifications', 'Notification service', 'Snowflake, as a webhook system'), friday(26, 'auction', 'Online auction again', 'Meta, Adobe', { note: 'See the improvement' })],
   },
 ];
 
-const extra = (key: string, title: string, section: number, days?: number): PlanLine => ({ id: `${CARD_PREFIX}extra-${key}`, title, sections: [section], ...(days && { days }) });
+const extra = (key: string, title: string, section: number, length: Length): PlanLine => ({ id: `${CARD_PREFIX}extra-${key}`, title, sections: [section], ...lengthOf(length) });
 
 /** The rest of the course's high-level design sections. Nothing here is needed to start applying. */
 export const EXTRA_GROUPS: { title: string; lines: PlanLine[] }[] = [
   {
     title: 'Basics',
-    lines: [extra('terminologies', 'System design terminologies', 30), extra('dbms', 'DBMS basics', 31, 16), extra('rest-api', 'REST API basics', 33, 6)],
+    lines: [extra('terminologies', 'System design terminologies', 30, about(120)), extra('dbms', 'DBMS basics', 31, 313), extra('rest-api', 'REST API basics', 33, 111)],
   },
   {
     title: 'More designs',
     lines: [
-      extra('google-docs', 'Google Docs', 68, 9),
-      extra('stock-exchange', 'Stock exchange: multicast and MMAP', 73, 5),
-      extra('stock-broker', 'Stock broker (mock interview)', 82, 3),
-      extra('google-meet', 'Google Meet (assignment)', 85),
-      extra('tinder', 'Tinder (assignment)', 52),
-      extra('yelp', 'Yelp (assignment)', 53),
-      extra('db-design', 'DB design practice: Booking.com and Quora/Twitter', 78, 13),
+      extra('google-docs', 'Google Docs', 68, 164),
+      extra('stock-exchange', 'Stock exchange: multicast and MMAP', 73, 100),
+      extra('stock-broker', 'Stock broker (mock interview)', 82, 52),
+      extra('google-meet', 'Google Meet (assignment)', 85, about(60)),
+      extra('tinder', 'Tinder (assignment)', 52, about(60)),
+      extra('yelp', 'Yelp (assignment)', 53, about(60)),
+      extra('db-design', 'DB design practice: Booking.com and Quora/Twitter', 78, 252),
     ],
   },
   {
     title: 'Database internals',
-    lines: [extra('cdc', 'Change data capture with Debezium', 77, 4), extra('cassandra', 'Cassandra', 69, 6), extra('lsm-trees', 'LSM trees: build your own database', 54), extra('time-series', 'Time-series databases', 72, 5)],
+    lines: [extra('cdc', 'Change data capture with Debezium', 77, 74), extra('cassandra', 'Cassandra', 69, 108), extra('lsm-trees', 'LSM trees: build your own database', 54, about(60)), extra('time-series', 'Time-series databases', 72, 84)],
   },
   {
     title: 'Advanced distributed systems',
     lines: [
-      extra('lamport-clocks', 'Lamport clocks', 55),
-      extra('vector-clocks', 'Vector clocks and CRDTs', 56, 7),
-      extra('spanner', 'Google Spanner and TrueTime', 57, 3),
-      extra('paxos', 'Paxos', 60, 2),
-      extra('zippydb', 'ZippyDB', 61, 5),
+      extra('lamport-clocks', 'Lamport clocks', 55, about(60)),
+      extra('vector-clocks', 'Vector clocks and CRDTs', 56, 137),
+      extra('spanner', 'Google Spanner and TrueTime', 57, 43),
+      extra('paxos', 'Paxos', 60, 40),
+      extra('zippydb', 'ZippyDB', 61, 98),
     ],
   },
   {
     title: 'Cloud and big data',
     lines: [
-      extra('aws-1', 'AWS part 1: EC2, IAM, VPC', 36, 12),
-      extra('aws-2', 'AWS part 2', 37, 7),
-      extra('aws-data', 'DynamoDB, Redshift, Kinesis and Glue', 80, 15),
-      extra('big-data', 'Hadoop, HDFS and data lakes', 79, 11),
+      extra('aws-1', 'AWS part 1: EC2, IAM, VPC', 36, 228),
+      extra('aws-2', 'AWS part 2', 37, 140),
+      extra('aws-data', 'DynamoDB, Redshift, Kinesis and Glue', 80, 291),
+      extra('big-data', 'Hadoop, HDFS and data lakes', 79, 220),
     ],
   },
 ];
@@ -282,6 +298,29 @@ export interface PlanScore {
   /** The activity record it wrote, taken back with it. */
   event?: string;
 }
+
+/** One stretch of watching a lesson or writing notes on it. */
+export interface StudyLog {
+  date: DayKey;
+  kind: 'watch' | 'notes';
+  min: number;
+  /** The activity record it wrote, taken back with it. */
+  event?: string;
+}
+
+/**
+ * Time spent on each lesson, for its progress bar. Its own field beside `coursePlan`, so a copy of
+ * the app from before it can't strip it.
+ */
+export interface CourseLogState {
+  progress: Record<string, StudyLog[]>;
+  /** Real lengths you set for lessons whose length the course doesn't show. */
+  lengths: Record<string, number>;
+  at: Iso;
+}
+
+export const emptyCourseLog = (at: Iso = ''): CourseLogState => ({ progress: {}, lengths: {}, at });
+export const MAX_LESSON_MIN = 1200;
 
 /** What you record on the plan beside its cards. */
 export interface CoursePlanState {

@@ -14,7 +14,9 @@
 4. **Revise it again** 3, 14, 30 and 90 days after that tick, and tick each one.
 5. **Finished early? Start the next line.** Lessons you've seen should go faster, and that moves everything forward.
 
-"Usual days" is how many 20-minute days a line takes when it's completely new. It's a guide, not a deadline.
+"Usual days" is how many days of new learning a line takes when it's completely new: 20 minutes of video, then 30 minutes of notes. It's a guide, not a deadline. "About" means the course doesn't show the full length, so I guessed.
+
+In the app, log each day's watching and notes on the current line. Its bar goes from 0 to 100%, with notes included.
 
 ## 2. Your day
 
@@ -22,14 +24,14 @@
 
 | | Monday – Thursday | Friday |
 |---|---|---|
-| First | 20 min: revise something you've already ticked | 45 min: design one system on a blank page |
-| Then | 20 min: the current line | 15 min: score it and list your gaps |
-| Then | 10 min: notes | 20 min: the current line |
-| Last | **40 min: understand it deeply** | 10 min: notes |
+| First | 20 min: revise something you've already ticked | 30 min: design one system on a blank page |
+| Then | 20 min: watch the current line | 10 min: score it and list your gaps |
+| Then | **30 min: write notes on it** | 20 min: watch the current line |
+| Last | 20 min: understand it deeply | 30 min: write notes on it |
 
 Stop the lesson at 20 minutes, even in the middle. Continue from there tomorrow.
 
-Use the 40 minutes for YouTube, an AI tool, a diagram, or explaining the topic aloud. If the topic was easy, work on last Friday's gaps or carry on with the current line.
+Use the last 20 minutes for YouTube, an AI tool, a diagram, or explaining the topic aloud. If the topic was easy, work on last Friday's gaps or carry on with the current line.
 
 In the first few days there's nothing to revise yet. Use that time for the current line.
 
@@ -51,7 +53,7 @@ Also write two behavioral stories from your own work in each catch-up week.
 
 This will happen often, and the plan expects it. Many videos only give an overview.
 
-1. **Same week:** use the 40-minute slots. That's more than 2.5 hours a week.
+1. **Same week:** use the last 20 minutes of each day. That's 80 minutes a week. Your notes time helps here too.
 2. **Still unclear by Friday:** write the exact question in your Parking Lot, leave the line unticked, and carry on.
 3. **Catch-up week:** come back to it, then tick it.
 4. **Still unclear after that:** drop one item from this list, in order: cycle 7, Google Search, Raft. Your dates stay the same.
@@ -82,13 +84,13 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 ### Cycle 1: Foundations (28 Dec – 31 Jan)
 
-| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
-|---|---|---|---|---|---|---|---|
-| 1 | Estimation and scalability | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 2 | Load balancers | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 3 | URL shortener † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 4 | Rate limiter † | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 5 | Databases for scale, part 1 | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | Estimation and scalability | about 1h 20m | 2h | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 2 | Load balancers | 51m | 1h 16m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 3 | URL shortener † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 4 | Rate limiter † | 1h 25m | 2h 8m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 5 | Databases for scale, part 1 (videos 1–15) | 1h 40m | 2h 30m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -101,12 +103,12 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 ### Cycle 2: Data and bookings (1 Feb – 7 Mar)
 
-| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
-|---|---|---|---|---|---|---|---|
-| 6 | Key-value store † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 7 | Databases for scale, part 2 | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 8 | Transactions and isolation levels | 8 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 9 | Hotel booking † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|---|---|
+| 6 | Key-value store † | 50m | 1h 15m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 7 | Databases for scale, part 2 (videos 16–28) | 1h 48m | 2h 42m | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 8 | Transactions and isolation levels | 2h 37m | 3h 56m | 8 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 9 | Hotel booking † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -119,12 +121,12 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 ### Cycle 3: Messaging and consistency (8 Mar – 11 Apr)
 
-| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
-|---|---|---|---|---|---|---|---|
-| 10 | Kafka and async systems | 9 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 11 | News feed † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 12 | Two Generals and Byzantine problems | 1 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 13 | Consistency models | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|---|---|
+| 10 | Kafka and async systems | 2h 51m | 4h 16m | 9 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 11 | News feed † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 12 | Two Generals and Byzantine problems | 20m | 30m | 1 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 13 | Consistency models | 2h 7m | 3h 10m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -137,12 +139,12 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 ### Cycle 4: Distributed transactions and streaming (12 Apr – 16 May)
 
-| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
-|---|---|---|---|---|---|---|---|
-| 14 | Chat † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 15 | Distributed transactions and two-phase commit | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 16 | Saga and CQRS | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 17 | Ad click platform † | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|---|---|
+| 14 | Chat † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 15 | Distributed transactions and two-phase commit | 1h 20m | 2h | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 16 | Saga and CQRS | 1h 34m | 2h 21m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 17 | Ad click platform † | about 1h 40m | 2h 30m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -155,14 +157,14 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 ### Cycle 5: Matching, scheduling and search (17 May – 20 Jun)
 
-| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
-|---|---|---|---|---|---|---|---|
-| 18 | Top-K / heavy hitters † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 19 | Elasticsearch | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 20 | Uber † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 21 | Job scheduler † | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 22 | Consensus basics | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 23 | LeetCode (in the Kafka section) † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|---|---|
+| 18 | Top-K / heavy hitters † | 1h 6m | 1h 39m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 19 | Elasticsearch | 56m | 1h 24m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 20 | Uber † | about 1h 20m | 2h | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 21 | Job scheduler † | about 40m | 1h | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 22 | Consensus basics | 33m | 50m | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 23 | LeetCode (in the Kafka section) † | 1h 6m | 1h 39m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -175,13 +177,13 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 ### Cycle 6: Storage and media (21 Jun – 25 Jul)
 
-| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
-|---|---|---|---|---|---|---|---|
-| 24 | Web crawler † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 25 | Raft | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 26 | Dropbox † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 27 | Video streaming † | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 28 | Google Search † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|---|---|
+| 24 | Web crawler † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 25 | Raft | 1h 1m | 1h 32m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 26 | Dropbox † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 27 | Video streaming † | 1h 24m | 2h 6m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 28 | Google Search † | 56m | 1h 24m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -196,11 +198,11 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 Added on 27 December 2026, after checking the plan against the full course. It has no catch-up week. If time is short, skip it and start applying.
 
-| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
-|---|---|---|---|---|---|---|---|
-| 29 | Design patterns for scalable systems (length not shown, so this is a guess) | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 30 | Notification service † | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 31 | Online auction † | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|---|---|
+| 29 | Design patterns for scalable systems | about 1h 40m | 2h 30m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 30 | Notification service † | 1h 55m | 2h 52m | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 31 | Online auction † | 2h 10m | 3h 15m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|

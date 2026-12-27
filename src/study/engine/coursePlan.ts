@@ -3,6 +3,8 @@ import { makeItem } from '../domain/catalog';
 import { ladderProgress } from '../domain/revisionStrategy';
 import {
   EXTRA_LINES,
+  MAX_LESSON_MIN,
+  NOTES_MIN,
   PLAN_CARD_TITLES,
   PLAN_CYCLES,
   PLAN_FRIDAYS,
@@ -11,13 +13,18 @@ import {
   PLAN_REVISION_DAYS,
   PLAN_TOPIC_ID,
   PLAN_TOPIC_NAME,
+  WATCH_MIN,
+  emptyCourseLog,
   emptyCoursePlan,
   isPlanCard,
   mockTitle,
+  notesFor,
+  type CourseLogState,
   type CoursePlanState,
   type PlanCycle,
   type PlanLine,
   type PlanScore,
+  type StudyLog,
 } from '../domain/coursePlan';
 import { addDays } from '../lib/date';
 import { ActionError, activity, logProgress, reviewItem, type Ctx } from './actions';
@@ -127,6 +134,83 @@ export function scoreMock(state: AppState, id: string, score: number | null, ctx
   const title = mockTitle(id);
   if (!title) throw new ActionError('That mock isn’t in the plan.');
   return putScore(state, 'mocks', id, score, `${title} interview`, ctx);
+}
+
+// ── Time on a lesson ─────────────────────────────────────────────────────
+
+const courseLogOf = (state: AppState): CourseLogState => state.courseLog ?? emptyCourseLog();
+const lineOf = (id: string) => PLAN_LINES.find((l) => l.id === id) ?? EXTRA_LINES.find((l) => l.id === id);
+
+export interface LessonProgress {
+  watched: number;
+  watchTotal: number;
+  noted: number;
+  notesTotal: number;
+  /** 0–100, watching and notes together. 100 only when both are complete, or the lesson is ticked. */
+  percent: number;
+  /** Minutes left, notes included. */
+  left: number;
+  /** The length is a guess: the course doesn't show it and you haven't set it. */
+  estimated: boolean;
+  /** Minutes logged today. */
+  today: { watch: number; notes: number };
+  logged: boolean;
+}
+
+export function lessonProgress(state: AppState, line: PlanLine, today: DayKey): LessonProgress {
+  const log = courseLogOf(state);
+  const entries = log.progress[line.id] ?? [];
+  const sum = (kind: StudyLog['kind'], day?: DayKey) => entries.reduce((t, e) => (e.kind === kind && (!day || e.date === day) ? t + e.min : t), 0);
+  const card = cardOf(state, line.id);
+  const done = !!card && isLearned(card);
+  const watchTotal = log.lengths[line.id] ?? line.minutes;
+  const notesTotal = notesFor(watchTotal);
+  const watched = done ? watchTotal : Math.min(watchTotal, sum('watch'));
+  const noted = done ? notesTotal : Math.min(notesTotal, sum('notes'));
+  return {
+    watched,
+    watchTotal,
+    noted,
+    notesTotal,
+    percent: Math.floor(((watched + noted) / (watchTotal + notesTotal)) * 100),
+    left: watchTotal + notesTotal - watched - noted,
+    estimated: !!line.estimated && log.lengths[line.id] === undefined,
+    today: { watch: sum('watch', today), notes: sum('notes', today) },
+    logged: entries.length > 0,
+  };
+}
+
+/** Adds a day's worth of watching (20 min) or notes (30 min), or what is left when that is less. */
+export function logLesson(state: AppState, id: string, kind: StudyLog['kind'], ctx: Ctx): AppState {
+  const line = lineOf(id);
+  if (!line) throw new ActionError('That lesson isn’t in the plan.');
+  const p = lessonProgress(state, line, ctx.today);
+  const min = kind === 'watch' ? Math.min(WATCH_MIN, p.watchTotal - p.watched) : Math.min(NOTES_MIN, p.notesTotal - p.noted);
+  if (min <= 0) return state;
+  const next = activity(state, ctx, { type: 'progress', domain: 'hld', label: `${kind === 'watch' ? 'Watched' : 'Notes'}: ${line.title} · ${min} min` });
+  const log = courseLogOf(state);
+  const entry: StudyLog = { date: ctx.today, kind, min, event: next.activity[next.activity.length - 1].id };
+  return { ...next, courseLog: { ...log, progress: { ...log.progress, [id]: [...(log.progress[id] ?? []), entry] }, at: ctx.now } };
+}
+
+/** Takes back the last time logged on a lesson, with its activity. */
+export function undoLesson(state: AppState, id: string, ctx: Ctx): AppState {
+  const log = courseLogOf(state);
+  const entries = log.progress[id];
+  const last = entries?.[entries.length - 1];
+  if (!last) return state;
+  const rest = entries.slice(0, -1);
+  const next: AppState = { ...state, courseLog: { ...log, progress: rest.length ? { ...log.progress, [id]: rest } : without(log.progress, id), at: ctx.now } };
+  return last.event ? reconcileClaims(withoutEvents(next, [last.event]), [last.date], ctx) : next;
+}
+
+/** Sets a lesson's real length, for one the course doesn't show. */
+export function setLessonLength(state: AppState, id: string, minutes: number, ctx: Ctx): AppState {
+  if (!lineOf(id)) throw new ActionError('That lesson isn’t in the plan.');
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_LESSON_MIN) throw new ActionError(`Enter the length in minutes, from 1 to ${MAX_LESSON_MIN}.`);
+  const log = courseLogOf(state);
+  if (log.lengths[id] === minutes) return state;
+  return { ...state, courseLog: { ...log, lengths: { ...log.lengths, [id]: minutes }, at: ctx.now } };
 }
 
 // ── Revisions ────────────────────────────────────────────────────────────
