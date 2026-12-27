@@ -15,6 +15,7 @@ import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
 import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type LifeReview, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
 import { courseStageLink, isCourseStage } from '../domain/campaign';
+import type { PrimerState } from '../domain/primer';
 import { DEFAULT_LECTURE_MIN, EXTRA_LINES, MAX_LESSON_MIN, PLAN_CYCLES, PLAN_LINES, isFridayId, isMyLecture, mockTitle, type CourseLogState, type CoursePlanState, type MyLecture, type MyLecturesState, type PlanScore, type StudyLog } from '../domain/coursePlan';
 import { FITNESS_GOALS, emptyFitnessOS, type FitnessDayEntry, type FitnessGoal, type FitnessOSState, type FitnessProfile, type WaistEntry } from '../domain/fitnessOS';
 import { addDays, isDayKey, toDayKey } from '../lib/date';
@@ -238,6 +239,7 @@ export function migrate(raw: unknown): AppState {
     coursePlan: cleanCoursePlan(payload.coursePlan),
     courseLog: cleanCourseLog(payload.courseLog),
     myLectures: cleanMyLectures(payload.myLectures),
+    primer: cleanPrimer(payload.primer),
     achievements: (isObj(payload.achievements) ? payload.achievements : {}) as AppState['achievements'],
     questPlan: cleanQuestPlan(payload.questPlan),
     // Plan quests arrived later: they start today for an existing journey, so past days are never re-judged.
@@ -722,6 +724,12 @@ export function cleanMyLectures(v: unknown): MyLecturesState | undefined {
     ];
   });
   return { list, progress: cleanProgress(v.progress, seen), at: str(v.at) };
+}
+
+/** What was read of the primer. Any id is kept, so a copy of the app with fewer readings can't drop one. */
+export function cleanPrimer(v: unknown): PrimerState | undefined {
+  if (!isObj(v)) return undefined;
+  return { read: isObj(v.read) ? Object.fromEntries(Object.entries(v.read).filter((e): e is [string, string] => isDayKey(e[1]))) : {}, at: str(v.at) };
 }
 
 /** Time logged on Course Plan lessons. Unknown lessons and bad entries are dropped. */

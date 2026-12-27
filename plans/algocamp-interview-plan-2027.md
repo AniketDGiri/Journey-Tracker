@@ -31,7 +31,7 @@ In the app, log each day's watching and notes on the current line. Its bar goes 
 
 Stop the lesson at 20 minutes, even in the middle. Continue from there tomorrow.
 
-Use the last 20 minutes for YouTube, an AI tool, a diagram, or explaining the topic aloud. If the topic was easy, work on last Friday's gaps or carry on with the current line.
+Use the last 20 minutes for the System Design Primer reading that goes with the lecture (section 10), YouTube, an AI tool, a diagram, or explaining the topic aloud. If the topic was easy, work on last Friday's gaps or carry on with the current line.
 
 In the first few days there's nothing to revise yet. Use that time for the current line.
 
@@ -357,7 +357,68 @@ With section 5, this covers all 56 high-level design sections of the course (30â
 
 Some of your target companies do ask it: Amazon (sometimes an object-oriented design round), Uber, Microsoft, Salesforce and Databricks all have reported questions. A good time to pick it up is the revision month before you apply. Start with parking lot, LRU/LFU cache, movie or flight booking, meeting room scheduler and Amazon Lockers.
 
-## 10. Sources
+## 10. The System Design Primer
+
+[The primer](https://github.com/donnemartin/system-design-primer) is a free GitHub guide. I read all of its topics, its eight worked answers, its object-oriented exercises and its flash card titles on 27 December 2026.
+
+**It supports the course and doesn't replace it.** It's good for short summaries, trade-offs and a clear way to structure an answer. It's thin on what senior interviews go deep on: Kafka, isolation levels, idempotency, consensus, stream processing, location search and rate limiting. The course covers those.
+
+**It adds no study time.** Each part goes with a lecture and fits in the last 20 minutes of your day. In the app it shows on that lecture, with a tick. A tick gives no XP and starts no revision, because the lecture already has its own.
+
+### Read with the lecture
+
+| Lecture | Read | Time |
+|---|---|---|
+| 1. Estimation and scalability | The four-step approach, latency numbers, performance vs scalability, scaling from one server to millions of users | 22m |
+| 2. Load balancers | Load balancer, reverse proxy, DNS, CDN, availability patterns | 13m |
+| 3. URL shortener | HTTP, TCP/UDP, RPC and REST; Snowflake unique IDs | 13m |
+| 4. Rate limiter | Security basics; Stripe's rate limiter article | 8m |
+| 5. Databases, part 1 | Replication, federation, sharding, denormalization | 8m |
+| Catch-up week 1: Caching | Cache | 6m |
+| 6. Key-value store | Consistent hashing article | 10m |
+| 7. Databases, part 2 | NoSQL, and SQL or NoSQL | 5m |
+| 10. Kafka | Queues and back pressure | 3m |
+| 13. Consistency models | CAP and consistency patterns | 4m |
+| 29. Design patterns | Microservices and service discovery | 2m |
+
+DNS, CDN and REST vs RPC are the main gaps it fills. Going by the lecture titles, none of them has its own lecture in your seven cycles.
+
+### Compare after your Friday design
+
+Score your own attempt first. In the app, the answer opens once you have.
+
+| Friday design | Primer answer | Time |
+|---|---|---|
+| URL shortener | Pastebin / Bit.ly | 8m |
+| Key-value store | Key-value cache for search queries | 6m |
+| News feed | Twitter timeline and search | 10m |
+| Top-K | Amazon sales rank | 6m |
+| Web crawler | Web crawler | 9m |
+
+### Optional
+
+- Social network data structures, Mint.com (only the queue and the monthly totals), the Dynamo paper, the Twitter timelines talk
+- In the revision month: one or two posts from the engineering blog of each company you apply to
+- When you start low-level design: its parking lot and LRU cache
+
+### Skip
+
+- The flash cards: your revisions do the same job
+- The Harvard video and the four scalability articles: the course covers them
+- SQL tuning details, the long list of extra questions, and the research papers
+- Call center, deck of cards, hash map and chat classes
+
+### Where it's outdated or wrong
+
+- **"Pick two of three" for CAP:** the choice between consistency and availability is only during a network partition. Also learn PACELC.
+- **400 writes a second is too much for one SQL server:** one can usually take thousands. Don't shard that early.
+- **Master-slave:** say leader-follower.
+- **Daily or hourly MapReduce for counts:** interviewers now expect stream processing for anything close to real time.
+- **NoSQL has no ACID:** many NoSQL databases now support transactions.
+- **Web crawler:** its duplicate-link code drops every link that appears twice instead of keeping one copy.
+- **Mint.com:** it stores a hash of the bank password, which can't be used to sign in to the bank.
+
+## 11. Sources
 
 - Pay: Levels.fyi India pages, for example [Coinbase](https://www.levels.fyi/companies/coinbase/salaries/software-engineer/locations/india), [Stripe](https://www.levels.fyi/companies/stripe/salaries/software-engineer/locations/india), [Rippling](https://www.levels.fyi/companies/rippling/salaries/software-engineer/locations/india), [Google](https://www.levels.fyi/companies/google/salaries/software-engineer/locations/india)
 - Reported questions: [Hello Interview](https://www.hellointerview.com/community/questions) (free part only), [IGotAnOffer](https://igotanoffer.com/blogs/tech/system-design-interviews), [IGotAnOffer Google](https://igotanoffer.com/blogs/tech/google-system-design-interview)

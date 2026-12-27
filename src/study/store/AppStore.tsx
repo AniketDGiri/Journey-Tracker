@@ -3,6 +3,7 @@ import type { AppState, DayKey } from '../domain/types';
 import { createEmptyState } from '../domain/defaults';
 import { buildSampleState } from '../domain/sample';
 import { emptyCourseLog, emptyCoursePlan, emptyMyLectures } from '../domain/coursePlan';
+import { emptyPrimer } from '../domain/primer';
 import { toDayKey } from '../lib/date';
 import { ActionError, run, type Ctx, type Feedback } from '../engine/actions';
 import { withoutRoadmap } from '../domain/tracks';
@@ -269,13 +270,13 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
 
   const retrySave = useCallback(() => persist(stateRef.current), [persist]);
 
-  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, questionTopics: stateRef.current.questionTopics, money: stateRef.current.money, lifePlan: stateRef.current.lifePlan, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs, fitnessOS: stateRef.current.fitnessOS, coursePlan: stateRef.current.coursePlan, courseLog: stateRef.current.courseLog, myLectures: stateRef.current.myLectures }, 'Sample data loaded'), [replace]);
+  const startSample = useCallback(() => replace({ ...buildSampleState(new Date()), productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, questionTopics: stateRef.current.questionTopics, money: stateRef.current.money, lifePlan: stateRef.current.lifePlan, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs, fitnessOS: stateRef.current.fitnessOS, coursePlan: stateRef.current.coursePlan, courseLog: stateRef.current.courseLog, myLectures: stateRef.current.myLectures, primer: stateRef.current.primer }, 'Sample data loaded'), [replace]);
   const startFresh = useCallback(() => {
     const settings = stateRef.current.settings;
     // A fresh start also restarts the penalty clock: nothing before today is judged.
     // The Course Plan starts over too (emptied, not dropped: a missing one would be restored from this browser).
     // Day, week and month plans and the question log aren't reset with the journey: they stay.
-    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, questionTopics: stateRef.current.questionTopics, money: stateRef.current.money, lifePlan: stateRef.current.lifePlan, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs, fitnessOS: stateRef.current.fitnessOS, coursePlan: emptyCoursePlan(new Date().toISOString()), courseLog: emptyCourseLog(new Date().toISOString()), myLectures: { ...emptyMyLectures(new Date().toISOString()), list: stateRef.current.myLectures?.list ?? [] }, settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
+    replace({ ...createEmptyState(new Date()), onboarded: true, productivity: stateRef.current.productivity, questions: stateRef.current.questions, questionReviews: stateRef.current.questionReviews, questionTopics: stateRef.current.questionTopics, money: stateRef.current.money, lifePlan: stateRef.current.lifePlan, todos: stateRef.current.todos, timeBlocks: stateRef.current.timeBlocks, plannerPrefs: stateRef.current.plannerPrefs, fitnessOS: stateRef.current.fitnessOS, coursePlan: emptyCoursePlan(new Date().toISOString()), courseLog: emptyCourseLog(new Date().toISOString()), myLectures: { ...emptyMyLectures(new Date().toISOString()), list: stateRef.current.myLectures?.list ?? [] }, primer: emptyPrimer(new Date().toISOString()), settings: { ...settings, penaltiesSince: toDayKey(new Date()) } }, 'Fresh start. Your journey begins today.');
   }, [replace]);
 
   const derived = useMemo<Derived>(

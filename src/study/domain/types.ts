@@ -10,6 +10,7 @@ import type { LifePlanState } from './lifePlan';
 import type { PlannerPrefs } from './templates';
 import type { FitnessOSState } from './fitnessOS';
 import type { CourseLogState, CoursePlanState, MyLecturesState } from './coursePlan';
+import type { PrimerState } from './primer';
 
 export type Domain = 'dsa' | 'hld' | 'lld';
 export const DOMAINS: Domain[] = ['dsa', 'hld', 'lld'];
@@ -349,6 +350,8 @@ export interface AppState {
   courseLog?: CourseLogState;
   /** Lectures you added to the course yourself, with their logged time. Absent until first used. */
   myLectures?: MyLecturesState;
+  /** What you have read of the System Design Primer (see domain/primer). Absent until first used. */
+  primer?: PrimerState;
   /** Achievement id → day first earned. */
   achievements: Record<string, DayKey>;
   /**

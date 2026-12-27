@@ -4,6 +4,8 @@ import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { Badge, Button, Panel } from '../components/ui';
 import { LessonBar, LessonLog, LessonTime, PlannedLectures } from '../components/lectures';
+import { PrimerPanel, PrimerReads } from '../components/primer';
+import { readsForCard, readsForDesign } from '../domain/primer';
 import { cn } from '../lib/cn';
 import { fmtMin } from '../engine/studytime';
 import { formatDay, formatDayInline, weekday } from '../lib/date';
@@ -110,6 +112,7 @@ function CurrentProgress({ line }: { line: PlanLine }) {
       <p className="text-xs text-ink-muted">
         {inCourse(line)}. <WatchLink line={line} /> {todayDone ? 'Today’s new learning is done.' : `Each day: ${WATCH_MIN} min watching, then ${NOTES_MIN} min of notes.`}
       </p>
+      <PrimerReads key={`${line.id}-primer`} reads={readsForCard(line.id)} title="Read in your last 20 minutes, from the System Design Primer" open />
     </div>
   );
 }
@@ -193,6 +196,11 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
         </Button>
       )}
       {done && <RevisionTicks id={line.id} title={line.title} view={view} />}
+      {!current && readsForCard(line.id).length > 0 && (
+        <div className="w-full pl-11">
+          <PrimerReads reads={readsForCard(line.id)} title="Primer reading" />
+        </div>
+      )}
       {!done && (
         <div className="flex w-full flex-col gap-2 pl-11">
           <LessonBar p={p} title={line.title} />
@@ -206,6 +214,7 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
 function FridayRow({ design, view }: { design: FridayDesign; view: CoursePlanView }) {
   const { state, act } = useStore();
   const score = coursePlanOf(state).scores[design.id]?.score;
+  const answers = readsForDesign(design.design);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
       <div className="min-w-0 flex-[1_1_180px]">
@@ -216,6 +225,7 @@ function FridayRow({ design, view }: { design: FridayDesign; view: CoursePlanVie
       </div>
       <Score value={score} label={design.title} onChange={(v) => act((s, ctx) => scoreFriday(s, design.id, v, ctx), { success: v === null ? 'Score cleared' : `Scored ${v} of 5` })} />
       {design.card && view.isDone(design.card) && <RevisionTicks id={design.card} title={design.title} view={view} />}
+      {answers.length > 0 && (score ? <PrimerReads reads={answers} title="Compare with the primer’s answer" /> : <p className="w-full text-xs text-ink-muted">Score it to open the primer’s answer.</p>)}
     </li>
   );
 }
@@ -232,6 +242,11 @@ function CatchupRows({ cycle, view }: { cycle: PlanCycle; view: CoursePlanView }
         <Tick checked={done} label={done ? `Undo “${catchup.title}”` : `“${catchup.title}” done`} onClick={() => act((s, ctx) => setCatchup(s, cycle, !done, ctx), { success: done ? 'Tick taken back' : 'Done' })} />
         <p className="min-w-0 flex-[1_1_180px] text-sm">{catchup.title}</p>
         {catchup.card && done && <RevisionTicks id={catchup.card} title={catchup.title} view={view} />}
+        {catchup.card && readsForCard(catchup.card).length > 0 && (
+          <div className="w-full pl-11">
+            <PrimerReads reads={readsForCard(catchup.card)} title="Primer reading" />
+          </div>
+        )}
       </li>
       <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
         <p className="min-w-0 flex-[1_1_180px] text-sm">{mock} on Friday</p>
@@ -476,6 +491,8 @@ export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
           </div>
         )}
       </Panel>
+
+      <PrimerPanel />
     </div>
   );
 }
