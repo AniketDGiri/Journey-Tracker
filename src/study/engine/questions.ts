@@ -2,11 +2,14 @@ import type { AppState, DayKey, Difficulty, Domain, PracticeItem, QuestionReview
 import { hiddenQuestion } from '../domain/tracks';
 import { questionXp, type ConceptLevel, type Question, type QuestionConcept, type QuestionPriority } from '../domain/questions';
 import { ActionError, activity, onDay, type Ctx } from './actions';
-import { grant } from './progression';
+import { LECTURE_QUESTION_LADDER } from '../domain/retention';
+import { grant, grantedFor } from './progression';
 import { addDays, diffDays } from '../lib/date';
 import { applyRecall, isLearned, reschedule } from './revision';
 import { reconcileClaims, reverseXp } from './undo';
 import { autoRevision, followsLadder } from './revisionCalendar';
+import { askedWithLecture, ladderOf } from './ladders';
+import { lectureOfQuestion } from './lectureQuestions';
 import { uid } from '../lib/id';
 
 /** The questions shown (the Notion roadmap's own ones are left out until you work on them). */
@@ -99,8 +102,9 @@ export function setAnswered(state: AppState, id: string, answered: boolean, ctx:
   let out = settleXp(put(state, next), next, ctx);
   // Automatic mode, or answered from the cut-over day on: the first revision follows the ladder. Otherwise you pick the day.
   const r = questionReview(out, id);
-  if (answered && autoRevision(state, ctx.today) && !r.nextReviewAt) {
-    out = putReview(out, id, { ...r, nextReviewAt: addDays(ctx.today, state.settings.intervals[0] ?? 1) });
+  // A lecture's question has no dates of its own: it is asked when the lecture is revised.
+  if (answered && autoRevision(state, ctx.today) && !r.nextReviewAt && !lectureOfQuestion(state, id)) {
+    out = putReview(out, id, { ...r, nextReviewAt: addDays(ctx.today, ladderOf(state, id).intervals[0] ?? 1) });
   }
   return out;
 }
@@ -120,7 +124,8 @@ export function answerQuestionOn(state: AppState, id: string, day: DayKey, ctx: 
   next = { ...next, xp: next.xp.map((x) => (x.type === 'question' && x.ref === id && x.date === was ? { ...x, date: day, at: c.now } : x)) };
   const r = questionReview(next, id);
   if (!r.history.length && !r.planned) {
-    if (autoRevision(next, day)) next = putReview(next, id, { ...r, nextReviewAt: addDays(day, next.settings.intervals[0] ?? 1) });
+    if (lectureOfQuestion(next, id)) return reconcileClaims(next, [was], ctx);
+    if (autoRevision(next, day)) next = putReview(next, id, { ...r, nextReviewAt: addDays(day, ladderOf(next, id).intervals[0] ?? 1) });
     else if (r.nextReviewAt && autoRevision(next, was)) next = putReview(next, id, { ...r, nextReviewAt: undefined });
   }
   // A day that loses the answer loses a daily quest it had claimed for it.
@@ -189,22 +194,51 @@ export function questionQueues(state: AppState, today: DayKey, domain?: Domain, 
   return out;
 }
 
-/** Questions revised on `day`. */
+/** Questions revised on `day`, on their own (not as part of a lecture's revision). */
 export const questionsRevisedOn = (state: AppState, day: DayKey): number =>
-  Object.entries(state.questionReviews ?? {}).filter(([id, r]) => r.lastReviewedAt === day && (state.questions ?? []).some((q) => q.id === id)).length;
+  Object.entries(state.questionReviews ?? {}).filter(([id, r]) => r.lastReviewedAt === day && !askedWithLecture(state, id, day) && (state.questions ?? []).some((q) => q.id === id)).length;
 
 /** Grade a recall of an answered question. Same XP as revising an item, once per question per day. */
 export function reviseQuestion(state: AppState, id: string, quality: RecallQuality, ctx: Ctx): AppState {
   const q = find(state, id);
   if (!q.answeredAt) throw new ActionError('Answer the question first, then it can be revised.');
   const prev = questionReview(state, id);
-  const auto = followsLadder(state, prev, q.answeredAt);
-  let next = putReview(state, id, { ...applyRecall(prev, quality, ctx.today, state.settings.intervals, auto), ...(prev.confidence ? { confidence: prev.confidence } : {}) });
+  const ladder = ladderOf(state, id);
+  const auto = followsLadder(state, prev, q.answeredAt) || (ladder.gentle && quality !== 'success');
+  let next = putReview(state, id, { ...applyRecall(prev, quality, ctx.today, ladder, auto), ...(prev.confidence ? { confidence: prev.confidence } : {}) });
   next = activity(next, ctx, { type: 'review', domain: q.domain, ...(q.topicId ? { topicId: q.topicId } : {}), quality, label: `Question · ${q.text}` });
   const xp = state.settings.xp;
   const amount = quality === 'success' ? xp.reviewSuccess : quality === 'partial' ? xp.reviewPartial : xp.reviewFail;
   next = grant(next, { type: 'review', ref: `${id}:${ctx.today}`, target: amount, reason: `Revision · ${q.text} (${quality})`, domain: q.domain }, ctx.today, ctx.now).state;
   return next;
+}
+
+/**
+ * How a question went while its lecture was revised. It is part of that one revision, so it earns
+ * nothing itself; a missed one comes back alone in 3 days.
+ */
+export function askWithLecture(state: AppState, id: string, remembered: boolean, ctx: Ctx): AppState {
+  const q = find(state, id);
+  if (!q.answeredAt) return state;
+  const prev = questionReview(state, id);
+  const next = applyRecall(prev, remembered ? 'success' : 'fail', ctx.today, LECTURE_QUESTION_LADDER);
+  return putReview(state, id, { ...next, ...(prev.confidence ? { confidence: prev.confidence } : {}) });
+}
+
+/** Takes back `askWithLecture` of `day` when that lecture's revision is undone. One revised on its own that day stays. */
+export function unaskWithLecture(state: AppState, id: string, day: DayKey): AppState {
+  const r = questionReview(state, id);
+  const last = r.history[r.history.length - 1];
+  if (last?.date !== day || grantedFor(state, 'review', `${id}:${day}`) > 0) return state;
+  const history = r.history.slice(0, -1);
+  return putReview(state, id, {
+    ...r,
+    history,
+    nextReviewAt: last.dueAt,
+    lastReviewedAt: history[history.length - 1]?.date,
+    successCount: Math.max(0, r.successCount - (last.quality === 'success' ? 1 : 0)),
+    lapseCount: Math.max(0, r.lapseCount - (last.quality === 'fail' ? 1 : 0)),
+  });
 }
 
 /** Put answered questions on the revision plan for `date`, or take them off it with `null`. */

@@ -12,7 +12,7 @@ import {
   LADDER_STEPS,
   RECALL_LABEL,
   REVISION_RULES,
-  SESSION_SPLIT,
+  DAY_SPLIT,
   SESSION_STEPS,
   STRATEGY_INTERVALS,
   WEEKLY_CYCLE,
@@ -20,7 +20,8 @@ import {
   revisionDay,
   usesStrategyLadder,
 } from '../domain/revisionStrategy';
-import { ladderFor } from '../domain/coursePlan';
+import { ALONE_LADDER, HELPED_LADDER, LECTURE_LADDER } from '../domain/retention';
+import { ladderOf } from '../engine/ladders';
 import { addDays, addMonths, endOfMonth, formatDay, monthYear, shortWeekday, startOfMonth, startOfWeek } from '../lib/date';
 import { useFollowToday } from '../lib/followToday';
 import { autoRevisionSince, revisionsBetween, type RevisionEvent, type RevisionStatus } from '../engine/revisionCalendar';
@@ -268,7 +269,7 @@ function TrackerLine({ row: r, open, onToggle }: { row: TrackerRow; open: boolea
   const { open: openSheet } = useUI();
   const openQuestions = useOpenQuestions();
   const last = r.history[r.history.length - 1];
-  const ladder = ladderRows({ learnedOn: r.learnedOn, history: r.history, nextReviewAt: r.next, ...ladderFor(r.id, state.settings.intervals), today });
+  const ladder = ladderRows({ learnedOn: r.learnedOn, history: r.history, nextReviewAt: r.next, ...ladderOf(state, r.id), today });
   const nextRow = ladder.find((l) => l.next);
   const plan = (date: DayKey) =>
     act((s, ctx) => (r.question ? planQuestionRevisions(s, [r.id], date, ctx) : planRevisions(s, [r.id], date, ctx)), { success: `Revision planned for ${formatDay(date, today)}` });
@@ -294,7 +295,7 @@ function TrackerLine({ row: r, open, onToggle }: { row: TrackerRow; open: boolea
         </span>
         <span role="cell" className={cn('num text-xs', !r.next ? 'text-ink-faint' : r.next < today ? 'text-rose' : r.next === today ? 'text-violet-soft' : 'text-ink-soft')}>
           <span className="md:hidden">Next </span>
-          {r.next ? formatDay(r.next, today) : 'Not planned'}
+          {r.next ? formatDay(r.next, today) : r.domain === 'lld' ? 'Not planned' : 'Keep fresh'}
         </span>
         <span role="cell" className={cn('text-xs', last ? RECALL_TONE[last.quality] : 'text-ink-faint')}>
           <span className="text-ink-muted md:hidden">Last recall </span>
@@ -366,7 +367,23 @@ export function RevisionGuide() {
       </summary>
       <div className="mt-4 grid gap-5 lg:grid-cols-2">
         <section>
-          <h3 className="st-label mb-2">The ladder</h3>
+          <h3 className="st-label mb-2">When things come back</h3>
+          <dl className="mb-3 flex flex-col gap-1 text-xs">
+            {(
+              [
+                ['DSA solved with help, and other questions', HELPED_LADDER.intervals],
+                ['DSA solved alone', ALONE_LADDER.intervals],
+                ['A lecture with its questions', LECTURE_LADDER.intervals],
+              ] as const
+            ).map(([what, gaps]) => (
+              <div key={what} className="flex flex-wrap gap-x-2">
+                <dt className="text-ink">{what}</dt>
+                <dd className="text-ink-muted">day {gaps.map((_, i) => revisionDay(i + 1, [...gaps])).join(', ')}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mb-3 text-xs text-ink-muted">Mostly forgotten: again in 3 days, then it carries on. After its last date it joins Keep fresh and comes back when a day has room, longest untouched first.</p>
+          <h3 className="st-label mb-2">Low-Level Design</h3>
           <ol className="flex flex-col gap-1 text-xs">
             {LADDER_STEPS.slice(0, intervals.length + 1).map((s, n) => (
               <li key={n} className="flex gap-2">
@@ -413,7 +430,7 @@ export function RevisionGuide() {
           </ol>
         </section>
         <section>
-          <h3 className="st-label mb-2">A week, and a 60-minute session</h3>
+          <h3 className="st-label mb-2">A week, and a day</h3>
           <dl className="grid grid-cols-[64px_1fr] gap-x-2 gap-y-1 text-xs">
             {WEEKLY_CYCLE.map(([d, what]) => (
               <div key={d} className="contents">
@@ -423,18 +440,18 @@ export function RevisionGuide() {
             ))}
           </dl>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full" aria-hidden="true">
-            <span className="bg-violet" style={{ width: '58%' }} />
-            <span className="bg-arc-soft" style={{ width: '25%' }} />
-            <span className="bg-jade" style={{ width: '17%' }} />
+            <span className="bg-violet" style={{ width: '50%' }} />
+            <span className="bg-arc-soft" style={{ width: '20%' }} />
+            <span className="bg-jade" style={{ width: '30%' }} />
           </div>
           <ul className="mt-2 flex flex-col gap-0.5 text-[11px] text-ink-muted">
-            {SESSION_SPLIT.map(([what, min, hint]) => (
+            {DAY_SPLIT.map(([what, min, hint]) => (
               <li key={what}>
                 <span className="num text-ink-soft">{min} min</span> {what} — {hint}
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[11px] text-ink-muted">A big revision queue? Don’t drop new learning: do the overdue and hardest first and plan fewer per day.</p>
+          <p className="mt-2 text-[11px] text-ink-muted">More than 5 revisions waiting? Do only revisions that day and leave new learning for tomorrow.</p>
         </section>
       </div>
     </details>

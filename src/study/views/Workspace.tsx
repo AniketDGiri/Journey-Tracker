@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { FolderPlus, Plus, RotateCcw, Search, Timer } from 'lucide-react';
 import type { Difficulty, Domain, ItemStatus, PracticeItem, SubItem } from '../domain/types';
 import { DOMAIN_META, STATUS_LABELS } from '../domain/catalog';
+import { FreshnessPanel } from '../components/todayStudy';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { completedOn, completeOn, logProgress, stepDoneOn, toggleSubItem } from '../engine/actions';
@@ -524,6 +525,7 @@ export function RevisionList({ domain }: { domain?: Domain }) {
           )}
         </Panel>
       ))}
+      <FreshnessPanel domain={domain} />
       <RevisionTracker domain={domain} />
       <ParkingLotPanel domain={domain} />
     </div>

@@ -317,7 +317,7 @@ export function LogSheet({
                 )}
                 {revising && learned && (
                   <p className="text-xs text-ink-muted">
-                    Saved as studied{studiedOn && studiedOn < today ? ` on ${formatDay(studiedOn, today)}` : ''}, with today's revision logged.{autoRevision(state, studiedOn ?? today) ? ' Its next revision is scheduled from today.' : ' Plan its next revision in Quests → Revision plan.'}
+                    Saved as studied{studiedOn && studiedOn < today ? ` on ${formatDay(studiedOn, today)}` : ''}, with today's revision logged.{autoRevision(state, studiedOn ?? today) ? ' Its next revision is scheduled from today.' : (item?.domain ?? 'lld') === 'lld' ? ' Plan its next revision in Quests → Revision plan.' : ' It comes back in your Today list when a day has room.'}
                   </p>
                 )}
               </fieldset>

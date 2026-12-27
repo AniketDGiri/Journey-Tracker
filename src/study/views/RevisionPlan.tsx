@@ -3,8 +3,8 @@ import { CalendarDays, Check, RotateCcw, Search, X } from 'lucide-react';
 import type { DayKey, Domain, ReviewState } from '../domain/types';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { ladderFor } from '../domain/coursePlan';
 import { planRevisions } from '../engine/actions';
+import { ladderOf } from '../engine/ladders';
 import { nextStudyDay, revisionCaps } from '../engine/revisionCaps';
 import { isLearned } from '../engine/revision';
 import { answeredQuestions, planQuestionRevisions } from '../engine/questions';
@@ -135,7 +135,7 @@ export function RevisionPlan() {
             <SystemTag>REVISION PLAN</SystemTag>
             <h2 className="mt-2 text-lg font-semibold">Revise on weekdays, a little at a time</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              Pick what you’ve completed and the weekday you’ll revise it. A day holds up to {caps.dsa} DSA and {caps.hld} System Design; anything more moves to the next weekday with room.
+              Revisions are dated for you: up to {caps.dsa} DSA and {caps.hld} System Design a day, and anything more moves to the next weekday with room. DSA and System Design without a date are in Keep fresh, so they come back in your Today list. You can still pick a day yourself.
             </p>
           </div>
           <dl className="flex gap-6">
@@ -144,8 +144,8 @@ export function RevisionPlan() {
               <dd className="num mt-1 text-xl font-semibold">{completed.length}</dd>
             </div>
             <div>
-              <dt className="st-label">Not planned</dt>
-              <dd className={cn('num mt-1 text-xl font-semibold', unplannedCount > 0 && 'text-ember-soft')}>{unplannedCount}</dd>
+              <dt className="st-label">No date</dt>
+              <dd className={cn('num mt-1 text-xl font-semibold', unplannedCount > 0 && 'text-ink-soft')}>{unplannedCount}</dd>
             </div>
           </dl>
         </div>
@@ -345,7 +345,7 @@ function CompletedRow({ item: it, topic, picked, onPick, days, onPlan }: { item:
   const openEntry = useOpenEntry();
   const next = it.review.nextReviewAt;
   const revised = it.review.history.length;
-  const ladder = ladderFor(it.id, state.settings.intervals).intervals.length;
+  const ladder = ladderOf(state, it.id).intervals.length;
   return (
     <li className="flex flex-wrap items-center gap-3 py-2.5">
       <input type="checkbox" checked={picked} onChange={onPick} aria-label={`Select “${it.title}”`} className="h-4 w-4 shrink-0 accent-violet" />

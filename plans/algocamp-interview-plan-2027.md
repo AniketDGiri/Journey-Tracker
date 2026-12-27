@@ -37,8 +37,10 @@ In the first few days there's nothing to revise yet. Use that time for the curre
 
 ### DSA: 1.5 hours
 
-- 30 minutes: revise earlier problems
-- 60 minutes: one new problem
+- 30 minutes: revise one or two earlier problems, before anything new
+- 60 minutes: one new problem on Monday to Wednesday (Monday with a new concept). Thursday and Friday have no new problem: solve older ones again, on Friday with a timer
+
+A problem solved with help comes back on days 3, 14 and 45, one solved alone on days 14 and 60. After that it is kept fresh: the topic you haven't touched for longest comes back when a day has room. Anything mostly forgotten comes back in 3 days. If more than 5 revisions are waiting, do only revisions that day.
 - From May, twice a month, swap the new problem for an AI-assisted coding exercise: fix a bug and add a feature in code you don't know
 
 ### Catch-up week (every fifth week)

@@ -6,8 +6,10 @@ import { useStore } from '../../store/AppStore';
 import { useUI } from '../../store/ui';
 import { editItem, logProgress, planRevisions, reviewItem, rescheduleItem } from '../../engine/actions';
 import { daysOverdue, nextInterval } from '../../engine/revision';
-import { ladderFor } from '../../domain/coursePlan';
-import { planQuestionRevisions, questionReview, reviseQuestion, setQuestionConfidence } from '../../engine/questions';
+import { ladderOf } from '../../engine/ladders';
+import { lectureQuestions } from '../../engine/lectureQuestions';
+import { revisionToday } from '../../engine/retention';
+import { askWithLecture, planQuestionRevisions, questionReview, reviseQuestion, setQuestionConfidence } from '../../engine/questions';
 import { RECALL_HINT, RECALL_LABEL, SESSION_STEPS, ladderProgress, ladderStep, revisionDay, revisionPrompts } from '../../domain/revisionStrategy';
 import { addDays, diffDays, formatDay, shortWeekday } from '../../lib/date';
 import { cn } from '../../lib/cn';
@@ -28,22 +30,33 @@ export function FocusSheet({ domain: d0, only }: { domain?: Domain; only?: strin
   const { state, act, derived, today } = useStore();
   const { close } = useUI();
   const [filter, setFilter] = useState<Domain | 'all'>(only ? 'all' : (d0 ?? 'all'));
-  const initial = useMemo(
-    () => only ? [only] : [
-      ...[...derived.queues.overdue, ...derived.queues.today].map((i) => i.id),
-      // Answered questions due for revision come after the items.
-      ...[...derived.questionQueues.overdue, ...derived.questionQueues.today].map((e) => e.q.id),
-    ],
+  const plan = useMemo(
+    () => {
+      if (only) return { now: [only], waiting: [] };
+      // DSA and System Design by the day's limits, with what Keep fresh adds; Low-Level Design has no limit.
+      const days = (['dsa', 'hld'] as const).map((d) => revisionToday(state, today, d));
+      const lld = [...[...derived.queues.overdue, ...derived.queues.today].map((i) => i), ...[...derived.questionQueues.overdue, ...derived.questionQueues.today].map((e) => e.q)].filter((e) => e.domain === 'lld');
+      return { now: [...days.flatMap((d) => d.todo), ...lld].map((e) => e.id), waiting: days.flatMap((d) => d.waiting).map((e) => e.id) };
+    },
     // Freeze on open only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+  const [more, setMore] = useState(false);
+  const initial = useMemo(() => (more ? [...plan.now, ...plan.waiting] : plan.now), [plan, more]);
   const queue = useMemo(
     () => initial.filter((id) => filter === 'all' || (state.items.find((i) => i.id === id) ?? state.questions?.find((x) => x.id === id))?.domain === filter),
     [initial, filter, state.items, state.questions],
   );
   const [done, setDone] = useState<Record<string, RecallQuality | 'skipped'>>({});
   const [xp, setXp] = useState(0);
+
+  const waiting = more ? 0 : plan.waiting.filter((id) => filter === 'all' || (state.items.find((i) => i.id === id) ?? state.questions?.find((x) => x.id === id))?.domain === filter).length;
+  const keepGoing = waiting > 0 && (
+    <Button variant="secondary" onClick={() => setMore(true)}>
+      Keep going, {waiting} more waiting
+    </Button>
+  );
 
   const remaining = queue.filter((id) => !done[id]);
   const currentId = remaining[0];
@@ -70,7 +83,8 @@ export function FocusSheet({ domain: d0, only }: { domain?: Domain; only?: strin
 
         {queue.length === 0 ? (
           <Empty icon={<Sparkles size={22} />} title="Nothing due">
-            You’re all caught up. Plan revisions in Quests → Revision plan, or from the revision tracker.
+            {waiting ? 'You’ve done today’s revisions.' : 'You’re all caught up.'}
+            {keepGoing && <span className="mt-3 block">{keepGoing}</span>}
           </Empty>
         ) : !currentId ? (
           <div className="flex flex-col items-center gap-3 py-6 text-center">
@@ -82,9 +96,12 @@ export function FocusSheet({ domain: d0, only }: { domain?: Domain; only?: strin
             </p>
             {state.settings.gamification && xp > 0 && <p className="num text-sm text-violet-soft">+{xp} XP</p>}
             <p className="max-w-sm text-xs text-ink-muted">Forgetting isn’t failure: the system caught it, and it comes back sooner. Explore what you parked in a separate session.</p>
-            <Button variant="primary" onClick={close}>
-              Done
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="primary" onClick={close}>
+                Done
+              </Button>
+              {keepGoing}
+            </div>
           </div>
         ) : (
           <RevisionCard
@@ -115,9 +132,9 @@ function useElapsed() {
   return { seconds: s, label: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` };
 }
 
-/** Course Plan cards (domain/coursePlan) never start over. */
-const PLAN_RECALL_HINT: Record<RecallQuality, string> = {
-  success: 'Ticks this revision',
+/** DSA and System Design (domain/retention) never start over. */
+const GENTLE_RECALL_HINT: Record<RecallQuality, string> = {
+  success: 'Moves on to its next date',
   partial: 'Some gaps: repeat the same gap',
   fail: 'Go through it again, repeat in 3 days',
 };
@@ -130,15 +147,21 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
   const title = item?.title ?? question?.text ?? '';
   const topic = state.topics.find((t) => t.id === (item?.topicId ?? question?.topicId));
   const review: ReviewState = item?.review ?? questionReview(state, id);
-  const { intervals, gentle } = ladderFor(id, state.settings.intervals);
+  const ladder = ladderOf(state, id);
+  const { intervals, gentle } = ladder;
+  // A lecture is revised with its answered questions.
+  const lectureQs = item?.domain === 'hld' ? lectureQuestions(state, id).filter((q) => q.answeredAt) : [];
+  const [asked, setAsked] = useState<Record<string, boolean>>({});
   // Which revision this is, fixed when the card opens (grading moves the ladder on).
   const [n] = useState(() => ladderProgress(review.history, gentle).level + 1);
+  // Past its dates, or never dated: Keep fresh brought it back.
+  const [fresh] = useState(() => gentle && (n > intervals.length || !review.nextReviewAt));
   const step = ladderStep(n);
   const prompts = revisionPrompts(domain, item ? item.kind : 'question');
-  const hint = gentle ? PLAN_RECALL_HINT : RECALL_HINT;
+  const hint = gentle ? GENTLE_RECALL_HINT : RECALL_HINT;
   const elapsed = useElapsed();
   // Ladder-scheduled topics (completed after the cut-over) get their next date by themselves.
-  const [planned] = useState(() => plannedMode && !followsLadder(state, review, item ? item.review.firstStudiedAt : question?.answeredAt));
+  const [planned] = useState(() => plannedMode && !gentle && !followsLadder(state, review, item ? item.review.firstStudiedAt : question?.answeredAt));
 
   const [stepIx, setStepIx] = useState(0);
   const [dump, setDump] = useState('');
@@ -150,10 +173,11 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
   const late = review.nextReviewAt && review.nextReviewAt < today ? diffDays(review.nextReviewAt, today) : item ? daysOverdue(item, today) : 0;
 
   const grade = (q: RecallQuality) => {
-    const { interval } = nextInterval(review.stage < 0 ? 0 : review.stage, q, intervals, gentle);
+    const { interval } = nextInterval(review.stage < 0 ? 0 : review.stage, q, ladder);
     const fb = act(
       (s, ctx) => {
         let next = item ? reviewItem(s, id, q, ctx) : reviseQuestion(s, id, q, ctx);
+        for (const [qid, ok] of Object.entries(asked)) next = askWithLecture(next, qid, ok, ctx);
         if (confidence && item && confidence !== item.confidence) next = logProgress(next, id, { confidence }, ctx);
         if (confidence && question) next = setQuestionConfidence(next, id, confidence, ctx);
         return next;
@@ -199,14 +223,14 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
       {/* Where this revision sits on the ladder */}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-violet/30 bg-violet/5 px-3 py-2 text-xs">
         <span className="font-medium text-violet-soft">
-          Revision {n} · Day {revisionDay(n, intervals)} · {step.label}
+          {fresh ? 'Keep fresh' : `Revision ${n} · Day ${revisionDay(Math.min(n, intervals.length), intervals)}`} · {step.label}
         </span>
         <span className="text-ink-soft">{step.goal}</span>
         <span className="ml-auto rounded bg-surface-3 px-1.5 text-[10px] uppercase tracking-wider text-ink-muted">{step.kind}</span>
       </div>
 
       {graded ? (
-        <NextRevision quality={graded.quality} hint={hint[graded.quality]} interval={graded.interval} planned={planned} today={today} ended={gentle && graded.quality === 'success' && n >= intervals.length} nextAt={(item ? item.review : questionReview(state, id)).nextReviewAt} onPlan={planNext} onLater={() => onDone(graded.quality)} />
+        <NextRevision quality={graded.quality} hint={hint[graded.quality]} interval={graded.interval} planned={planned} today={today} ended={gentle} nextAt={(item ? item.review : questionReview(state, id)).nextReviewAt} onPlan={planNext} onLater={() => onDone(graded.quality)} />
       ) : (
         <>
           {/* The four steps */}
@@ -322,6 +346,27 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
             </div>
           </section>
 
+          {lectureQs.length > 0 && (
+            <div className="rounded-lg border border-line p-3">
+              <p className="text-sm font-medium">Its questions</p>
+              <p className="mb-1 text-xs text-ink-muted">Answer each without notes. One you miss comes back alone in 3 days.</p>
+              <ul className="divide-y divide-line/60">
+                {lectureQs.map((q) => (
+                  <li key={q.id} className="flex flex-wrap items-center gap-2 py-2">
+                    <span className="min-w-0 flex-[1_1_200px] break-words text-sm">{q.text}</span>
+                    <span role="group" aria-label={`How “${q.text}” went`} className="ml-auto flex gap-1">
+                      {([true, false] as const).map((ok) => (
+                        <Button key={String(ok)} size="sm" variant={asked[q.id] === ok ? 'primary' : 'secondary'} aria-pressed={asked[q.id] === ok} onClick={() => setAsked(({ [q.id]: was, ...rest }) => (was === ok ? rest : { ...rest, [q.id]: ok }))}>
+                          {ok ? 'Remembered' : 'Missed'}
+                        </Button>
+                      ))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Parking lot */}
           <div className="rounded-lg border border-dashed border-line-strong p-3">
             <p className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
@@ -392,7 +437,7 @@ function NextRevision({ quality, hint, interval, planned, today, ended, nextAt, 
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs text-ink-muted">Next revision: {nextAt ? formatDay(nextAt, today) : ended ? 'none left, this one is finished' : formatDay(suggested, today)}.</p>
+          <p className="text-xs text-ink-muted">Next revision: {nextAt ? formatDay(nextAt, today) : ended ? 'no fixed date. It’s in Keep fresh and comes back when a day has room' : formatDay(suggested, today)}.</p>
           <Button size="sm" variant="primary" className="ml-auto" onClick={onLater}>
             Next <ArrowRight size={13} aria-hidden="true" />
           </Button>

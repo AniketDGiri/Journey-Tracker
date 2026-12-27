@@ -34,7 +34,8 @@ import { ActionError, activity, addGoal, logProgress, reviewItem, type Ctx } fro
 import { allLines, courseLogOf, isLessonGoal, lineOf, myLecturesOf } from './lessonGoals';
 import { evaluateGoals, type GoalView } from './plan';
 import { isLearned } from './revision';
-import { renameLectureQuestions } from './lectureQuestions';
+import { lectureQuestions, renameLectureQuestions } from './lectureQuestions';
+import { unaskWithLecture } from './questions';
 import { renameTask } from './todos';
 import { reconcileClaims, reverseXp, withoutEvents } from './undo';
 
@@ -408,7 +409,9 @@ export function undoRevision(state: AppState, id: string, ctx: Ctx): AppState {
     successCount: Math.max(0, card.review.successCount - (last.quality === 'success' ? 1 : 0)),
     lapseCount: Math.max(0, card.review.lapseCount - (last.quality === 'fail' ? 1 : 0)),
   };
-  let next: AppState = { ...state, items: state.items.map((i) => (i.id === id ? { ...card, review, updatedAt: ctx.now } : i)) };
+  // Its questions were asked in the same revision.
+  const asked = lectureQuestions(state, id).reduce((s, q) => unaskWithLecture(s, q.id, last.date), state);
+  let next: AppState = { ...asked, items: state.items.map((i) => (i.id === id ? { ...card, review, updatedAt: ctx.now } : i)) };
   const event = [...state.activity].reverse().find((a) => a.type === 'review' && a.itemId === id && a.date === last.date);
   if (event) next = withoutEvents(next, [event.id]);
   // One reward a day: it goes only when no other revision of the card is left on that day.

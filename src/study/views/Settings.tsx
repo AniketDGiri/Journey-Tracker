@@ -211,7 +211,7 @@ export function Settings() {
           </div>
         )}
         <div className="mt-4" />
-        <Field label="Intervals in days" htmlFor="set-int" hint="Gaps between revisions. Good recall climbs one step; partial repeats the current gap; poor recall goes back to tomorrow. 1, 2, 4, 7, 16, 30, 30 puts revisions on day 1, 3, 7, 14, 30, 60 and 90.">
+        <Field label="Low-Level Design intervals in days" htmlFor="set-int" hint="DSA and System Design have their own, shorter schedule. These are the gaps for Low-Level Design. Good recall climbs one step; partial repeats the current gap; poor recall goes back to tomorrow. 1, 2, 4, 7, 16, 30, 30 puts revisions on day 1, 3, 7, 14, 30, 60 and 90.">
           <input id="set-int" className={cn('st-input num', intervalErr && 'border-rose')} value={intervals} onChange={(e) => setIntervals(e.target.value)} aria-invalid={!!intervalErr} />
         </Field>
         {intervalErr && <p className="mt-1.5 text-xs text-rose">{intervalErr}</p>}

@@ -7,10 +7,12 @@ import type { Ctx } from './actions';
 
 /**
  * At most this many revisions a day per section, from tomorrow on (asked for on 2026-12-22, so a
- * day's revision plan never gets overwhelming): 2 DSA, 1 System Design. Sections not listed have
- * no limit. `settings.revisionCaps` overrides these.
+ * day's revision plan never gets overwhelming): 2 DSA and, since 2026-12-27, 2 System Design, the
+ * second one only for a question (`LECTURES_A_DAY`). Sections not listed have no limit. `settings.revisionCaps` overrides these.
  */
-export const DEFAULT_REVISION_CAPS: Partial<Record<Domain, number>> = { dsa: 2, hld: 1 };
+export const DEFAULT_REVISION_CAPS: Partial<Record<Domain, number>> = { dsa: 2, hld: 2 };
+/** Lectures revised a day in System Design. */
+export const LECTURES_A_DAY = 1;
 
 /**
  * System Design, DSA and Low-Level Design are studied Monday to Friday; weekends are for family (asked for on
@@ -64,11 +66,14 @@ export function levelRevisions(state: AppState, ctx: Ctx): AppState {
     ].sort((a, b) => a.date.localeCompare(b.date) || a.stage - b.stage || Number(a.question) - Number(b.question) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 
     const load = new Map<DayKey, number>();
+    const lectures = new Map<DayKey, number>();
+    const full = (d: DayKey, p: Planned) => (load.get(d) ?? 0) >= cap || (domain === 'hld' && !p.question && (lectures.get(d) ?? 0) >= LECTURES_A_DAY);
     for (const p of planned) {
       let day = p.weekdays ? studyWeekday(p.date) : p.date;
       // What doesn't fit goes to the next weekday, hand-picked or not.
-      while ((load.get(day) ?? 0) >= cap) day = WEEKDAY_DOMAINS.includes(domain) ? studyWeekday(addDays(day, 1)) : addDays(day, 1);
+      while (full(day, p)) day = WEEKDAY_DOMAINS.includes(domain) ? studyWeekday(addDays(day, 1)) : addDays(day, 1);
       load.set(day, (load.get(day) ?? 0) + 1);
+      if (!p.question) lectures.set(day, (lectures.get(day) ?? 0) + 1);
       if (day !== p.date) (p.question ? qMoves : moves).set(p.id, day);
     }
   }

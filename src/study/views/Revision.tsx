@@ -6,6 +6,7 @@ import { isLearned } from '../engine/revision';
 import { answeredQuestions } from '../engine/questions';
 import { addDays, diffDays, formatDay, shortWeekday } from '../lib/date';
 import { Button, Panel } from '../components/ui';
+import { TodayStudy } from '../components/todayStudy';
 import { RevisionList } from './Workspace';
 
 export function Revision() {
@@ -65,11 +66,13 @@ export function Revision() {
         </Button>
       </section>
 
+      <TodayStudy />
+
       <Panel
         title="14-day forecast"
         action={
           <Button variant="link" size="xs" className="-mr-2" onClick={() => navigate('settings')}>
-            Schedule: {state.settings.intervals.join(' → ')} days
+            Revision settings
           </Button>
         }
       >

@@ -4,7 +4,8 @@ import { addDays } from '../lib/date';
 /**
  * The revision strategy: Learn → Recall → Revise → Apply → Retain.
  *
- * Revisions land on day 1, 3, 7, 14, 30, 60 and 90 after learning when every recall is good.
+ * DSA and System Design have their own, shorter ladders (domain/retention). The one below is for
+ * Low-Level Design: revisions land on day 1, 3, 7, 14, 30, 60 and 90 after learning when every recall is good.
  * The engine stores the gaps between revisions (`settings.intervals`), so the ladder is
  * 1, 2, 4, 7, 16, 30, 30 days. Good recall climbs a step, partial repeats the current gap,
  * poor recall goes back to tomorrow.
@@ -76,7 +77,9 @@ export interface LadderRow {
  * projected dates of the rest if every recall from here is good.
  */
 export function ladderRows(input: { learnedOn?: DayKey; history: ReviewEntry[]; nextReviewAt?: DayKey; intervals: number[]; today: DayKey; gentle?: boolean }): LadderRow[] {
-  const { level, reachedOn } = ladderProgress(input.history, input.gentle);
+  const { level: climbed, reachedOn } = ladderProgress(input.history, input.gentle);
+  // Revised often on an older, longer ladder but dated again: the last step is still to do.
+  const level = input.gentle && input.nextReviewAt ? Math.min(climbed, input.intervals.length - 1) : climbed;
   const total = Math.max(input.intervals.length, 1) + 1;
   const last = input.history[input.history.length - 1]?.date ?? input.learnedOn ?? input.today;
   const rows: LadderRow[] = [];
@@ -95,6 +98,8 @@ export function ladderRows(input: { learnedOn?: DayKey; history: ReviewEntry[]; 
 }
 
 export const RECALL_LABEL: Record<RecallQuality, string> = { success: 'Good', partial: 'Partial', fail: 'Poor' };
+/** In a sentence: “revised 12 days ago, remembered”. */
+export const RECALL_WORD: Record<RecallQuality, string> = { success: 'remembered', partial: 'partly remembered', fail: 'mostly forgotten' };
 export const RECALL_HINT: Record<RecallQuality, string> = {
   success: 'Recalled and applied it: the gap grows',
   partial: 'Some gaps: repeat the same gap',
@@ -146,17 +151,20 @@ export const REVISION_RULES = [
   'Don’t revise everything equally. Spend more time on what you keep forgetting.',
 ];
 
-/** A suggested week. Nothing here is enforced; your Week Plan stays in charge. */
+/** The week. Nothing here is enforced; your Week Plan stays in charge. */
 export const WEEKLY_CYCLE: [string, string][] = [
-  ['Mon–Thu', 'New learning + scheduled revision'],
-  ['Fri', 'New learning + weak-topic revision'],
-  ['Sat', 'Deep dives from the Parking Lot'],
-  ['Sun', 'Explain 3–5 of the week’s topics without notes, or a mock interview'],
+  ['Mon', 'Revise, then a new DSA concept with an easy problem, and the lecture'],
+  ['Tue–Wed', 'Revise, then one new DSA problem, and the lecture'],
+  ['Thu', 'Solve the day’s DSA revisions again in full, and the lecture'],
+  ['Fri', 'DSA revisions with a timer, and a practice design'],
+  ['Weekend', 'Free'],
 ];
 
-/** A 60-minute study session. */
-export const SESSION_SPLIT: [string, number, string][] = [
-  ['New learning', 35, 'Learn a new concept or move your current problem forward.'],
-  ['Scheduled revision', 15, 'Revise what’s due today, recall first.'],
-  ['Application', 10, 'Solve a question, explain a design, or build something.'],
+/** A day: 90 minutes for each subject, revision first. */
+export const DAY_SPLIT: [string, number, string][] = [
+  ['DSA revision', 30, 'One or two problems, 15 minutes each.'],
+  ['New DSA problem', 60, 'On Thursday and Friday, solve older ones again instead.'],
+  ['System Design revision', 20, 'One lecture with its questions.'],
+  ['Lecture and notes', 50, '20 minutes watching, 30 minutes of notes, adding questions as you go.'],
+  ['Dig deeper', 20, 'Answer those questions, or revise one you missed.'],
 ];

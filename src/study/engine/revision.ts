@@ -1,4 +1,5 @@
 import type { DayKey, PracticeItem, RecallQuality, ReviewState } from '../domain/types';
+import type { Ladder } from '../domain/retention';
 import { addDays, diffDays } from '../lib/date';
 
 /**
@@ -29,13 +30,13 @@ export function startLearning(review: ReviewState, today: DayKey, intervals: num
   };
 }
 
-/** `gentle` (Course Plan cards): a poor recall keeps its step and comes back after the first gap, instead of starting over. */
-export function nextInterval(stage: number, quality: RecallQuality, intervals: number[], gentle = false): { stage: number; interval: number } {
+/** On a `gentle` ladder a poor recall keeps its step and comes back after `retry` days, instead of starting over. */
+export function nextInterval(stage: number, quality: RecallQuality, { intervals, gentle, retry }: Ladder): { stage: number; interval: number } {
   const last = intervals.length - 1;
   const cur = Math.max(0, Math.min(stage, last));
   switch (quality) {
     case 'fail':
-      return { stage: gentle ? cur : 0, interval: intervals[0] ?? 1 };
+      return { stage: gentle ? cur : 0, interval: gentle ? retry : (intervals[0] ?? 1) };
     case 'partial':
       return { stage: cur, interval: Math.max(1, intervals[cur] ?? 1) };
     case 'success': {
@@ -45,10 +46,11 @@ export function nextInterval(stage: number, quality: RecallQuality, intervals: n
   }
 }
 
-export function applyRecall(review: ReviewState, quality: RecallQuality, today: DayKey, intervals: number[], auto = true, gentle = false): ReviewState {
+export function applyRecall(review: ReviewState, quality: RecallQuality, today: DayKey, ladder: Ladder, auto = true): ReviewState {
+  const { intervals, gentle } = ladder;
   const base = review.stage < 0 ? startLearning(review, today, intervals, auto) : review;
-  const { stage, interval } = nextInterval(base.stage, quality, intervals, gentle);
-  // A gentle ladder ends: recalling its last step well leaves nothing to schedule.
+  const { stage, interval } = nextInterval(base.stage, quality, ladder);
+  // A gentle ladder ends: recalling its last step well leaves nothing to schedule, and it joins Keep fresh.
   const finished = gentle && quality === 'success' && base.stage >= intervals.length - 1;
   return {
     ...base,

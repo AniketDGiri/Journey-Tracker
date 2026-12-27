@@ -1,4 +1,5 @@
 import type { DayKey, Iso } from './types';
+import { LECTURE_LADDER } from './retention';
 
 /**
  * The AlgoCamp course plan (plans/algocamp-interview-plan-2027.md): seven cycles of high-level design
@@ -15,22 +16,12 @@ export const PLAN_TOPIC_ID = 'hld-course-plan';
 export const PLAN_TOPIC_NAME = 'AlgoCamp course plan';
 const CARD_PREFIX = 'hld:cp-';
 
-/** Gaps between revisions of a plan card: day 3, 14, 30 and 90. After those it is finished. */
-export const PLAN_INTERVALS = [3, 11, 16, 60];
+/** Gaps between revisions of a plan card: day 3, 14, 30 and 90. After those it is in Keep fresh. */
+export const PLAN_INTERVALS = LECTURE_LADDER.intervals;
 export const PLAN_REVISION_DAYS = [3, 14, 30, 90];
 
 export const isPlanCard = (id: string) => id.startsWith(CARD_PREFIX);
 
-/**
- * How a card is revised. Plan cards have their own gaps and are `gentle`: a poor recall repeats the
- * same revision 3 days later instead of starting over, and there is nothing after the last one.
- */
-export interface Ladder {
-  intervals: number[];
-  gentle: boolean;
-}
-
-export const ladderFor = (id: string, intervals: number[]): Ladder => (isPlanCard(id) ? { intervals: PLAN_INTERVALS, gentle: true } : { intervals, gentle: false });
 
 /** One day of new learning: 20 minutes of the lesson, then 30 minutes writing notes on it. */
 export const WATCH_MIN = 20;

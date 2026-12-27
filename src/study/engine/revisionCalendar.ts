@@ -1,9 +1,9 @@
 import type { AppState, DayKey, Domain, RecallQuality, ReviewState } from '../domain/types';
 import { hiddenTopicIds } from '../domain/tracks';
 import { ladderRows, ladderStep } from '../domain/revisionStrategy';
-import { ladderFor } from '../domain/coursePlan';
 import { studyWeekday } from '../lib/date';
 import { WEEKDAY_DOMAINS } from './revisionCaps';
+import { askedWithLecture, ladderOf } from './ladders';
 import { isLearned } from './revision';
 import { answeredQuestions } from './questions';
 
@@ -86,11 +86,11 @@ export function revisionsBetween(state: AppState, from: DayKey, to: DayKey, toda
     const auto = followsLadder(state, e.review, e.learnedOn);
     const base = { id: e.id, question: e.question, domain: e.domain, title: e.title, auto };
     // Done: walk the history to know which ladder step each revision was.
-    const { intervals, gentle } = ladderFor(e.id, state.settings.intervals);
+    const { intervals, gentle } = ladderOf(state, e.id);
     let level = 0;
     e.review.history.forEach((h, i) => {
       const n = level + 1;
-      if (inRange(h.date)) out.push({ ...base, key: `${e.id}:h${i}`, date: h.date, status: 'done', quality: h.quality, n, step: ladderStep(n).label });
+      if (inRange(h.date) && !(e.question && askedWithLecture(state, e.id, h.date))) out.push({ ...base, key: `${e.id}:h${i}`, date: h.date, status: 'done', quality: h.quality, n, step: ladderStep(n).label });
       if (h.quality === 'success') level += 1;
       else if (h.quality === 'fail' && !gentle) level = 0;
     });

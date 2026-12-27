@@ -10,6 +10,7 @@ import { addDays, diffDays, formatDay, startOfWeek } from '../lib/date';
 import { Button, Panel } from '../components/ui';
 import { BranchOverview, Heatmap, PlayerCard, QuestList } from '../components/progress';
 import { TodayPlan } from '../components/planner';
+import { TodayStudy } from '../components/todayStudy';
 import { CountdownCard, MotivationCard, StudyTimeCard } from '../components/journey';
 import { DomainTag } from '../components/bits';
 import { MissedDayPrompt } from '../components/missed';
@@ -191,6 +192,9 @@ export function Dashboard() {
       </div>
       <div className="empty:hidden lg:col-span-12">
         <BacklogNudge />
+      </div>
+      <div className="lg:col-span-12">
+        <TodayStudy />
       </div>
       <div className="lg:col-span-4">
         <PlayerCard />

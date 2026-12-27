@@ -8,6 +8,7 @@ import { JAVA_TRACK } from '../domain/catalog';
 import { javaShown } from '../domain/tracks';
 import { isLearned } from './revision';
 import { answeredQuestions, questionsRevisedOn } from './questions';
+import { revisionToday } from './retention';
 import { revisionTally } from './revisionCalendar';
 import type { TopicStats } from './mastery';
 import { MASTERED_TOPIC, UNLOCK_THRESHOLD } from './mastery';
@@ -202,9 +203,15 @@ export function availableDailyQuests(state: AppState, today: DayKey): Quest[] {
   // Planned mode: only what you planned for this very day; nothing is asked of other days.
   const dueOn = (next?: DayKey) => !!next && (planned ? next === today : diffDays(next, today) >= 0);
   // Answered questions are revised alongside items.
-  const questionsDue = answeredQuestions(state).filter((e) => e.review.lastReviewedAt !== today && dueOn(e.review.nextReviewAt)).length;
   const questionsRevised = questionsRevisedOn(state, today);
-  const stillDue = state.items.filter((it) => isLearned(it) && dueOn(it.review.nextReviewAt)).length + questionsDue;
+  const dueIn = new Map<Domain, number>();
+  const dues = [
+    ...state.items.filter((it) => isLearned(it) && dueOn(it.review.nextReviewAt)).map((it) => it.domain),
+    ...answeredQuestions(state).filter((e) => e.review.lastReviewedAt !== today && dueOn(e.review.nextReviewAt)).map((e) => e.q.domain),
+  ];
+  for (const d of dues) dueIn.set(d, (dueIn.get(d) ?? 0) + 1);
+  // Never more than the Today list asks for: past the day's limit (or when older ones came first) the rest can wait.
+  const stillDue = [...dueIn].reduce((n, [d, count]) => n + (d === 'lld' ? count : Math.min(count, revisionToday(state, today, d).todo.filter((e) => !e.fresh).length)), 0);
   const revDone = reviewedToday + questionsRevised;
   const revTarget = planned ? stillDue + revDone : Math.min(t.reviewsPerDay, stillDue + revDone);
   if (revTarget > 0) {

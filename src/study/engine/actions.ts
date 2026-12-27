@@ -20,7 +20,9 @@ import type {
   ReviewState,
 } from '../domain/types';
 import { RUBRICS, makeItem } from '../domain/catalog';
-import { ladderFor } from '../domain/coursePlan';
+import { itemLadder } from '../domain/retention';
+import { ladderOf } from './ladders';
+import { lectureOfQuestion } from './lectureQuestions';
 import { ladderProgress } from '../domain/revisionStrategy';
 import { autoRevision, followsLadder } from './revisionCalendar';
 import { uid } from '../lib/id';
@@ -263,7 +265,7 @@ function refreshStudyDates(state: AppState, itemId: string, completedDay?: DayKe
   const { first, last } = studyDays(state, itemId);
   const review = { ...it.review, firstStudiedAt: first ?? it.review.firstStudiedAt, lastStudiedAt: last ?? it.review.lastStudiedAt };
   if (completedDay && isLearned(it) && !review.history.length && !review.planned && autoRevision(state, completedDay)) {
-    review.nextReviewAt = addDays(completedDay, ladderFor(itemId, state.settings.intervals).intervals[0] ?? 1);
+    review.nextReviewAt = addDays(completedDay, itemLadder(it, state.settings.intervals).intervals[0] ?? 1);
   }
   return replaceItem(state, { ...it, review });
 }
@@ -374,8 +376,8 @@ const STUDY_TYPES = new Set<ActivityType>(['solve', 'learn', 'attempt', 'progres
 
 export function logProgress(state: AppState, id: string, input: ProgressInput, ctx: Ctx): AppState {
   const prev = findItem(state, id);
-  const { intervals } = ladderFor(id, state.settings.intervals);
   const status = input.status ?? prev.status;
+  const { intervals } = itemLadder({ domain: prev.domain, status }, state.settings.intervals);
   const statusChanged = status !== prev.status;
   const rubric = input.rubric ? { ...prev.rubric, ...input.rubric } : prev.rubric;
   const rubricKeys = prev.kind === 'design' || prev.kind === 'machine-coding' ? RUBRICS[prev.kind].map((r) => r.key) : [];
@@ -467,10 +469,12 @@ export function logProgress(state: AppState, id: string, input: ProgressInput, c
 export function reviewItem(state: AppState, id: string, quality: RecallQuality, ctx: Ctx): AppState {
   const prev = findItem(state, id);
   if (!isLearned(prev)) throw new ActionError('Only learned items can be revised. Log a solve first.');
-  const { intervals, gentle } = ladderFor(id, state.settings.intervals);
+  const ladder = itemLadder(prev, state.settings.intervals);
+  // Forgotten things always get a date to come back on, also older ones you date by hand.
+  const dated = followsLadder(state, prev.review, prev.review.firstStudiedAt) || (ladder.gentle && quality !== 'success');
   const item: PracticeItem = {
     ...prev,
-    review: applyRecall(prev.review, quality, ctx.today, intervals, followsLadder(state, prev.review, prev.review.firstStudiedAt), gentle),
+    review: applyRecall(prev.review, quality, ctx.today, ladder, dated),
     updatedAt: ctx.now,
   };
   let next = replaceItem(state, item);
@@ -515,8 +519,8 @@ export function setRevisionMode(state: AppState, mode: AppState['settings']['rev
     if (!isLearned(it) || it.review.stage < 0) return it;
     if (mode === 'planned' && it.review.nextReviewAt && !it.review.planned && !autoRevision(planned, it.review.firstStudiedAt)) return { ...it, review: { ...it.review, nextReviewAt: undefined } };
     if (mode === 'auto' && !it.review.nextReviewAt) {
-      const { intervals, gentle } = ladderFor(it.id, state.settings.intervals);
-      // A plan card whose last revision is done has nothing left to schedule.
+      const { intervals, gentle } = itemLadder(it, state.settings.intervals);
+      // Past its last revision there is nothing to schedule: it is in Keep fresh.
       if (gentle && ladderProgress(it.review.history, true).level >= intervals.length) return it;
       return { ...it, review: { ...it.review, nextReviewAt: ladderDate(it.review, ctx.today, intervals) } };
     }
@@ -529,7 +533,9 @@ export function setRevisionMode(state: AppState, mode: AppState['settings']['rev
     if (!q.answeredAt) continue;
     const r = questionReviews[q.id] ?? empty;
     if (mode === 'planned' && r.nextReviewAt && !r.planned && !autoRevision(planned, q.answeredAt)) questionReviews[q.id] = { ...r, nextReviewAt: undefined };
-    if (mode === 'auto' && !r.nextReviewAt) questionReviews[q.id] = { ...r, nextReviewAt: ladderDate({ ...r, lastStudiedAt: r.lastStudiedAt ?? q.answeredAt }, ctx.today, state.settings.intervals) };
+    const ladder = ladderOf(state, q.id);
+    const over = ladder.gentle && ladderProgress(r.history, true).level >= ladder.intervals.length;
+    if (mode === 'auto' && !r.nextReviewAt && !over && !lectureOfQuestion(state, q.id)) questionReviews[q.id] = { ...r, nextReviewAt: ladderDate({ ...r, lastStudiedAt: r.lastStudiedAt ?? q.answeredAt }, ctx.today, ladder.intervals) };
   }
   const touched = Object.keys(questionReviews).length > 0 || state.questionReviews;
   return { ...state, items, ...(touched ? { questionReviews } : {}), settings: { ...state.settings, revisionMode: mode } };
