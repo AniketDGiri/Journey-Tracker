@@ -2,13 +2,13 @@ import type { AppState, DayKey } from '../domain/types';
 import { emptyTodos, startOf, type TaskMeta, type Todo, type TodoArea, type TodoState } from '../domain/todos';
 import { emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivity';
 import { uid } from '../lib/id';
-import { ActionError, moveGoal, planRevisions, type Ctx } from './actions';
+import { ActionError, moveGoal, planRevisions, removeGoal, type Ctx } from './actions';
 import { planQuestionRevisions } from './questions';
 import { NOTES_MIN, WATCH_MIN } from '../domain/coursePlan';
 import { lessonGoals, lessonProgress, roundMinutes } from './coursePlan';
-import { isLessonGoal, lineOf } from './lessonGoals';
+import { lineOf } from './lessonGoals';
 import { evaluateGoals } from './plan';
-import { carryOver, dayBlocks, dayPlan, prodOf, setOutcome, updateTask, writeDayBlocks } from './productivity';
+import { carryOver, dayBlocks, dayPlan, prodOf, removeTask, setOutcome, updateTask, writeDayBlocks } from './productivity';
 
 /**
  * The to-do inbox and what it adds to the Planner's task list: a Personal/Work area, the order
@@ -394,6 +394,52 @@ function dropLinks(state: AppState, links: { day: DayKey; id: string }[], ctx: C
 }
 
 /**
+ * Deletes a task from the Planner for good. An unfinished task that stands for a goal planned for a day,
+ * or for the revision planned that day, takes that plan with it, and any unfinished copy on another day:
+ * left behind, it would come back as a quest, or as a task on another day. A week or month goal stays planned
+ * (only its place on this day goes), and finished work stays recorded.
+ */
+export function deletePlannedTask(state: AppState, day: DayKey, id: string, ctx: Ctx): AppState {
+  const task = dayPlan(state, day).tasks.find((t) => t.id === id);
+  if (!task) return state;
+  const { goal, revision } = taskMeta(state, id);
+  let next = removeTask(forgetTask(state, day, id, ctx), day, id, ctx);
+  if (task.done) return next;
+  if (goal && state.goals.some((g) => g.id === goal && g.period === 'day')) {
+    next = dropLinks(next, staleLinks(next, day, (m) => m.goal === goal), ctx);
+    next = removeGoal(next, goal);
+  }
+  if (revision) {
+    const review = revision.question ? state.questionReviews?.[revision.id] : state.items.find((i) => i.id === revision.id)?.review;
+    if (review?.nextReviewAt === day) {
+      next = dropLinks(next, staleLinks(next, day, (m) => sameRev(m.revision, revision)), ctx);
+      next = revision.question ? planQuestionRevisions(next, [revision.id], null, ctx) : planRevisions(next, [revision.id], null, ctx);
+    }
+  }
+  return next;
+}
+
+/** Unfinished tasks whose goal was deleted, or whose revision was taken off the plan (not done), between two states. */
+function orphanedLinks(prev: AppState, next: AppState): { day: DayKey; id: string }[] {
+  const goals = new Set(prev.goals === next.goals ? [] : prev.goals.map((g) => g.id));
+  if (goals.size) for (const g of next.goals) goals.delete(g.id);
+  type Review = { nextReviewAt?: DayKey; history: unknown[] };
+  const revs = new Set<string>();
+  const off = (key: string, was: Review, is: Review | undefined) => {
+    if (was.nextReviewAt && !is?.nextReviewAt && (is?.history.length ?? 0) <= was.history.length) revs.add(key);
+  };
+  if (prev.items !== next.items) {
+    const now = new Map(next.items.map((i) => [i.id, i.review]));
+    for (const i of prev.items) off(`i:${i.id}`, i.review, now.get(i.id));
+  }
+  if (prev.questionReviews !== next.questionReviews) for (const [id, r] of Object.entries(prev.questionReviews ?? {})) off(`q:${id}`, r, next.questionReviews?.[id]);
+  if (!goals.size && !revs.size) return [];
+  // Read before the change: with its goal gone, a finished task no longer knows it was done.
+  const links = staleLinks(prev, '', (m) => (!!m.goal && goals.has(m.goal)) || (!!m.revision && revs.has(`${m.revision.question ? 'q' : 'i'}:${m.revision.id}`)));
+  return links.filter((l) => prodOf(next).days[l.day]?.tasks.some((t) => t.id === l.id));
+}
+
+/**
  * Plans a revision for `day` and puts it in that day's task list. An unfinished task for it on
  * another day goes (the revision only happens once).
  */
@@ -490,7 +536,7 @@ export function scheduledTodos(state: AppState, today: DayKey): ScheduledTodo[] 
 /**
  * Whatever an action planned for a specific day — a Week Plan goal for a day, or a revision
  * picked for a date — becomes a task in that day's Planner (once), and an unfinished task for it
- * on another day goes. Run after every action, comparing what it changed.
+ * on another day goes. What an action took out of the plan leaves the Planner. Run after every action, comparing what it changed.
  */
 export function linkPlanned(prev: AppState, next: AppState, ctx: Ctx): AppState {
   if (prev === next) return next;
@@ -516,13 +562,8 @@ export function linkPlanned(prev: AppState, next: AppState, ctx: Ctx): AppState 
       if (at && r.planned && at >= ctx.today && prev.questionReviews?.[id]?.nextReviewAt !== at) wanted.push({ day: at, rev: { id, question: true } });
     }
   }
-  let out = next;
-  // A lecture taken out of the plan leaves the Planner too.
-  if (prev.goals !== next.goals) {
-    const kept = new Set(next.goals.map((g) => g.id));
-    const gone = new Set(prev.goals.filter((g) => isLessonGoal(g) && !kept.has(g.id)).map((g) => g.id));
-    if (gone.size) out = dropLinks(out, staleLinks(out, '', (m) => !!m.goal && gone.has(m.goal)), ctx);
-  }
+  // What was taken out of the plan (or deleted) leaves the Planner too.
+  let out = dropLinks(next, orphanedLinks(prev, next), ctx);
   for (const w of wanted) {
     try {
       if (w.goal) {

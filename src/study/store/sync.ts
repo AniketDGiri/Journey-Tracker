@@ -82,6 +82,29 @@ export function absorbLegacy(state: AppState, legacy: AppState, since: string): 
   return added ? { state: next, added } : { state, added: 0 };
 }
 
+/** Every record a deletion can take away, by id. */
+export function recordIds(s: AppState): Set<string> {
+  const lists: ({ id: string }[] | undefined)[] = [s.sessions, s.activity, s.goals, s.items, s.questions, s.bossAttempts, s.fitness.logs, s.lifePlan?.goals, s.lifePlan?.milestones, s.lifePlan?.events, s.lifePlan?.trips, s.todos?.inbox];
+  return new Set(lists.flatMap((l) => (l ?? []).map((x) => x.id)));
+}
+
+/** The state without these records. To-dos stay: one leaves the inbox when it gets a day, not only when deleted. */
+export function withoutRecords(s: AppState, ids: ReadonlySet<string>): AppState {
+  if (!ids.size) return s;
+  const keep = <T extends { id: string }>(l: T[]): T[] => (l.some((x) => ids.has(x.id)) ? l.filter((x) => !ids.has(x.id)) : l);
+  return {
+    ...s,
+    sessions: keep(s.sessions),
+    activity: keep(s.activity),
+    goals: keep(s.goals),
+    items: keep(s.items),
+    ...(s.questions ? { questions: keep(s.questions) } : {}),
+    bossAttempts: keep(s.bossAttempts),
+    fitness: { ...s.fitness, logs: keep(s.fitness.logs) },
+    ...(s.lifePlan ? { lifePlan: { ...s.lifePlan, goals: keep(s.lifePlan.goals), milestones: keep(s.lifePlan.milestones), events: keep(s.lifePlan.events), trips: keep(s.lifePlan.trips) } } : {}),
+  };
+}
+
 /**
  * Whether taking `mine` in place of `saved` would lose something `saved` has: a record (by id)
  * it lacks, a card or a day's plan changed later there, a revision recorded there only. A closed
@@ -89,7 +112,9 @@ export function absorbLegacy(state: AppState, legacy: AppState, since: string): 
  * read the saved data still claimed it was up to date, and its copy wiped a day of work
  * (2026-12-23). Such a copy is folded in by id instead.
  */
-export function dropsAnything(saved: AppState, mine: AppState): boolean {
+export function dropsAnything(all: AppState, mine: AppState, deleted: ReadonlySet<string> = new Set()): boolean {
+  // What was deleted in that copy is meant to be missing from it.
+  const saved = withoutRecords(all, deleted);
   const lacks = <T>(a: T[] | undefined, b: T[] | undefined, key: (x: T) => string) => {
     const have = new Set((b ?? []).map(key));
     return (a ?? []).some((x) => !have.has(key(x)));
@@ -106,12 +131,12 @@ export function dropsAnything(saved: AppState, mine: AppState): boolean {
     lacks(saved.lifePlan?.milestones, mine.lifePlan?.milestones, id) ||
     lacks(saved.lifePlan?.events, mine.lifePlan?.events, id) ||
     lacks(saved.lifePlan?.trips, mine.lifePlan?.trips, id) ||
-    lacks(saved.todos?.inbox, mine.todos?.inbox, id)
+    lacks(saved.todos?.inbox.filter((x) => !deleted.has(x.id)), mine.todos?.inbox, id)
   )
     return true;
   const myItems = new Map(mine.items.map((i) => [i.id, i.updatedAt]));
   if (saved.items.some((i) => i.updatedAt > (myItems.get(i.id) ?? ''))) return true;
-  for (const [qid, r] of Object.entries(saved.questionReviews ?? {})) if ((r.history?.length ?? 0) > (mine.questionReviews?.[qid]?.history?.length ?? 0)) return true;
+  for (const [qid, r] of Object.entries(saved.questionReviews ?? {})) if (!deleted.has(qid) && (r.history?.length ?? 0) > (mine.questionReviews?.[qid]?.history?.length ?? 0)) return true;
   for (const [day, d] of Object.entries(saved.productivity?.days ?? {})) if ((d.at ?? '') > (mine.productivity?.days[day]?.at ?? '')) return true;
   for (const day of Object.keys(saved.timeBlocks ?? {})) if (!mine.timeBlocks?.[day]) return true;
   if ((saved.courseLog?.at ?? '') > (mine.courseLog?.at ?? '')) return true;

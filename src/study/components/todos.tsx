@@ -4,7 +4,7 @@ import type { DayKey } from '../domain/types';
 import { MAIN_TASKS, TODO_AREAS, clockTime, type Todo, type TodoArea } from '../domain/todos';
 import { hourKey, type PlanTask } from '../domain/productivity';
 import { useStore } from '../store/AppStore';
-import { PROD_XP, clockHours, dayPlan, removeTask, updateTask } from '../engine/productivity';
+import { PROD_XP, clockHours, dayPlan, updateTask } from '../engine/productivity';
 import {
   addTodo,
   linkStudyGoal,
@@ -12,7 +12,7 @@ import {
   outcomesToTasks,
   placeTaskAt,
   clearDoneTodos,
-  forgetTask,
+  deletePlannedTask,
   moveTaskToDay,
   placeTodo,
   removeTodo,
@@ -618,7 +618,7 @@ export function DayTaskRow({ day, task, index, above, below }: { day: DayKey; ta
           className={cn('h-8 min-w-0 flex-1', task.done && 'text-ink-muted line-through decoration-ink-faint')}
           onCommit={(v) => act((s, c) => renameTask(s, day, task.id, v, c), silent)}
         />
-        <IconBtn danger label={`Remove ${task.title}`} onClick={() => act((s, c) => removeTask(forgetTask(s, day, task.id, c), day, task.id, c), silent)}>
+        <IconBtn danger label={`Remove ${task.title}`} onClick={() => act((s, c) => deletePlannedTask(s, day, task.id, c), link && !task.done ? { success: link.kind === 'revision' ? 'Revision taken off your plan. Plan it again in Quests → Revision plan.' : 'Removed from your plan' } : silent)}>
           <Trash2 size={13} />
         </IconBtn>
       </div>

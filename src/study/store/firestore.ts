@@ -3,7 +3,7 @@ import { db } from '../../firebase';
 import type { AppState } from '../domain/types';
 import { ConflictError, type StorageAdapter } from './storage';
 import { cleanCourseLog, cleanMyLectures, cleanCoursePlan, cleanFitnessOS, cleanPlannerPrefs, cleanProductivity, cleanQuestionReviews, cleanLifePlan, cleanMoney, cleanQuestionTopics, cleanQuestions, cleanTimeBlocks, cleanTodos, migrate } from './schema';
-import { absorbLegacy, dropsAnything, migrateLegacy, staleNotice } from './sync';
+import { absorbLegacy, dropsAnything, migrateLegacy, recordIds, staleNotice, withoutRecords } from './sync';
 import { packState } from './pack';
 
 /**
@@ -44,10 +44,15 @@ interface Outbox {
   baseAt: string;
   at: string;
   state: unknown;
+  /** Records deleted in it that the server may still have. */
+  deleted?: string[];
 }
 
 /** An outbox this old belongs to a tab that closed before its save went through. */
 const ABANDONED_MS = 60_000;
+
+/** Deleted records remembered in this browser, so a leftover outbox can't bring one back. */
+const DELETED_KEEP = 2000;
 
 /** Saves above this many bytes are getting close to Firestore's 1 MiB document limit. */
 const SIZE_WARN = 750 * 1024;
@@ -71,6 +76,10 @@ export class FirestoreAdapter implements StorageAdapter {
   /** The retired document's last save already folded in. */
   private seen = '';
   private notice: string | undefined;
+  /** The records in the last state loaded or saved here, to see what each save deletes. */
+  private known: Set<string> | null = null;
+  /** Deleted here, not yet acknowledged by the server. */
+  private deleted = new Set<string>();
 
   constructor(
     private uid: string,
@@ -102,7 +111,7 @@ export class FirestoreAdapter implements StorageAdapter {
 
   private keepLocal(state: AppState) {
     try {
-      const box: Outbox = { by: this.id, base: this.rev, baseAt: this.revAt, at: new Date().toISOString(), state };
+      const box: Outbox = { by: this.id, base: this.rev, baseAt: this.revAt, at: new Date().toISOString(), state, ...(this.deleted.size ? { deleted: [...this.deleted] } : {}) };
       window.localStorage.setItem(this.boxPrefix + this.id, JSON.stringify(box));
     } catch {
       // Storage full or blocked: the server save still runs; only the reload safety net is missing.
@@ -287,6 +296,38 @@ export class FirestoreAdapter implements StorageAdapter {
     }
   }
 
+  private get deletedKey() {
+    return `ascend.deleted.${this.uid}`;
+  }
+
+  private savedDeleted(): string[] {
+    try {
+      const list: unknown = JSON.parse(window.localStorage.getItem(this.deletedKey) ?? '[]');
+      return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Notes what this save deletes (and forgets what it brings back, e.g. a to-do returned to the inbox). */
+  private noteDeleted(state: AppState) {
+    const now = recordIds(state);
+    const before = this.known;
+    this.known = now;
+    if (!before) return;
+    const gone = [...before].filter((id) => !now.has(id));
+    const back = new Set([...now].filter((id) => !before.has(id)));
+    gone.forEach((id) => this.deleted.add(id));
+    back.forEach((id) => this.deleted.delete(id));
+    const old = this.savedDeleted();
+    if (!gone.length && !old.some((id) => back.has(id))) return;
+    try {
+      window.localStorage.setItem(this.deletedKey, JSON.stringify([...new Set([...old.filter((id) => !back.has(id)), ...gone])].slice(-DELETED_KEEP)));
+    } catch {
+      /* storage full or blocked: the deletion itself is still saved */
+    }
+  }
+
   /** Outboxes left by tabs that closed or reloaded before their save went through. */
   private readOutboxes(): { key: string; box: Outbox }[] {
     const out: { key: string; box: Outbox }[] = [];
@@ -313,23 +354,27 @@ export class FirestoreAdapter implements StorageAdapter {
    * Puts back what a closed tab never got to save. If nothing else was saved since that tab
    * last looked (or the last save was its own), its copy is simply the newest, unless taking it
    * would drop something the saved copy has (see dropsAnything). Otherwise the changes it made
-   * after its last look are folded in by id, the same way as an old copy.
+   * after its last look are folded in by id, the same way as an old copy. Either way what it deleted
+   * stays deleted, and nothing deleted since comes back from it.
    */
   private restore(state: AppState | null, docBy: unknown): { state: AppState | null; restored: boolean } {
     let restored = false;
+    const since = new Set(this.savedDeleted());
     for (const { key, box } of this.readOutboxes()) {
       let mine: AppState;
       try {
-        mine = migrate(box.state);
+        mine = withoutRecords(migrate(box.state), since);
       } catch {
         continue;
       }
-      if (!state || ((this.rev === box.base || docBy === box.by) && !dropsAnything(state, mine))) {
+      const deleted = new Set(Array.isArray(box.deleted) ? box.deleted : []);
+      if (!state || ((this.rev === box.base || docBy === box.by) && !dropsAnything(state, mine, deleted))) {
         if (!state || JSON.stringify(mine) !== JSON.stringify(state)) restored = true;
         state = mine;
       } else {
-        const merged = absorbLegacy(state, mine, box.baseAt);
-        if (merged.added) restored = true;
+        const base = withoutRecords(state, deleted);
+        const merged = absorbLegacy(base, mine, box.baseAt);
+        if (merged.added || recordIds(base).size < recordIds(state).size) restored = true;
         state = merged.state;
       }
       // A live tab keeps its own outbox until its save lands; only abandoned ones are cleared.
@@ -500,6 +545,7 @@ export class FirestoreAdapter implements StorageAdapter {
     const size = new Blob([JSON.stringify(state ? packState(state) : (raw ?? null))]).size;
     if (size > SIZE_WARN && !this.notice) this.notice = `Your data is ${Math.round(size / 1024)} KB of the 1,024 KB one save can hold. It still saves, but it’s time to move some of it into its own document: ask for it to be split.`;
 
+    this.known = state && recordIds(state);
     if (changed && state) void this.save(state).catch(() => {});
     return changed ? state : raw;
   }
@@ -520,6 +566,7 @@ export class FirestoreAdapter implements StorageAdapter {
     this.pending = state;
     // The store saves again only after rebasing on whatever arrived, so this picture is current.
     this.held = false;
+    this.noteDeleted(state);
     this.keepLocal(state);
     this.keepPlans(state);
     window.clearTimeout(this.timer);
@@ -572,7 +619,10 @@ export class FirestoreAdapter implements StorageAdapter {
         this.rev = rev;
         this.revAt = at;
       }
-      if (!this.pending) this.dropLocal();
+      if (!this.pending) {
+        this.deleted.clear();
+        this.dropLocal();
+      }
       waiters.forEach((w) => w.resolve());
     } catch (e) {
       if (e instanceof ConflictError) {
