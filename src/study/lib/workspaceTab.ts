@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Domain } from '../domain/types';
 import { useUI } from '../store/ui';
 
-/** The tabs of a domain workspace. System Design is the course page: Course, Milestones, Questions, Revision. */
+/** The tabs of a domain workspace. System Design is the course page (Course, Milestones, Revision), with its questions under the lectures. */
 export type WorkspaceTab = 'questions' | 'tree' | 'items' | 'revision' | 'course' | 'milestones';
 
 // System Design has its own key: tabs remembered from before the course took the page over don't apply.
 const key = (d: Domain) => (d === 'hld' ? 'ascend.sd.tab' : `ascend.ws.tab.${d}`);
 const EVENT = 'ascend:ws-tab';
 const TABS: WorkspaceTab[] = ['questions', 'tree', 'items', 'revision'];
-const HLD_TABS: WorkspaceTab[] = ['course', 'milestones', 'questions', 'revision'];
+const HLD_TABS: WorkspaceTab[] = ['course', 'milestones', 'revision'];
 
 function read(d: Domain): WorkspaceTab | undefined {
   try {
@@ -68,8 +68,38 @@ export function useOpenTab() {
   );
 }
 
-/** Go to a domain's Questions tab, from anywhere. */
+const QUESTION_EVENT = 'ascend:open-question';
+/** The System Design question to show once the Course page is up. */
+let wanted: string | undefined;
+
+/** Go to a domain's questions, from anywhere: its Questions tab, or in System Design the question under its lecture. */
 export function useOpenQuestions() {
   const openTab = useOpenTab();
-  return useCallback((domain: Domain) => openTab(domain, 'questions'), [openTab]);
+  return useCallback(
+    (domain: Domain, questionId?: string) => {
+      if (domain !== 'hld') return openTab(domain, 'questions');
+      wanted = questionId;
+      openTab('hld', 'course');
+      window.dispatchEvent(new CustomEvent(QUESTION_EVENT));
+    },
+    [openTab],
+  );
+}
+
+/** Calls `show` with the question the Course page was opened for, on arrival and while it is open. */
+export function useWantedQuestion(show: (id: string) => void) {
+  const latest = useRef(show);
+  useEffect(() => {
+    latest.current = show;
+  });
+  useEffect(() => {
+    const take = () => {
+      const id = wanted;
+      wanted = undefined;
+      if (id) latest.current(id);
+    };
+    take();
+    window.addEventListener(QUESTION_EVENT, take);
+    return () => window.removeEventListener(QUESTION_EVENT, take);
+  }, []);
 }

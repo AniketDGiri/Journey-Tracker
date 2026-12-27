@@ -1,14 +1,17 @@
-import { useState } from 'react';
-import { CalendarPlus, Check, ChevronDown, Coffee, ExternalLink, MessageCircleQuestion, Pencil, Plus, RotateCcw, Trash2, Undo2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarPlus, Check, ChevronDown, Coffee, ExternalLink, Pencil, Plus, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { Badge, Button, Panel } from '../components/ui';
 import { LessonBar, LessonLog, LessonTime, PlannedLectures } from '../components/lectures';
+import { LectureQuestions, OpenedQuestion, OtherQuestionsPanel } from '../components/lectureQuestions';
 import { PrimerPanel, PrimerReads } from '../components/primer';
 import { readsForCard, readsForDesign } from '../domain/primer';
 import { cn } from '../lib/cn';
 import { fmtMin } from '../engine/studytime';
 import { formatDay, formatDayInline, weekday } from '../lib/date';
+import { useWantedQuestion } from '../lib/workspaceTab';
+import { lectureOfQuestion, questionCount } from '../engine/lectureQuestions';
 import { myLines } from '../engine/lessonGoals';
 import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, PLAN_LINES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
 import { coursePlanOf, coursePlanView, lessonGoals, lessonProgress, removeLecture, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
@@ -112,6 +115,7 @@ function CurrentProgress({ line }: { line: PlanLine }) {
       <p className="text-xs text-ink-muted">
         {inCourse(line)}. <WatchLink line={line} /> {todayDone ? 'Today’s new learning is done.' : `Each day: ${WATCH_MIN} min watching, then ${NOTES_MIN} min of notes.`}
       </p>
+      <LectureQuestions key={`${line.id}-questions`} line={line} open />
       <PrimerReads key={`${line.id}-primer`} reads={readsForCard(line.id)} title="Read in your last 20 minutes, from the System Design Primer" open />
     </div>
   );
@@ -182,7 +186,7 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
               aria-label={`Remove ${line.title}`}
               title="Remove"
               onClick={() => {
-                if (window.confirm(`Remove “${line.title}”?\n\nIts progress and planned days go too. Study time already recorded stays in your history.`)) act((s, ctx) => removeLecture(s, line.id, ctx), { success: 'Lecture removed' });
+                if (window.confirm(`Remove “${line.title}”?\n\nIts progress and planned days go too. Study time already recorded stays in your history, and its questions move to Other questions.`)) act((s, ctx) => removeLecture(s, line.id, ctx), { success: 'Lecture removed' });
               }}
             >
               <Trash2 size={13} aria-hidden="true" />
@@ -196,11 +200,10 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
         </Button>
       )}
       {done && <RevisionTicks id={line.id} title={line.title} view={view} />}
-      {!current && readsForCard(line.id).length > 0 && (
-        <div className="w-full pl-11">
-          <PrimerReads reads={readsForCard(line.id)} title="Primer reading" />
-        </div>
-      )}
+      <div className="w-full pl-11">
+        <LectureQuestions line={line} />
+        {!current && <PrimerReads reads={readsForCard(line.id)} title="Primer reading" />}
+      </div>
       {!done && (
         <div className="flex w-full flex-col gap-2 pl-11">
           <LessonBar p={p} title={line.title} />
@@ -296,7 +299,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
+export function CoursePlan() {
   const { state, today, act } = useStore();
   const { open } = useUI();
   const [shown, setShown] = useState<string>();
@@ -307,7 +310,25 @@ export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
   const weekend = wd === 0 || wd === 6;
   const mine = myLines(state);
 
+  // Sent here for one question: open the part of the page it is in, then bring it into view.
+  const [asked, setAsked] = useState<{ id: string }>();
+  useWantedQuestion((id) => {
+    const at = lectureOfQuestion(state, id);
+    if (at && at !== current?.id) {
+      const chapter = PLAN_CYCLES.find((c) => c.lines.some((l) => l.id === at));
+      if (chapter) setShown(chapter.id);
+      else if (EXTRA_GROUPS.some((g) => g.lines.some((l) => l.id === at))) setShown('extra');
+    }
+    setAsked({ id });
+  });
+  useEffect(() => {
+    if (!asked) return;
+    const t = window.setTimeout(() => document.querySelector(`[data-question="${CSS.escape(asked.id)}"]`)?.scrollIntoView({ block: 'center' }), 60);
+    return () => window.clearTimeout(t);
+  }, [asked]);
+
   return (
+    <OpenedQuestion.Provider value={asked}>
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Lectures done" value={`${view.lessonsDone}`} />
@@ -334,9 +355,6 @@ export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="primary" onClick={() => act((s, ctx) => tickLine(s, current.id, ctx), { success: 'Done and first revision' })}>
                 <Check size={16} aria-hidden="true" /> Done and revised once
-              </Button>
-              <Button variant="secondary" onClick={() => onAsk(current.title)}>
-                <MessageCircleQuestion size={15} aria-hidden="true" /> Add a question
               </Button>
               {PLAN_LINES.some((l) => l.id === current.id) && (
                 <Button variant="ghost" onClick={() => act((s, ctx) => setLater(s, current.id, true, ctx), { success: 'Kept for the catch-up week' })}>
@@ -425,6 +443,7 @@ export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
           {PLAN_CYCLES.map((c, i) => {
             const isOpen = shown === c.id;
             const n = c.lines.filter((l) => view.isDone(l.id)).length;
+            const asks = questionCount(state, c.lines);
             return (
               <section key={c.id}>
                 <button type="button" aria-expanded={isOpen} onClick={() => setShown(isOpen ? undefined : c.id)} className="flex min-h-11 w-full items-center gap-2 py-2 text-left hover:text-violet-soft">
@@ -433,7 +452,10 @@ export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
                     <span className="block text-sm font-medium">
                       {i + 1}. {c.title}
                     </span>
-                    <span className="block text-xs text-ink-muted">{c.when}</span>
+                    <span className="block text-xs text-ink-muted">
+                      {c.when}
+                      {asks.all > 0 && ` · ${asks.answered} of ${asks.all} question${asks.all === 1 ? '' : 's'} answered`}
+                    </span>
                   </span>
                   {n > 0 && <Badge tone="jade">{n === c.lines.length ? 'All lessons done' : `${n} done`}</Badge>}
                 </button>
@@ -492,7 +514,10 @@ export function CoursePlan({ onAsk }: { onAsk: (lecture: string) => void }) {
         )}
       </Panel>
 
+      <OtherQuestionsPanel />
+
       <PrimerPanel />
     </div>
+    </OpenedQuestion.Provider>
   );
 }

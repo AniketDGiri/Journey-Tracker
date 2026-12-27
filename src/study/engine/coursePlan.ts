@@ -34,6 +34,7 @@ import { ActionError, activity, addGoal, logProgress, reviewItem, type Ctx } fro
 import { allLines, courseLogOf, isLessonGoal, lineOf, myLecturesOf } from './lessonGoals';
 import { evaluateGoals, type GoalView } from './plan';
 import { isLearned } from './revision';
+import { renameLectureQuestions } from './lectureQuestions';
 import { renameTask } from './todos';
 import { reconcileClaims, reverseXp, withoutEvents } from './undo';
 
@@ -266,8 +267,9 @@ export function editLecture(state: AppState, id: string, input: LectureInput, ct
   const next = checkLecture(input);
   if (allLines(state).some((l) => l.id !== id && l.title.toLowerCase() === next.title.toLowerCase())) throw new ActionError('Another lecture already has that name.');
   const was = lineOf(state, id)!.title;
+  const asked = was === next.title ? state : renameLectureQuestions(state, id, next.title, ctx);
   let out: AppState = {
-    ...state,
+    ...asked,
     myLectures: { ...mine, list: mine.list.map((m) => (m.id === id ? { id, ...next, addedOn: m.addedOn } : m)), at: ctx.now },
     items: state.items.map((i) => (i.id === id && i.title !== next.title ? { ...i, title: next.title, updatedAt: ctx.now } : i)),
   };
@@ -279,7 +281,7 @@ export function editLecture(state: AppState, id: string, input: LectureInput, ct
   return out;
 }
 
-/** Removes a lecture you added, with its plans. Study time already recorded stays in your history. */
+/** Removes a lecture you added, with its plans. Study time already recorded stays in your history, and its questions stay under Other questions. */
 export function removeLecture(state: AppState, id: string, ctx: Ctx): AppState {
   const mine = myLecturesOf(state);
   if (!mine.list.some((m) => m.id === id)) return state;

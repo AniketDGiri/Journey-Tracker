@@ -203,7 +203,7 @@ function MiniGoal({ view }: { view: GoalView }) {
         type="button"
         className={cn('line-clamp-2 min-w-0 flex-1 break-words text-left text-xs', done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}
         title={view.question ? `Question · ${view.title}` : view.parent ? `${view.title} · in ${view.parent}` : view.title}
-        onClick={() => (view.item ? open({ type: 'item', itemId: view.item.id }) : view.question && openQuestions(view.question.domain))}
+        onClick={() => (view.item ? open({ type: 'item', itemId: view.item.id }) : view.question && openQuestions(view.question.domain, view.question.id))}
       >
         {view.title}
       </button>
@@ -326,7 +326,7 @@ function RevisionRow({ ev }: { ev: RevisionEvent }) {
       >
         {done ? <Check size={10} strokeWidth={3} /> : <RotateCcw size={9} />}
       </span>
-      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => (ev.question ? openQuestions(domain) : open({ type: 'item', itemId: ev.id }))}>
+      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => (ev.question ? openQuestions(domain, ev.id) : open({ type: 'item', itemId: ev.id }))}>
         <span className={cn('block truncate text-sm', done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}>{title}</span>
         <span className="flex items-center gap-2 text-[11px] text-ink-muted">
           <DomainTag domain={domain} /> {ev.question ? 'Question revision' : 'Revision'}

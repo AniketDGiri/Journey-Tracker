@@ -114,7 +114,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
     // Logging from a past day records the work on that day, so it counts toward that day's quests.
     if (a.type === 'log') open({ type: 'log', domain: a.domain, date: day });
     else if (a.type === 'revise') open({ type: 'focus' });
-    else if (markDone?.questionId && q.domain) openQuestions(q.domain);
+    else if (markDone?.questionId && q.domain) openQuestions(q.domain, markDone.questionId);
     else navigate(a.to);
   };
   return (
@@ -136,7 +136,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
             // Opens the item itself: whatever is changed there shows everywhere the item appears.
             <button
               type="button"
-              onClick={() => (markDone.questionId ? openQuestions(q.domain ?? 'hld') : open({ type: 'item', itemId: markDone.itemId }))}
+              onClick={() => (markDone.questionId ? openQuestions(q.domain ?? 'hld', markDone.questionId) : open({ type: 'item', itemId: markDone.itemId }))}
               title="Open to view or update"
               className={cn(
                 'min-w-0 truncate text-left text-sm underline-offset-4 hover:underline focus-visible:underline',

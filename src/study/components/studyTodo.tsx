@@ -151,7 +151,7 @@ function Empty({ children }: { children: ReactNode }) {
   return <li className="py-2 text-center text-xs text-ink-faint">{children}</li>;
 }
 
-/** Title + where it comes from; clicking opens the item, or the section's Questions tab. */
+/** Title + where it comes from; clicking opens the item, or the question. */
 function Label({ title, sub, late, onOpen, kind }: { title: string; sub: string; late?: boolean; onOpen: () => void; kind: ReactNode }) {
   return (
     <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
@@ -208,7 +208,7 @@ function RevisionRow({ ev, when, late }: { ev: RevisionEvent; when: string; late
         title={ev.title}
         sub={when}
         late={late}
-        onOpen={() => (ev.question ? openQuestions(ev.domain) : open({ type: 'item', itemId: ev.id }))}
+        onOpen={() => (ev.question ? openQuestions(ev.domain, ev.id) : open({ type: 'item', itemId: ev.id }))}
         kind={
           <>
             <DomainTag domain={ev.domain} />
@@ -247,7 +247,7 @@ function GoalRow({ view, when, late, isToday }: { view: GoalView; when: string; 
         title={title}
         sub={when}
         late={late}
-        onOpen={() => (item ? open({ type: 'item', itemId: item.id }) : question && openQuestions(question.domain))}
+        onOpen={() => (item ? open({ type: 'item', itemId: item.id }) : question && openQuestions(question.domain, question.id))}
         kind={
           <>
             {view.domain && <DomainTag domain={view.domain} />}

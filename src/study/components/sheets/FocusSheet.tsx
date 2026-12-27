@@ -13,7 +13,7 @@ import { addDays, diffDays, formatDay, shortWeekday } from '../../lib/date';
 import { cn } from '../../lib/cn';
 import { Bar, Button, Confidence, Empty, Modal, Segmented } from '../ui';
 import { DiffBadge, DomainTag } from '../bits';
-import { ParkForm } from '../revision';
+import { ParkForm, questionsPlace } from '../revision';
 import { nextStudyDay } from '../../engine/revisionCaps';
 import { followsLadder } from '../../engine/revisionCalendar';
 
@@ -21,7 +21,7 @@ import { followsLadder } from '../../engine/revisionCalendar';
  * A revision session, one card at a time, in four steps: brain dump with notes closed, find the
  * gaps against your notes, explain it without notes, apply it. Then grade the recall honestly
  * (good climbs the ladder, partial repeats the gap, poor comes back tomorrow) and plan the next one.
- * Anything worth exploring goes to the Parking Lot (that section's Questions tab), not down a
+ * Anything worth exploring goes to the Parking Lot (that section's questions), not down a
  * rabbit hole. The queue is frozen when the session opens so grading doesn't reshuffle it.
  */
 export function FocusSheet({ domain: d0, only }: { domain?: Domain; only?: string }) {
@@ -328,7 +328,7 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
               <ParkingMeter size={13} className="text-arc-soft" aria-hidden="true" />
               <span className="font-medium text-ink">Parking lot.</span>
               <span>
-                Found something interesting? If you need it for this topic, spend 5 minutes at most. Otherwise park it in {DOMAIN_META[domain].short} → Questions.
+                Found something interesting? If you need it for this topic, spend 5 minutes at most. Otherwise park it in {questionsPlace(domain)}.
               </span>
             </p>
             <ParkForm domain={domain} topicId={item?.topicId ?? question?.topicId} from={title} />

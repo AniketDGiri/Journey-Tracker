@@ -34,7 +34,7 @@ export interface Question {
 }
 
 /**
- * A topic the player groups questions under (System Design → Questions), e.g. "Kafka". `ids` is
+ * A topic the player groups questions under (System Design: under its lecture), e.g. "Kafka". `ids` is
  * the questions in the player's own order (the flow to revise them in). A question is in at most
  * one topic; ids of deleted questions are skipped when read.
  */

@@ -1,13 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ArrowRight, Award, BookOpenCheck, Crown, ExternalLink, Mic, PencilRuler } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { PLAN_CYCLES, PLAN_FRIDAYS } from '../domain/coursePlan';
 import { SD_ROADMAP_URL } from '../domain/sdRoadmap';
-import { hiddenTopicIds } from '../domain/tracks';
 import { ACHIEVEMENTS, evaluateAchievements } from '../engine/achievements';
 import { stageXp, trackView, type StageView } from '../engine/campaign';
 import { chapterDone, courseStats } from '../engine/courseStats';
-import { questionQueues, questionsOf } from '../engine/questions';
+import { questionQueues } from '../engine/questions';
 import { dueBucket } from '../engine/revision';
 import { fmtMin } from '../engine/studytime';
 import { formatDay, startOfMonth } from '../lib/date';
@@ -15,14 +14,13 @@ import { cn } from '../lib/cn';
 import { useWorkspaceTab } from '../lib/workspaceTab';
 import { useStore } from '../store/AppStore';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
-import { QuestionsTab } from '../components/questions';
 import { CampaignMap, MilestoneSetup } from './Campaign';
 import { CoursePlan } from './CoursePlan';
 import { RevisionList } from './Workspace';
 
 /**
- * Study → System Design: one page. The course is the plan (Course), what you have reached is in Milestones, your
- * questions and revisions sit beside it, and the Notion roadmap is only a link, to check for anything left.
+ * Study → System Design: one page. The course is the plan (Course), your questions sit under its lectures,
+ * what you have reached is in Milestones, your revisions sit beside it, and the Notion roadmap is only a link, to check for anything left.
  */
 
 /** Your level now and the way to the next one, on every tab. */
@@ -192,32 +190,20 @@ function Milestones() {
 export function SystemDesign() {
   const { state, today } = useStore();
   const [tab, setTab] = useWorkspaceTab('hld', 'course');
-  /** The lecture a new question came up in. */
-  const [asking, setAsking] = useState<string>();
-  const topics = useMemo(() => {
-    const hidden = hiddenTopicIds(state);
-    return state.topics.filter((t) => t.domain === 'hld' && !hidden.has(t.id));
-  }, [state]);
   const qq = questionQueues(state, today, 'hld');
   const due = state.items.filter((i) => i.domain === 'hld' && ['overdue', 'today'].includes(dueBucket(i, today))).length + qq.overdue.length + qq.today.length;
-  const openQuestions = questionsOf(state, 'hld').filter((x) => !x.answeredAt).length;
-  const go = (t: typeof tab) => {
-    setAsking(undefined);
-    setTab(t);
-  };
   return (
     <div className="flex flex-col gap-4">
-      {tab !== 'milestones' && <LevelStrip onOpen={() => go('milestones')} />}
+      {tab !== 'milestones' && <LevelStrip onOpen={() => setTab('milestones')} />}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="-mx-1 max-w-full overflow-x-auto px-1">
         <Segmented
           label="System Design"
           value={tab}
-          onChange={go}
+          onChange={setTab}
           options={[
             { value: 'course', label: 'Course' },
             { value: 'milestones', label: 'Milestones' },
-            { value: 'questions', label: `Questions${openQuestions ? ` · ${openQuestions}` : ''}` },
             { value: 'revision', label: `Revision${due ? ` · ${due}` : ''}` },
           ]}
         />
@@ -226,16 +212,8 @@ export function SystemDesign() {
           Notion roadmap <ExternalLink size={13} aria-hidden="true" />
         </a>
       </div>
-      {tab === 'course' && (
-        <CoursePlan
-          onAsk={(lecture) => {
-            setAsking(`Lecture: ${lecture}`);
-            setTab('questions');
-          }}
-        />
-      )}
+      {tab === 'course' && <CoursePlan />}
       {tab === 'milestones' && <Milestones />}
-      {tab === 'questions' && <QuestionsTab key={asking} domain="hld" topics={topics} compose={asking} />}
       {tab === 'revision' && <RevisionList domain="hld" />}
     </div>
   );

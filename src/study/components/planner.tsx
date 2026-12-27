@@ -174,7 +174,7 @@ export function GoalRow({ view, compact }: { view: GoalView; compact?: boolean }
       <div className="min-w-0 flex-1">
         <button
           className="block max-w-full text-left"
-          onClick={() => (item ? open({ type: 'item', itemId: item.id }) : question && openQuestions(question.domain))}
+          onClick={() => (item ? open({ type: 'item', itemId: item.id }) : question && openQuestions(question.domain, question.id))}
           disabled={!item && !question}
           title={question ? "Open in Questions" : undefined}
         >

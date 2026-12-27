@@ -52,11 +52,11 @@ interface Entry {
   review: ReviewState;
 }
 
-/** Opens an entry: the item's sheet, or the Questions tab it lives in. */
+/** Opens an entry: the item's sheet, or the question where it lives. */
 function useOpenEntry() {
   const { open } = useUI();
   const openQuestions = useOpenQuestions();
-  return (e: Entry) => (e.question ? openQuestions(e.domain) : open({ type: 'item', itemId: e.id }));
+  return (e: Entry) => (e.question ? openQuestions(e.domain, e.id) : open({ type: 'item', itemId: e.id }));
 }
 
 export function RevisionPlan() {

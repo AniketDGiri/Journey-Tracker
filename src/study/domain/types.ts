@@ -93,7 +93,7 @@ export interface Goal {
   /** The planned item; empty for a question goal. */
   itemId: string;
   subItemId?: string;
-  /** A planned question (System Design → Questions): done when it is answered. */
+  /** A planned question (System Design: under its lecture): done when it is answered. */
   questionId?: string;
   period: GoalPeriod;
   /** Day for `day`, Monday for `week`, the 1st for `month`. */
@@ -323,7 +323,7 @@ export interface AppState {
   nutrition: NutritionState;
   /** Day, week and month planning (Productivity). Absent until first used. */
   productivity?: ProductivityState;
-  /** Questions the player is stuck on, with the concepts to learn first (System Design → Questions). Absent until first used. */
+  /** Questions the player is stuck on, with the concepts to learn first (System Design: under its lecture). Absent until first used. */
   questions?: Question[];
   /** Revision schedule of answered questions, by question id. Absent until first used. */
   questionReviews?: Record<string, QuestionReview>;

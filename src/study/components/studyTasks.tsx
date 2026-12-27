@@ -184,7 +184,7 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
       <button
         type="button"
         className="min-w-0 flex-1 text-left"
-        onClick={() => (item ? open({ type: 'item', itemId: item.id }) : question && openQuestions(question.domain))}
+        onClick={() => (item ? open({ type: 'item', itemId: item.id }) : question && openQuestions(question.domain, question.id))}
         disabled={!item && !question}
       >
         <span className={cn('block truncate text-sm', done ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}>{view.title}</span>

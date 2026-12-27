@@ -228,7 +228,7 @@ export function setQuestionConfidence(state: AppState, id: string, confidence: n
 }
 
 // ── Parking Lot ──────────────────────────────────────────────────────────
-// Something interesting found while revising goes to the Questions tab of the section it
+// Something interesting found while revising goes to the questions of the section it
 // belongs to, instead of turning a 15-minute revision into a 2-hour detour.
 
 export const PARKED_PREFIX = 'Parking lot';

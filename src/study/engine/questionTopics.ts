@@ -5,7 +5,7 @@ import { questionsOf } from './questions';
 import { uid } from '../lib/id';
 
 /**
- * Question topics (System Design → Questions): the player names a topic, it becomes a section,
+ * Question topics (a section's Questions tab): the player names a topic, it becomes a section,
  * and its questions sit in it in the player's own order, the flow to revise them in.
  *
  * Before the first topic of a section is saved, questions already tagged with a study topic are

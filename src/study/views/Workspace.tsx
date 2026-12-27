@@ -561,7 +561,7 @@ function QuestionRevisions({ domain }: { domain?: Domain }) {
             const next = review.nextReviewAt!;
             return (
               <li key={x.id}>
-                <button className="flex w-full items-center gap-3 py-2 text-left hover:text-violet-soft" onClick={() => openQuestions(x.domain)}>
+                <button className="flex w-full items-center gap-3 py-2 text-left hover:text-violet-soft" onClick={() => openQuestions(x.domain, x.id)}>
                   <DiffDot difficulty={x.difficulty} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{x.text}</span>

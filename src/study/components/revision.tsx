@@ -31,11 +31,14 @@ import { DomainTag } from './bits';
 
 const RECALL_TONE: Record<RecallQuality, string> = { success: 'text-jade', partial: 'text-ember-soft', fail: 'text-rose' };
 
+/** Where a section's questions are. */
+export const questionsPlace = (d: Domain) => (d === 'hld' ? 'HLD → Course' : `${DOMAIN_META[d].short} → Questions`);
+
 // ── Parking Lot ──────────────────────────────────────────────────────────
 
 /**
- * Park something you found while revising. It becomes a question in the Questions tab of its
- * section (DSA, HLD or LLD), so the revision stays short and the curiosity isn't lost.
+ * Park something you found while revising. It becomes a question in its section (the
+ * Questions tab of DSA or LLD, the Course page of System Design), so the revision stays short and the curiosity isn't lost.
  */
 export function ParkForm({ domain, topicId, from, className }: { domain?: Domain; topicId?: string; from?: string; className?: string }) {
   const { act } = useStore();
@@ -49,7 +52,7 @@ export function ParkForm({ domain, topicId, from, className }: { domain?: Domain
     const t = text.trim();
     if (!t) return;
     const ok = act((s, ctx) => parkQuestion(s, { domain: target, topicId, text: t, from, explore }, ctx).state, {
-      success: `Parked in ${DOMAIN_META[target].short} → Questions`,
+      success: `Parked in ${questionsPlace(target)}`,
     });
     if (ok) {
       setParked((p) => [...p, t]);
@@ -112,8 +115,8 @@ export function ParkingLotPanel({ domain }: { domain?: Domain }) {
   return (
     <Panel title={`Parking lot · ${list.length}`} className="md:col-span-2">
       <p className="mb-3 text-xs text-ink-muted">
-        Revising and found something interesting? If you need it to understand the topic, look it up for at most 5 minutes. Otherwise park it here. It goes to the
-        {domain ? ` ${DOMAIN_META[domain].short}` : ''} Questions tab, ready for a deep-dive session (Saturdays work well).
+        Revising and found something interesting? If you need it to understand the topic, look it up for at most 5 minutes. Otherwise park it here. It goes to
+        {domain === 'hld' ? ' its lecture on the Course page' : domain ? ` the ${DOMAIN_META[domain].short} Questions tab` : ' that section’s questions'}, ready for a deep-dive session (Saturdays work well).
       </p>
       <ParkForm domain={domain} />
       {list.length > 0 && (
@@ -134,7 +137,7 @@ export function ParkingLotPanel({ domain }: { domain?: Domain }) {
                 <ul className="flex flex-col divide-y divide-line/60">
                   {qs.slice(0, 8).map((q) => (
                     <li key={q.id}>
-                      <button type="button" onClick={() => openQuestions(q.domain)} className="flex w-full items-center gap-2 py-1.5 text-left hover:text-violet-soft">
+                      <button type="button" onClick={() => openQuestions(q.domain, q.id)} className="flex w-full items-center gap-2 py-1.5 text-left hover:text-violet-soft">
                         <DomainTag domain={q.domain} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm">{q.text}</span>
@@ -143,7 +146,7 @@ export function ParkingLotPanel({ domain }: { domain?: Domain }) {
                       </button>
                     </li>
                   ))}
-                  {qs.length > 8 && <li className="pt-1.5 text-[11px] text-ink-muted">+{qs.length - 8} more in Questions</li>}
+                  {qs.length > 8 && <li className="pt-1.5 text-[11px] text-ink-muted">+{qs.length - 8} more</li>}
                 </ul>
               )}
             </div>
@@ -336,7 +339,7 @@ function TrackerLine({ row: r, open, onToggle }: { row: TrackerRow; open: boolea
                 <CalendarDays size={12} aria-hidden="true" /> Plan {nextRow?.step.label.toLowerCase() ?? 'revision'} for {formatDay(suggested, today)}
               </Button>
             )}
-            <Button size="xs" variant="secondary" onClick={() => (r.question ? openQuestions(r.domain) : openSheet({ type: 'item', itemId: r.id }))}>
+            <Button size="xs" variant="secondary" onClick={() => (r.question ? openQuestions(r.domain, r.id) : openSheet({ type: 'item', itemId: r.id }))}>
               Open {r.question ? 'in Questions' : 'item'}
             </Button>
           </div>
@@ -461,7 +464,7 @@ function EventLine({ e }: { e: RevisionEvent }) {
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
       <span className={cn('shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium', STATUS_CHIP[e.status])}>{statusLabel(e)}</span>
       <DomainTag domain={e.domain} />
-      <button type="button" onClick={() => (e.question ? openQuestions(e.domain) : open({ type: 'item', itemId: e.id }))} className="min-w-0 flex-[1_1_160px] truncate text-left text-sm hover:text-violet-soft">
+      <button type="button" onClick={() => (e.question ? openQuestions(e.domain, e.id) : open({ type: 'item', itemId: e.id }))} className="min-w-0 flex-[1_1_160px] truncate text-left text-sm hover:text-violet-soft">
         {e.question && <span className="mr-1 text-[10px] uppercase tracking-wider text-arc-soft">Q</span>}
         {e.title}
       </button>
