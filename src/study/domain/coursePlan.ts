@@ -306,7 +306,7 @@ export interface StudyLog {
 }
 
 /**
- * Time spent on each lesson, for its progress bar. Its own field beside `coursePlan`, so a copy of
+ * Time spent on each lesson, for its session boxes. Its own field beside `coursePlan`, so a copy of
  * the app from before it can't strip it.
  */
 export interface CourseLogState {

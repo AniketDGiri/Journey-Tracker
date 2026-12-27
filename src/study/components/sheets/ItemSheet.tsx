@@ -14,7 +14,7 @@ import { formatDay, addDays } from '../../lib/date';
 import { Bar, Button, Confidence, Field, Modal, Segmented } from '../ui';
 import { RubricEditor, StatusPicker, DomainTag, SubItemsEditor } from '../bits';
 import { PlanTargets } from '../planner';
-import { LessonBar, LessonLog, LessonTime } from '../lectures';
+import { SessionBoxes, LessonLog, LessonTime } from '../lectures';
 import { lessonProgress } from '../../engine/coursePlan';
 import { lineOf } from '../../engine/lessonGoals';
 
@@ -165,7 +165,7 @@ export function ItemSheet({ itemId }: { itemId: string }) {
             <p className="text-xs text-ink-muted">
               <LessonTime p={lessonProgress(state, lesson, today)} />
             </p>
-            <LessonBar p={lessonProgress(state, lesson, today)} title={lesson.title} />
+            <SessionBoxes p={lessonProgress(state, lesson, today)} title={lesson.title} />
             {!learned && <LessonLog line={lesson} p={lessonProgress(state, lesson, today)} />}
           </section>
         )}

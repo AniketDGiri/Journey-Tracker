@@ -18,7 +18,7 @@ import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { QuestList } from '../components/progress';
 import { Planner } from '../components/planner';
-import { PlanLectureButton, PlannedLectures, RoundButtons } from '../components/lectures';
+import { PlanLectureButton, RoundButtons } from '../components/lectures';
 import { evaluateGoals } from '../engine/plan';
 import { RevisionPlan } from './RevisionPlan';
 import { RevisionAgenda, RevisionCalendar } from '../components/revision';
@@ -401,7 +401,6 @@ function DailyTab({ onBacklog }: { onBacklog: () => void }) {
             </>
           }
         />
-      <PlannedLectures />
       <RevisionAgenda from={day} to={day} mode="day" />
       <HistoryStrip title="Last 14 days" cells={history} note="Days count the quests you planned for them. Hover a missed day to see why." />
       <MissBreakdownPanel />
@@ -477,7 +476,6 @@ function WeeklyTab() {
           </>
         }
       />
-      <PlannedLectures />
       <RevisionCalendar period="week" />
       <HistoryStrip title="Last 8 weeks" cells={history} />
     </div>

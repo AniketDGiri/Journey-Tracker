@@ -299,6 +299,15 @@ export function removeLecture(state: AppState, id: string, ctx: Ctx): AppState {
 
 // ── Planning a lesson ────────────────────────────────────────────────────
 
+/** A lesson as sessions of 20 minutes watching and 30 minutes of notes; the last one can be shorter. */
+export function sessionsOf(p: LessonProgress): { watched: boolean; noted: boolean }[] {
+  const n = Math.max(1, Math.ceil(p.watchTotal / WATCH_MIN), Math.ceil(p.notesTotal / NOTES_MIN));
+  return Array.from({ length: n }, (_, i) => ({
+    watched: p.watched >= Math.min((i + 1) * WATCH_MIN, p.watchTotal),
+    noted: p.noted >= Math.min((i + 1) * NOTES_MIN, p.notesTotal),
+  }));
+}
+
 /** Days of 20 + 30 minutes a lesson still needs. */
 export const roundsLeft = (p: LessonProgress): number => Math.max(Math.ceil((p.watchTotal - p.watched) / WATCH_MIN), Math.ceil((p.notesTotal - p.noted) / NOTES_MIN));
 
@@ -434,10 +443,6 @@ export interface CoursePlanView {
   cycle?: PlanCycle;
   /** Lines set aside for the catch-up week, oldest first. */
   later: PlanLine[];
-  /** The oldest plan revision that is due. */
-  due?: PracticeItem;
-  /** A plan card already revised today. */
-  revisedToday?: PracticeItem;
   /** Every lecture done: the plan's, the extra ones and your own. */
   lessonsDone: number;
   extrasDone: number;
@@ -472,9 +477,6 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
     return !nextStarted && !catchupDone(c);
   });
 
-  const learned = [...cards.values()].filter(isLearned);
-  const due = learned.filter((c) => c.review.nextReviewAt && c.review.nextReviewAt <= today).sort((a, b) => a.review.nextReviewAt!.localeCompare(b.review.nextReviewAt!) || a.review.stage - b.review.stage)[0];
-
   // A design tried twice counts once, with its best score.
   const best = new Map<string, number>();
   for (const f of PLAN_FRIDAYS) {
@@ -491,8 +493,6 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
     upNext: open.find((l) => l !== current),
     cycle,
     later: PLAN_LINES.filter((l) => plan.later[l.id] && !isDone(l.id)).sort((a, b) => plan.later[a.id].localeCompare(plan.later[b.id])),
-    due,
-    revisedToday: learned.find((c) => c.review.lastReviewedAt === today),
     lessonsDone: allLines(state).filter((l) => isDone(l.id)).length,
     extrasDone: EXTRA_LINES.filter((l) => isDone(l.id)).length,
     designsTried: best.size,

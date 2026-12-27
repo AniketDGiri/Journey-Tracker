@@ -16,7 +16,7 @@
 
 "Usual days" is how many days of new learning a line takes when it's completely new: 20 minutes of video, then 30 minutes of notes. It's a guide, not a deadline. "About" means the course doesn't show the full length, so I guessed.
 
-In the app, log each day's watching and notes on the current line. Its bar goes from 0 to 100%, with notes included. You can take lectures in any order: plan any of them for any day, and it shows in Quests, Week Plan, the Planner and To-do.
+In the app, log each day's watching and notes on the current line. Each session is one box: half fills for the 20 minutes watched, half for the 30 minutes of notes, and it turns green when both are done. You can take lectures in any order: plan any of them for any day, and it shows in Quests, Week Plan, the Planner and To-do.
 
 ## 2. Your day
 

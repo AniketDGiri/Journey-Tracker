@@ -183,11 +183,12 @@ export function GoalRow({ view, compact }: { view: GoalView; compact?: boolean }
         <span className="flex items-center gap-2 text-[11px] text-ink-muted">
           {view.domain && <DomainTag domain={view.domain} />}
           {question && <span>Question</span>}
-          {view.lesson && <LectureMeta id={goal.itemId} />}
+          {view.lesson && (compact ? <span>Lecture</span> : <LectureMeta id={goal.itemId} />)}
           {view.parent && <span className="truncate">in {view.parent}</span>}
           {!compact && goal.period !== 'day' && <GoalWhen view={view} />}
         </span>
-        {view.lesson && status !== 'missed' && view.windowStart <= today && (
+        {/* Week Plan only says what is planned; a day's lecture is logged from its quest. */}
+        {view.lesson && !(compact && goal.period === 'day') && status !== 'missed' && view.windowStart <= today && (
           <div className="mt-1.5">
             <RoundButtons view={view} />
           </div>

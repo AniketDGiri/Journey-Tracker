@@ -3,7 +3,7 @@ import { CalendarPlus, Check, ChevronDown, Coffee, ExternalLink, Pencil, Plus, R
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { Badge, Button, Panel } from '../components/ui';
-import { LessonBar, LessonLog, LessonTime, PlannedLectures } from '../components/lectures';
+import { LessonLog, LessonTime, PlannedDates, SessionBoxes } from '../components/lectures';
 import { LectureQuestions, OpenedQuestion, OtherQuestionsPanel } from '../components/lectureQuestions';
 import { PrimerPanel, PrimerReads } from '../components/primer';
 import { readsForCard, readsForDesign } from '../domain/primer';
@@ -103,7 +103,7 @@ function CurrentProgress({ line }: { line: PlanLine }) {
         <LessonTime p={p} />
       </p>
       <div>
-        <LessonBar p={p} title={line.title} big />
+        <SessionBoxes p={p} title={line.title} big />
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-violet" aria-hidden="true" /> Watched {fmtMin(p.watched)} of {fmtMin(p.watchTotal)}
@@ -141,7 +141,6 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
   const p = lessonProgress(state, line, today);
   const done = view.isDone(line.id);
   const later = !done && !!coursePlanOf(state).later[line.id];
-  const planned = done ? [] : lessonGoals(state, today).filter((v) => v.goal.itemId === line.id && v.status !== 'done' && v.windowEnd >= today);
   return (
     <li className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 py-2', current && 'rounded-lg bg-violet/10 px-2')}>
       <Tick checked={done} label={done ? `Undo “${line.title}”` : `“${line.title}” done and revised once`} onClick={() => act((s, ctx) => (done ? untickLine(s, line.id, ctx) : tickLine(s, line.id, ctx)), { success: done ? 'Tick taken back' : 'Done and first revision' })} />
@@ -157,12 +156,7 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
             {inCourse(line)} <WatchLink line={line} />
           </p>
         )}
-        {!done && planned.length > 0 && (
-          <p className="text-xs text-violet-soft">
-            Planned: {planned.slice(0, 3).map((v) => (v.goal.period === 'day' ? formatDay(v.goal.start, today) : `week of ${formatDay(v.goal.start)}`)).join(' · ')}
-            {planned.length > 3 && ` and ${planned.length - 3} more`}
-          </p>
-        )}
+        {!done && <PlannedDates id={line.id} />}
       </div>
       {!done && (
         <span className="ml-auto flex shrink-0">
@@ -209,7 +203,7 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
       </div>
       {!done && (
         <div className="flex w-full flex-col gap-2 pl-11">
-          <LessonBar p={p} title={line.title} />
+          <SessionBoxes p={p} title={line.title} />
           {logging && !current && <LessonLog line={line} p={p} />}
         </div>
       )}
@@ -370,7 +364,7 @@ export function CoursePlan() {
   const { open } = useUI();
   const [shown, setShown] = useState<string>();
   const view = coursePlanView(state, today);
-  const { current, due, cycle, revisedToday: revised } = view;
+  const { current, cycle } = view;
   const plannedNow = !!current && lessonGoals(state, today).some((v) => v.goal.itemId === current.id && v.goal.period === 'day' && v.goal.start === today);
   const wd = weekday(today);
   const weekend = wd === 0 || wd === 6;
@@ -384,6 +378,7 @@ export function CoursePlan() {
     if (at && at !== current?.id) {
       const chapter = PLAN_CYCLES.find((c) => c.lines.some((l) => l.id === at));
       if (chapter) setShown(chapter.id);
+      else if (mine.some((l) => l.id === at)) setShown('mine');
       else if (EXTRA_GROUPS.some((g) => g.lines.some((l) => l.id === at))) setShown('extra');
     }
     setAsked({ id });
@@ -418,6 +413,7 @@ export function CoursePlan() {
               {current.tryFirst ? 'Try this design on a blank page before the lesson. ' : ''}
               Seen it before? Recall what you remember, then go through only what you forgot. Tick it when you can explain it without notes.
             </p>
+            <PlannedDates id={current.id} />
             <CurrentProgress line={current} />
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="primary" onClick={() => act((s, ctx) => tickLine(s, current.id, ctx), { success: 'Done and first revision' })}>
@@ -439,55 +435,6 @@ export function CoursePlan() {
         )}
       </Panel>}
 
-      <PlannedLectures />
-
-      <Panel title="Revise today">
-        {due && !revised ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="min-w-0 flex-[1_1_180px] text-base font-medium">{due.title}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" onClick={() => open({ type: 'focus', only: due.id })}>
-                <RotateCcw size={13} aria-hidden="true" /> Start revision
-              </Button>
-              <Button size="sm" onClick={() => act((s, ctx) => revise(s, due.id, true, ctx), { success: 'Revision done' })}>
-                I remembered it
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => act((s, ctx) => revise(s, due.id, false, ctx), { success: 'It comes back in about 3 days' })}>
-                Mostly forgot
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm text-ink-soft">{revised ? `${revised.title}: done for today. One a day is enough.` : `Nothing to revise today. Use the time for ${designDay ? 'today’s design' : 'your current lecture'}.`}</p>
-            {revised && (
-              <Button size="sm" variant="ghost" onClick={() => act((s, ctx) => undoRevision(s, revised.id, ctx), { success: 'Revision taken back' })}>
-                <Undo2 size={13} aria-hidden="true" /> Undo
-              </Button>
-            )}
-          </div>
-        )}
-      </Panel>
-
-      <Panel
-        title="Added by you"
-        action={
-          <Button size="sm" variant="secondary" onClick={() => open({ type: 'my-lecture' })}>
-            <Plus size={14} aria-hidden="true" /> Add a lecture
-          </Button>
-        }
-      >
-        {mine.length ? (
-          <ul className="divide-y divide-line/60">
-            {mine.map((l) => (
-              <LineRow key={l.id} line={l} view={view} current={current?.id === l.id} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-ink-muted">New lecture in the course, or something you found elsewhere? Add it here and it’s planned, tracked and revised like the rest.</p>
-        )}
-      </Panel>
-
       {view.later.length > 0 && (
         <Panel title="Come back to these in the catch-up week">
           <ul className="divide-y divide-line/60">
@@ -505,8 +452,32 @@ export function CoursePlan() {
         </Panel>
       )}
 
-      <Panel title="Full checklist">
+      <Panel
+        title="Full checklist"
+        action={
+          <Button size="sm" variant="ghost" onClick={() => open({ type: 'my-lecture' })}>
+            <Plus size={14} aria-hidden="true" /> Add a lecture
+          </Button>
+        }
+      >
+        <p className="mb-2 text-xs text-ink-muted">Each box is one session: the left half is {WATCH_MIN} min watched, the right half {NOTES_MIN} min of notes. Green means both are done.</p>
         <div className="flex flex-col divide-y divide-line">
+          {mine.length > 0 && (
+            <section>
+              <button type="button" aria-expanded={shown === 'mine'} onClick={() => setShown(shown === 'mine' ? undefined : 'mine')} className="flex min-h-11 w-full items-center gap-2 py-2 text-left hover:text-violet-soft">
+                <ChevronDown size={15} className={cn('shrink-0 text-ink-muted transition-transform', shown === 'mine' && 'rotate-180')} aria-hidden="true" />
+                <span className="min-w-0 flex-1 text-sm font-medium">Added by you</span>
+                <Badge>{`${mine.filter((l) => view.isDone(l.id)).length} of ${mine.length} done`}</Badge>
+              </button>
+              {shown === 'mine' && (
+                <ul className="divide-y divide-line/60 pb-4 sm:pl-6">
+                  {mine.map((l) => (
+                    <LineRow key={l.id} line={l} view={view} current={current?.id === l.id} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           {PLAN_CYCLES.map((c, i) => {
             const isOpen = shown === c.id;
             const n = c.lines.filter((l) => view.isDone(l.id)).length;

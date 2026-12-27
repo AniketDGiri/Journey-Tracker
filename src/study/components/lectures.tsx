@@ -1,18 +1,18 @@
-import { useMemo, useState } from 'react';
-import { CalendarPlus, Check, NotebookPen, Play, Plus, Search, Undo2, X } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarPlus, Check, NotebookPen, Play, Plus, Search, Undo2 } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { EXTRA_GROUPS, NOTES_MIN, PLAN_CYCLES, WATCH_MIN, type PlanLine } from '../domain/coursePlan';
-import { addLecture, coursePlanView, editLecture, lessonDays, lessonGoals, lessonProgress, logLesson, planLesson, roundMinutes, roundsLeft, setLessonLength, setRoundHalf, undoLesson, type LessonProgress } from '../engine/coursePlan';
+import { addLecture, coursePlanView, editLecture, lessonDays, lessonGoals, lessonProgress, logLesson, planLesson, roundMinutes, roundsLeft, sessionsOf, setLessonLength, setRoundHalf, undoLesson, type LessonProgress } from '../engine/coursePlan';
 import { lineOf, myLecturesOf, myLines } from '../engine/lessonGoals';
-import { moveGoal, onDay, removeGoal } from '../engine/actions';
+import { moveGoal, onDay } from '../engine/actions';
 import type { GoalView } from '../engine/plan';
 import { fmtMin } from '../engine/studytime';
 import { isDesignDay, lectureDay } from '../domain/retention';
-import { addDays, formatDay, shortWeekday, startOfWeek } from '../lib/date';
+import { addDays, formatDay, monthLabel, shortWeekday, startOfWeek } from '../lib/date';
 import { cn } from '../lib/cn';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { Button, Field, Modal, Panel } from './ui';
+import { Button, Field, Modal } from './ui';
 
 /**
  * System Design lectures wherever work is planned: Quests, Week Plan, the Planner and To-do.
@@ -30,16 +30,37 @@ export function LessonTime({ p }: { p: LessonProgress }) {
   );
 }
 
-/** 0–100%: watching in violet, then notes in blue. */
-export function LessonBar({ p, title, big }: { p: LessonProgress; title: string; big?: boolean }) {
-  const total = p.watchTotal + p.notesTotal;
+/** One box per session: left half for 20 minutes watched, right half for 30 minutes of notes. Both make it green. */
+export function SessionBoxes({ p, title, big }: { p: LessonProgress; title: string; big?: boolean }) {
+  const list = sessionsOf(p);
+  const done = list.filter((s) => s.watched && s.noted).length;
+  const half = list.some((s) => s.watched !== s.noted) ? ', and one half done' : '';
   return (
-    <div className="flex items-center gap-2">
-      <div role="progressbar" aria-label={`Progress on ${title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent} className={cn('flex min-w-0 flex-1 overflow-hidden rounded-full bg-surface-3', big ? 'h-3' : 'h-1.5')}>
-        <div className="h-full bg-violet transition-[width] duration-500" style={{ width: `${(p.watched / total) * 100}%` }} />
-        <div className="h-full bg-arc transition-[width] duration-500" style={{ width: `${(p.noted / total) * 100}%` }} />
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div role="img" aria-label={`${title}: ${done} of ${list.length} sessions done${half}`} className="flex flex-wrap gap-1.5">
+        {list.map((s, i) => {
+          const full = s.watched && s.noted;
+          return (
+            <span
+              key={i}
+              title={`Session ${i + 1}: ${full ? 'done' : s.watched ? 'watched, notes left' : s.noted ? 'notes written, watching left' : 'not started'}`}
+              className={cn('flex shrink-0 overflow-hidden rounded border', big ? 'h-8 w-8' : 'h-5 w-5', full ? 'items-center justify-center border-jade bg-jade text-black' : s.watched || s.noted ? 'border-violet-soft' : 'border-line-strong bg-surface-2')}
+            >
+              {full ? (
+                <Check size={big ? 18 : 13} strokeWidth={3} aria-hidden="true" />
+              ) : (
+                <>
+                  <span className={cn('h-full w-1/2', s.watched && 'bg-violet')} />
+                  <span className={cn('h-full w-1/2', s.noted && 'bg-arc')} />
+                </>
+              )}
+            </span>
+          );
+        })}
       </div>
-      <span className={cn('num shrink-0 text-right', big ? 'w-12 text-base font-semibold' : 'w-9 text-xs text-ink-soft')}>{p.percent}%</span>
+      <span className={cn('num shrink-0', big ? 'text-sm font-medium' : 'text-xs text-ink-soft')}>
+        {done} of {list.length}
+      </span>
     </div>
   );
 }
@@ -147,60 +168,17 @@ export function PlanLectureButton({ day, label = 'Plan a lecture', className }: 
 
 const dayName = (d: DayKey, today: DayKey) => (d === today ? 'Today' : d === addDays(today, 1) ? 'Tomorrow' : `${shortWeekday(d)} ${formatDay(d)}`);
 
-/** Every lecture planned from today on, by day, to see ahead what you will study. */
-export function PlannedLectures({ title = 'Planned lectures' }: { title?: string }) {
-  const { state, act, today } = useStore();
-  const { open } = useUI();
-  const groups = useMemo(() => {
-    const ws = startOfWeek(today);
-    const out = new Map<string, { label: string; list: GoalView[] }>();
-    for (const v of lessonGoals(state, today)) {
-      const { period, start } = v.goal;
-      if (v.windowEnd < today) continue;
-      const label = period === 'day' ? dayName(start, today) : period === 'week' ? (start === ws ? 'Any day this week' : `Any day, week of ${formatDay(start)}`) : `Any day in the month from ${formatDay(start)}`;
-      const g = out.get(label) ?? { label, list: [] };
-      g.list.push(v);
-      out.set(label, g);
-    }
-    return [...out.values()];
-  }, [state, today]);
+/** Only when a lecture is planned: "Today · Mon Jan 4". */
+export function PlannedDates({ id }: { id: string }) {
+  const { state, today } = useStore();
+  const planned = lessonGoals(state, today).filter((v) => v.goal.itemId === id && v.status !== 'done' && v.windowEnd >= today);
+  if (!planned.length) return null;
+  const when = ({ goal }: GoalView) => (goal.period === 'day' ? dayName(goal.start, today) : goal.period === 'week' ? `week of ${formatDay(goal.start)}` : `any day in ${monthLabel(goal.start)}`);
   return (
-    <Panel title={title} action={<PlanLectureButton />}>
-      {groups.length ? (
-        <div className="flex max-h-[420px] flex-col gap-3 overflow-y-auto">
-          {groups.map((g) => (
-            <section key={g.label} aria-label={g.label}>
-              <h3 className="st-label">{g.label}</h3>
-              <ul className="flex flex-col divide-y divide-line/60">
-                {g.list.map((v) => (
-                  <li key={v.goal.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2">
-                    <div className="min-w-0 flex-[1_1_180px]">
-                      <p className={cn('text-sm', v.status === 'done' ? 'text-ink-muted line-through decoration-ink-faint' : 'text-ink')}>{v.title}</p>
-                      <p className="text-[11px] text-ink-muted">
-                        <LectureMeta id={v.goal.itemId} />
-                      </p>
-                    </div>
-                    {v.windowStart <= today ? <RoundButtons view={v} /> : <span className="num text-xs text-ink-muted">{WATCH_MIN} + {NOTES_MIN} min</span>}
-                    <span className="flex">
-                      {v.status !== 'done' && (
-                        <button type="button" className="grid h-8 w-8 place-items-center rounded-md text-ink-faint hover:bg-surface-3 hover:text-ink" aria-label={`Move “${v.title}” to another day`} title="Move" onClick={() => open({ type: 'lecture', lessonId: v.goal.itemId, goalId: v.goal.id })}>
-                          <CalendarPlus size={14} />
-                        </button>
-                      )}
-                      <button type="button" className="grid h-8 w-8 place-items-center rounded-md text-ink-faint hover:bg-surface-3 hover:text-rose" aria-label={`Remove “${v.title}” from the plan`} title="Remove from plan" onClick={() => act((s) => removeGoal(s, v.goal.id), { success: 'Removed from plan' })}>
-                        <X size={14} />
-                      </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      ) : (
-        <p className="text-sm text-ink-muted">No lectures planned yet. Pick any lecture and the day you want to study it.</p>
-      )}
-    </Panel>
+    <p className="mt-0.5 text-xs text-violet-soft">
+      Planned: {planned.slice(0, 3).map(when).join(' · ')}
+      {planned.length > 3 && ` and ${planned.length - 3} more`}
+    </p>
   );
 }
 
@@ -302,7 +280,7 @@ export function MyLectureSheet({ id }: { id?: string }) {
         <Field label="Link (optional)" htmlFor="ml-link">
           <input id="ml-link" type="url" className="st-input" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
         </Field>
-        <p className="text-xs text-ink-muted">It works like every other lecture: a progress bar, planning on any day, revisions on day 3, 14, 30 and 90, and it counts towards your next level.</p>
+        <p className="text-xs text-ink-muted">It works like every other lecture: a box for each session, planning on any day, revisions on day 3, 14, 30 and 90, and it counts towards your next level.</p>
       </form>
     </Modal>
   );
@@ -378,7 +356,7 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
             <p className="text-xs text-ink-muted">
               <LessonTime p={p} />
             </p>
-            <LessonBar p={p} title={line.title} />
+            <SessionBoxes p={p} title={line.title} />
             {finished && <p className="text-xs text-ink-soft">This lecture is finished, so there is nothing left to plan.</p>}
           </div>
         ) : (
