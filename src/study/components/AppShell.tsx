@@ -43,8 +43,10 @@ import { sessionElapsedMs, toggleSessionPause } from '../engine/actions';
 import { Sigil } from './Sigil';
 import { LIFE_HIDDEN, LIFE_ROUTES, MONEY_HIDDEN } from '../lib/features';
 
-type Group = 'growth' | 'study' | 'productivity' | 'life' | 'system';
+/** `daily` is always on top: the pages used every day. Everything else stays in its own section below. */
+type Group = 'daily' | 'growth' | 'study' | 'productivity' | 'life' | 'system';
 const GROUPS: { id: Group; label: string }[] = [
+  { id: 'daily', label: 'Every day' },
   { id: 'growth', label: 'Growth' },
   { id: 'study', label: 'Study' },
   { id: 'productivity', label: 'Plan' },
@@ -53,13 +55,15 @@ const GROUPS: { id: Group; label: string }[] = [
 ].filter((g) => !(LIFE_HIDDEN && g.id === 'life')) as { id: Group; label: string }[];
 
 const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group }[] = [
+  { route: 'plan', label: 'Week Plan', icon: CalendarRange, group: 'daily' },
+  { route: 'hld', label: 'System Design', icon: GraduationCap, group: 'daily' },
+  { route: 'dsa', label: 'DSA', icon: Binary, group: 'daily' },
+  { route: 'campaign', label: 'Campaign', icon: MapIcon, group: 'daily' },
+  { route: 'quests', label: 'Quests', icon: Swords, group: 'daily' },
+  { route: 'productivity', label: 'Planner', icon: ListChecks, group: 'daily' },
+  { route: 'todo', label: 'To-do', icon: ListTodo, group: 'daily' },
   { route: 'calendar', label: 'Growth Calendar', icon: CalendarCheck, group: 'growth' },
   { route: 'dashboard', label: 'Dashboard', icon: LayoutGrid, group: 'study' },
-  { route: 'plan', label: 'Week Plan', icon: CalendarRange, group: 'study' },
-  { route: 'hld', label: 'System Design', icon: GraduationCap, group: 'study' },
-  { route: 'dsa', label: 'DSA', icon: Binary, group: 'study' },
-  { route: 'campaign', label: 'Campaign', icon: MapIcon, group: 'study' },
-  { route: 'quests', label: 'Quests', icon: Swords, group: 'study' },
   { route: 'lld', label: 'Low-Level Design', icon: Boxes, group: 'study' },
   { route: 'revision', label: 'Revision', icon: RotateCcw, group: 'study' },
   { route: 'sessions', label: 'Study Time', icon: Clock, group: 'study' },
@@ -67,8 +71,6 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
   { route: 'overview', label: 'Overview', icon: Compass, group: 'productivity' },
   { route: 'year', label: 'Year', icon: ChartGantt, group: 'productivity' },
   { route: 'goals', label: 'Goals', icon: Target, group: 'productivity' },
-  { route: 'productivity', label: 'Planner', icon: ListChecks, group: 'productivity' },
-  { route: 'todo', label: 'To-do', icon: ListTodo, group: 'productivity' },
   { route: 'travel', label: 'Travel', icon: Plane, group: 'productivity' },
   { route: 'fitness', label: 'Fitness', icon: HeartPulse, group: 'productivity' },
   { route: 'money', label: 'Money', icon: Wallet, group: 'productivity' },
@@ -86,7 +88,7 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid; group: Group 
 const BOTTOM_NAV: Route[] = ['quests', 'dsa', 'hld', 'lld', 'revision'];
 
 // Study actions (sessions, logging) belong to the study pages only.
-const STUDY_ROUTES = new Set(NAV.filter((n) => n.group === 'study').map((n) => n.route));
+const STUDY_ROUTES = new Set<Route>([...NAV.filter((n) => n.group === 'study').map((n) => n.route), 'plan', 'hld', 'dsa', 'campaign', 'quests']);
 
 function fmt(ms: number) {
   const s = Math.floor(ms / 1000);
@@ -177,41 +179,47 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
   // Without gamification the Quests page is just the planner.
   const navItems = NAV.filter((n) => !(LIFE_HIDDEN && n.group === 'life') && !(MONEY_HIDDEN && n.route === 'money')).map((n) => (n.route === 'quests' && !state.settings.gamification ? { ...n, label: 'Planner' } : n));
 
+  const section = (g: (typeof GROUPS)[number]) => (
+    <div key={g.id} className="flex flex-col gap-0.5">
+      <p className="mb-1 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-faint">{g.label}</p>
+      {navItems
+        .filter((n) => n.group === g.id)
+        .map(({ route: r, label, icon: Icon }) => (
+          <a
+            key={r}
+            href={`#/${r}`}
+            aria-current={route === r ? 'page' : undefined}
+            className={cn(
+              'group relative flex h-9 shrink-0 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors [@media(max-height:860px)]:h-8',
+              route === r ? 'bg-surface-2 text-ink' : 'text-ink-muted hover:bg-surface hover:text-ink',
+            )}
+          >
+            {route === r && <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-violet-soft shadow-glow" aria-hidden="true" />}
+            <Icon size={16} aria-hidden="true" className={route === r ? 'text-violet-soft' : ''} />
+            <span className="flex-1">{label}</span>
+            {r === 'revision' && due > 0 && <span className="num rounded bg-ember/15 px-1.5 text-[11px] text-ember-soft">{due}</span>}
+          </a>
+        ))}
+    </div>
+  );
+
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[236px_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface-2 focus:px-3 focus:py-2">
         Skip to content
       </a>
       {/* Sidebar */}
-      <aside className="sticky top-0 hidden h-screen flex-col gap-6 overflow-y-auto overscroll-contain border-r border-line bg-void/60 px-4 py-5 backdrop-blur lg:flex [@media(max-height:860px)]:gap-4 [@media(max-height:860px)]:py-4">
+      <aside className="sticky top-0 hidden h-screen flex-col gap-6 overflow-hidden border-r border-line bg-void/60 px-4 py-5 backdrop-blur lg:flex [@media(max-height:640px)]:overflow-y-auto [@media(max-height:860px)]:gap-4 [@media(max-height:860px)]:py-4">
         <a href="#/dashboard" className="flex shrink-0 items-center gap-2.5 px-2" aria-label="Ascend home">
           <Sigil size={24} />
           <span className="text-sm font-semibold tracking-[0.32em] text-ink">ASCEND</span>
         </a>
-        <nav aria-label="Primary" className="flex flex-col gap-4 [@media(max-height:860px)]:gap-2.5">
-          {GROUPS.map((g) => (
-            <div key={g.id} className="flex flex-col gap-0.5">
-              <p className="mb-1 px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-faint">{g.label}</p>
-              {navItems
-                .filter((n) => n.group === g.id)
-                .map(({ route: r, label, icon: Icon }) => (
-                  <a
-                    key={r}
-                    href={`#/${r}`}
-                    aria-current={route === r ? 'page' : undefined}
-                    className={cn(
-                      'group relative flex h-9 shrink-0 items-center gap-3 rounded-lg px-2.5 text-sm transition-colors [@media(max-height:860px)]:h-8',
-                      route === r ? 'bg-surface-2 text-ink' : 'text-ink-muted hover:bg-surface hover:text-ink',
-                    )}
-                  >
-                    {route === r && <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-violet-soft shadow-glow" aria-hidden="true" />}
-                    <Icon size={16} aria-hidden="true" className={route === r ? 'text-violet-soft' : ''} />
-                    <span className="flex-1">{label}</span>
-                    {r === 'revision' && due > 0 && <span className="num rounded bg-ember/15 px-1.5 text-[11px] text-ember-soft">{due}</span>}
-                  </a>
-                ))}
-            </div>
-          ))}
+        <nav aria-label="Primary" className="flex min-h-0 flex-1 flex-col gap-4 [@media(max-height:640px)]:flex-none [@media(max-height:860px)]:gap-2.5">
+          {section(GROUPS[0])}
+          {/* Only the other sections scroll, so the everyday pages never leave the screen (a very short window scrolls as a whole). */}
+          <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain border-t border-line px-4 pt-4 [@media(max-height:640px)]:overflow-visible [@media(max-height:860px)]:gap-2.5 [@media(max-height:860px)]:pt-2.5">
+            {GROUPS.slice(1).map(section)}
+          </div>
         </nav>
         <div className="mt-auto flex shrink-0 flex-col gap-3">
           <PlayerMini />
@@ -248,13 +256,19 @@ export function AppShell({ children, actions, menuExtras }: { children: ReactNod
               </Button>
               {more && (
                 <div className="absolute right-0 top-11 z-30 max-h-[calc(100vh-4.5rem)] w-52 overflow-y-auto overscroll-contain rounded-xl border border-line-strong bg-surface p-1.5 shadow-2xl [max-height:calc(100dvh-4.5rem)]" onClick={() => setMore(false)}>
-                  {navItems
-                    .filter((n) => ['calendar', 'campaign', 'plan', 'sessions', 'dashboard', 'analytics', 'overview', 'year', 'goals', 'productivity', 'todo', 'travel', 'fitness', 'money', 'reviews', 'insights', 'life', 'personal', 'time', 'workout', 'nutrition', 'settings'].includes(n.route))
-                    .map(({ route: r, label, icon: Icon }) => (
-                      <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
-                        <Icon size={16} aria-hidden="true" /> {label}
-                      </a>
-                    ))}
+                  {GROUPS.map((g) => {
+                    const list = navItems.filter((n) => n.group === g.id && !BOTTOM_NAV.includes(n.route));
+                    return list.length ? (
+                      <div key={g.id} className="mb-1">
+                        <p className="px-3 pb-0.5 pt-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-faint">{g.label}</p>
+                        {list.map(({ route: r, label, icon: Icon }) => (
+                          <a key={r} href={`#/${r}`} className="flex h-10 items-center gap-3 rounded-lg px-3 text-sm text-ink-soft hover:bg-surface-2 hover:text-ink">
+                            <Icon size={16} aria-hidden="true" /> {label}
+                          </a>
+                        ))}
+                      </div>
+                    ) : null;
+                  })}
                   {menuExtras}
                 </div>
               )}
