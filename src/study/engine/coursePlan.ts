@@ -2,6 +2,7 @@ import type { AppState, DayKey, PracticeItem, ReviewEntry } from '../domain/type
 import { makeItem } from '../domain/catalog';
 import { ladderProgress } from '../domain/revisionStrategy';
 import {
+  EXTRA_LINES,
   PLAN_CARD_TITLES,
   PLAN_CYCLES,
   PLAN_FRIDAYS,
@@ -51,7 +52,7 @@ export function tickLine(state: AppState, id: string, ctx: Ctx): AppState {
   let next = state;
   if (!have) {
     if (!next.topics.some((t) => t.id === PLAN_TOPIC_ID)) {
-      const topic = { id: PLAN_TOPIC_ID, domain: 'hld' as const, name: PLAN_TOPIC_NAME, tier: 0, prerequisites: [], target: PLAN_CARD_TITLES.size, description: 'Lessons and designs from your Course Plan', custom: true };
+      const topic = { id: PLAN_TOPIC_ID, domain: 'hld' as const, name: PLAN_TOPIC_NAME, tier: 0, prerequisites: [], target: PLAN_CARD_TITLES.size - EXTRA_LINES.length, description: 'Lessons and designs from your Course Plan', custom: true };
       next = { ...next, topics: [...next.topics, topic] };
     }
     next = { ...next, items: [...next.items, makeItem({ id, domain: 'hld', topicId: PLAN_TOPIC_ID, kind: 'concept', title, custom: true }, ctx.now)] };
@@ -83,6 +84,7 @@ export function setLater(state: AppState, id: string, later: boolean, ctx: Ctx):
 
 /** A cycle's catch-up topic. The ones that are revised have a card; the rest are just ticked. */
 export function setCatchup(state: AppState, cycle: PlanCycle, done: boolean, ctx: Ctx): AppState {
+  if (!cycle.catchup) return state;
   if (cycle.catchup.card) return done ? tickLine(state, cycle.catchup.card, ctx) : untickLine(state, cycle.catchup.card, ctx);
   const plan = coursePlanOf(state);
   if (done === !!plan.catchups[cycle.id]) return state;
@@ -207,6 +209,7 @@ export interface CoursePlanView {
   /** A plan card already revised today. */
   revisedToday?: PracticeItem;
   lessonsDone: number;
+  extrasDone: number;
   designsTried: number;
   designsAt3: number;
   latestMock?: PlanScore;
@@ -219,7 +222,7 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
     const c = cards.get(id);
     return !!c && isLearned(c);
   };
-  const catchupDone = (c: PlanCycle) => (c.catchup.card ? isDone(c.catchup.card) : !!plan.catchups[c.id]);
+  const catchupDone = (c: PlanCycle) => !c.catchup || (c.catchup.card ? isDone(c.catchup.card) : !!plan.catchups[c.id]);
   const open = PLAN_LINES.filter((l) => !isDone(l.id) && !plan.later[l.id]);
 
   // A cycle is over once its lines and its catch-up are, or once the next one has been started.
@@ -251,6 +254,7 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
     due,
     revisedToday: learned.find((c) => c.review.lastReviewedAt === today),
     lessonsDone: PLAN_LINES.filter((l) => isDone(l.id)).length,
+    extrasDone: EXTRA_LINES.filter((l) => isDone(l.id)).length,
     designsTried: best.size,
     designsAt3: [...best.values()].filter((s) => s >= 3).length,
     latestMock: mocks[mocks.length - 1],

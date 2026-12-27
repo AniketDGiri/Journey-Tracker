@@ -5,13 +5,16 @@ import { useUI } from '../store/ui';
 import { Badge, Button, Panel } from '../components/ui';
 import { cn } from '../lib/cn';
 import { formatDay, formatDayInline, weekday } from '../lib/date';
-import { FINAL_MOCKS, PLAN_CYCLES, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
+import { EXTRA_GROUPS, FINAL_MOCKS, PLAN_CYCLES, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
 import { coursePlanOf, coursePlanView, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
 
 /**
  * Study → Course Plan: the AlgoCamp plan, one line at a time. The page shows the line you are on and
  * counts what you have done; what is left is only in the full checklist, closed until you open it.
  */
+
+/** Where to find a lesson in the course. */
+const inCourse = (l: PlanLine) => `Course section${l.sections.length > 1 ? 's' : ''} ${l.sections.join(' and ')}`;
 
 /** A square tick box, at least 32px to tap. */
 function Tick({ checked, onClick, label, disabled, size = 'md' }: { checked: boolean; onClick: () => void; label: string; disabled?: boolean; size?: 'sm' | 'md' }) {
@@ -89,7 +92,12 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
         <p className={cn('text-sm', done ? 'text-ink-soft' : 'text-ink')}>
           {line.title} {line.tryFirst && <span className="text-xs text-ink-muted">· try it first</span>}
         </p>
-        {!done && line.days && <p className="text-xs text-ink-muted">Usually {line.days} short days</p>}
+        {!done && (
+          <p className="text-xs text-ink-muted">
+            {inCourse(line)}
+            {line.days && ` · usually ${line.days} short day${line.days > 1 ? 's' : ''}`}
+          </p>
+        )}
       </div>
       {later && (
         <Button size="sm" variant="ghost" onClick={() => act((s, ctx) => setLater(s, line.id, false, ctx))}>
@@ -120,14 +128,16 @@ function FridayRow({ design, view }: { design: FridayDesign; view: CoursePlanVie
 
 function CatchupRows({ cycle, view }: { cycle: PlanCycle; view: CoursePlanView }) {
   const { state, act } = useStore();
+  const { catchup } = cycle;
+  if (!catchup) return null;
   const done = view.catchupDone(cycle);
   const mock = `Mock ${PLAN_CYCLES.indexOf(cycle) + 1}`;
   return (
     <ul className="divide-y divide-line/60">
       <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-        <Tick checked={done} label={done ? `Undo “${cycle.catchup.title}”` : `“${cycle.catchup.title}” done`} onClick={() => act((s, ctx) => setCatchup(s, cycle, !done, ctx), { success: done ? 'Tick taken back' : 'Done' })} />
-        <p className="min-w-0 flex-[1_1_180px] text-sm">{cycle.catchup.title}</p>
-        {cycle.catchup.card && done && <RevisionTicks id={cycle.catchup.card} title={cycle.catchup.title} view={view} />}
+        <Tick checked={done} label={done ? `Undo “${catchup.title}”` : `“${catchup.title}” done`} onClick={() => act((s, ctx) => setCatchup(s, cycle, !done, ctx), { success: done ? 'Tick taken back' : 'Done' })} />
+        <p className="min-w-0 flex-[1_1_180px] text-sm">{catchup.title}</p>
+        {catchup.card && done && <RevisionTicks id={catchup.card} title={catchup.title} view={view} />}
       </li>
       <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
         <p className="min-w-0 flex-[1_1_180px] text-sm">{mock} on Friday</p>
@@ -158,10 +168,12 @@ function CycleBody({ cycle, view, lines }: { cycle: PlanCycle; view: CoursePlanV
           ))}
         </ul>
       </section>
-      <section>
-        <h3 className="st-label mb-1">Catch-up week</h3>
-        <CatchupRows cycle={cycle} view={view} />
-      </section>
+      {cycle.catchup && (
+        <section>
+          <h3 className="st-label mb-1">Catch-up week</h3>
+          <CatchupRows cycle={cycle} view={view} />
+        </section>
+      )}
     </div>
   );
 }
@@ -207,7 +219,7 @@ export function CoursePlan() {
               {current.tryFirst ? 'Try this design on a blank page before the lesson. ' : ''}
               Seen it before? Recall what you remember, then go through only what you forgot. Tick it when you can explain it without notes.
             </p>
-            <p className="mt-1 text-xs text-ink-muted">Usually {current.days} days of 20 minutes when it’s new. That’s a guide, not a deadline.</p>
+            <p className="mt-1 text-xs text-ink-muted">{inCourse(current)}. Usually {current.days} day{current.days === 1 ? '' : 's'} of 20 minutes when it’s new. That’s a guide, not a deadline.</p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="primary" onClick={() => act((s, ctx) => tickLine(s, current.id, ctx), { success: 'Done and first revision' })}>
                 <Check size={16} aria-hidden="true" /> Done and revised once
@@ -298,7 +310,7 @@ export function CoursePlan() {
               <ChevronDown size={15} className={cn('shrink-0 text-ink-muted transition-transform', shown === 'final' && 'rotate-180')} aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">Revision and mocks</span>
-                <span className="block text-xs text-ink-muted">26 Jul – 22 Aug, two mocks a week</span>
+                <span className="block text-xs text-ink-muted">23 Aug – 19 Sep, two mocks a week</span>
               </span>
             </button>
             {shown === 'final' && (
@@ -313,6 +325,31 @@ export function CoursePlan() {
             )}
           </section>
         </div>
+      </Panel>
+
+      <Panel title="Extra lessons">
+        <button type="button" aria-expanded={shown === 'extra'} onClick={() => setShown(shown === 'extra' ? undefined : 'extra')} className="flex min-h-11 w-full items-center gap-2 text-left hover:text-violet-soft">
+          <ChevronDown size={15} className={cn('shrink-0 text-ink-muted transition-transform', shown === 'extra' && 'rotate-180')} aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium">The rest of the course</span>
+            <span className="block text-xs text-ink-muted">Optional. You don’t need these to start applying.</span>
+          </span>
+          {view.extrasDone > 0 && <Badge tone="jade">{view.extrasDone} done</Badge>}
+        </button>
+        {shown === 'extra' && (
+          <div className="mt-3 flex flex-col gap-4 sm:pl-6">
+            {EXTRA_GROUPS.map((g) => (
+              <section key={g.title}>
+                <h3 className="st-label mb-1">{g.title}</h3>
+                <ul className="divide-y divide-line/60">
+                  {g.lines.map((l) => (
+                    <LineRow key={l.id} line={l} view={view} />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
       </Panel>
     </div>
   );

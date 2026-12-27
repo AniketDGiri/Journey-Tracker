@@ -54,7 +54,7 @@ This will happen often, and the plan expects it. Many videos only give an overvi
 1. **Same week:** use the 40-minute slots. That's more than 2.5 hours a week.
 2. **Still unclear by Friday:** write the exact question in your Parking Lot, leave the line unticked, and carry on.
 3. **Catch-up week:** come back to it, then tick it.
-4. **Still unclear after that:** drop one item from this list, in order: online auction, Google Search, Raft. Your dates stay the same.
+4. **Still unclear after that:** drop one item from this list, in order: cycle 7, Google Search, Raft. Your dates stay the same.
 
 Topics likely to need extra time: isolation levels, sharding, Kafka delivery guarantees, consistency models, sagas and Raft.
 
@@ -63,15 +63,16 @@ Topics likely to need extra time: isolation levels, sharding, Kafka delivery gua
 | Latest dates | Focus |
 |---|---|
 | 28 Dec – 25 Jul | Six 5-week cycles: 4 weeks of learning, then 1 catch-up week |
-| 26 Jul – 22 Aug | No new topics. Revision, two mocks a week, resume, referrals |
-| 23 Aug – 31 Oct | Apply and interview, keeping one mock a week |
+| 26 Jul – 22 Aug | Cycle 7: 4 weeks of learning, no catch-up week |
+| 23 Aug – 19 Sep | No new topics. Revision, two mocks a week, resume, referrals |
+| 20 Sep – 31 Oct | Apply and interview, keeping one mock a week |
 | Nov – Dec | Spare time for a second round and offers |
 
-These dates allow the full time for every line, as if all of it were new. Because you've already seen about half the course, you could finish up to about five weeks earlier and apply from mid-July.
+These dates allow the full time for every line, as if all of it were new. Because you've already seen about half the course, you could finish up to about five weeks earlier and apply from mid-August. If you also skip cycle 7, that becomes mid-July.
 
-If you fall five weeks behind instead, you start applying on 27 September, still inside 2027.
+If you fall five weeks behind instead, skip cycle 7 and you start applying on 27 September, still inside 2027.
 
-**Notice period:** to have *joined* by 31 December with a 90-day notice period, you need to accept an offer by about the end of September. That needs the earlier, mid-July start.
+**Notice period:** to have *joined* by 31 December with a 90-day notice period, you need to accept an offer by about the end of September. That needs the mid-July start, so skip cycle 7 if joining by then matters.
 
 ## 5. The checklist
 
@@ -122,7 +123,8 @@ If you fall five weeks behind instead, you start applying on 27 September, still
 |---|---|---|---|---|---|---|---|
 | 10 | Kafka and async systems | 9 | ☐ | ☐ | ☐ | ☐ | ☐ |
 | 11 | News feed † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 12 | Consistency models | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 12 | Two Generals and Byzantine problems | 1 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 13 | Consistency models | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -137,10 +139,10 @@ If you fall five weeks behind instead, you start applying on 27 September, still
 
 | # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|
-| 13 | Chat † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 14 | Distributed transactions and two-phase commit | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 15 | Saga and CQRS | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 16 | Ad click platform † | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 14 | Chat † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 15 | Distributed transactions and two-phase commit | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 16 | Saga and CQRS | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 17 | Ad click platform † | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -155,12 +157,12 @@ If you fall five weeks behind instead, you start applying on 27 September, still
 
 | # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|
-| 17 | Top-K / heavy hitters † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 18 | Elasticsearch | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 19 | Uber † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 20 | Job scheduler † | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 21 | Consensus basics | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 22 | LeetCode (in the Kafka section) † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 18 | Top-K / heavy hitters † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 19 | Elasticsearch | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 20 | Uber † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 21 | Job scheduler † | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 22 | Consensus basics | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 23 | LeetCode (in the Kafka section) † | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -175,22 +177,39 @@ If you fall five weeks behind instead, you start applying on 27 September, still
 
 | # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|
-| 23 | Web crawler † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 24 | Raft | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 25 | Dropbox † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 26 | Video streaming † | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 27 | Google Search † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 24 | Web crawler † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 25 | Raft | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 26 | Dropbox † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 27 | Video streaming † | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 28 | Google Search † | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
 | 21 | Dropbox, then the Google Photos version | __ | – | – | – | – |
 | 22 | Video streaming | __ | – | – | – | – |
 | 23 | Google Search | __ | – | – | – | – |
-| 24 | Online auction | __ | ☐ | ☐ | ☐ | ☐ |
+| 24 | Online auction | __ | – | – | – | – |
 
 **Catch-up week:** Anything left in the Parking Lot, plus mock 6 on Friday ☐
 
-### Revision and mocks: the four weeks after cycle 6
+### Cycle 7: Patterns, notifications and auctions (26 Jul – 22 Aug)
+
+Added on 27 December 2026, after checking the plan against the full course. It has no catch-up week. If time is short, skip it and start applying.
+
+| # | Lesson | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|---|
+| 29 | Design patterns for scalable systems (length not shown, so this is a guess) | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 30 | Notification service † | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 31 | Online auction † | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+
+| Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
+|---|---|---|---|---|---|---|
+| 25 | Notification service | __ | – | – | – | – |
+| 26 | Online auction again: see the improvement | __ | – | – | – | – |
+
+Use the other two Fridays to redo your lowest-scoring designs.
+
+### Revision and mocks: the four weeks after cycle 7
 
 | Day | System design time |
 |---|---|
@@ -313,20 +332,24 @@ Once per cycle, on the catch-up Friday, write down three numbers. If you redo a 
 | 4 | 15 | 9 | 3 |
 | 5 | 19 | 13 | 3 |
 | 6 | 23 | 16 | 3–4 |
-| Ready to apply | 23 | 19 | 4 in the last three mocks |
+| 7 | 24 | 17 | No mock this cycle |
+| Ready to apply | 24 | 20 | 4 in the last three mocks |
 
 These targets are my own judgment, not official company bars. Low first scores are normal, because you try each design before its lesson.
 
 ## 9. After the offer, or if you're ahead
 
-Nothing here is needed to start applying. Pick from the top.
+Nothing here is needed to start applying. These are the other 23 high-level design sections of the course. In the app they're in the closed **Extra lessons** list, and you can tick and revise them like any other line.
 
-1. Google Docs, notification service (Snowflake asks a webhook system, which is close)
-2. Change data capture, Cassandra, LSM trees, time-series databases
-3. DBMS basics, REST APIs, system design terminologies: only the parts you're rusty on
-4. DB design practice, Tinder, Yelp, Google Meet, stock broker and exchange
-5. Networking, AWS, Hadoop, FastAPI
-6. Vector clocks, Spanner, Paxos, ZippyDB
+| Group | Course sections |
+|---|---|
+| Basics | 30 System design terminologies, 31 DBMS basics, 33 REST API basics |
+| More designs | 68 Google Docs, 73 Stock exchange, 82 Stock broker, 85 Google Meet, 52 Tinder, 53 Yelp, 78 DB design practice |
+| Database internals | 77 Change data capture, 69 Cassandra, 54 LSM trees, 72 Time-series databases |
+| Advanced distributed systems | 55 Lamport clocks, 56 Vector clocks and CRDTs, 57 Google Spanner, 60 Paxos, 61 ZippyDB |
+| Cloud and big data | 36 AWS part 1, 37 AWS part 2, 80 DynamoDB, Redshift, Kinesis and Glue, 79 Hadoop and data lakes |
+
+With section 5, this covers all 56 high-level design sections of the course (30–85), checked against the live syllabus on 27 December 2026. The course also has four optional sections that aren't in this plan: networking, FastAPI, Redis features and infra scripts.
 
 ### Low-level design, set aside for now
 
