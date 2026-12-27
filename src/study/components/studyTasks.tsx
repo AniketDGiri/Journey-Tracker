@@ -10,6 +10,7 @@ import { formatDay, startOfWeek } from '../lib/date';
 import { useOpenQuestions } from '../lib/workspaceTab';
 import { cn } from '../lib/cn';
 import { DomainTag } from './bits';
+import { LectureMeta, RoundButtons } from './lectures';
 import { Grip, useRowDrag } from './todos';
 
 /**
@@ -143,6 +144,20 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
         <Check size={12} />
       </button>
     );
+  } else if (view.lesson) {
+    // Ticks both halves of the day's lecture, or takes them back; the buttons beside it do one at a time.
+    tick = (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={done}
+        aria-label={done ? `${view.title}: not done` : `${view.title}: watched and notes written`}
+        className={box(done)}
+        onClick={() => act((s, c) => tickGoal(s, goal.id, !done, day, c), { success: done ? undefined : `Done: ${view.title}`, silent: done })}
+      >
+        <Check size={12} />
+      </button>
+    );
   } else if (item) {
     // A whole item is done by logging work on it (that is what Week Plan counts too).
     tick = done ? (
@@ -163,7 +178,7 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
   } else tick = <span className={box(false)} aria-hidden="true" />;
 
   return (
-    <li data-drag-row {...rowDrag} className="flex items-center gap-2 py-0.5">
+    <li data-drag-row {...rowDrag} className={cn('flex items-center gap-2 py-0.5', view.lesson && 'flex-wrap')}>
       {!done && <Grip item={drag} label="Drag onto an hour in Time blocks" />}
       {tick}
       <button
@@ -176,11 +191,17 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
         <span className="flex items-center gap-1.5 text-[10px] text-ink-muted">
           {view.domain && <DomainTag domain={view.domain} />}
           {question && <span>Question</span>}
+          {view.lesson && <LectureMeta id={goal.itemId} />}
           {view.parent && <span className="truncate">in {view.parent}</span>}
           {goal.period === 'week' && <span>This week</span>}
           {status === 'missed' && <span className="text-ember-soft">Not done</span>}
         </span>
       </button>
+      {view.lesson && !done && day <= today && (
+        <div className="order-last w-full pl-8">
+          <RoundButtons view={view} day={day} />
+        </div>
+      )}
       {!done && (
         <button
           type="button"

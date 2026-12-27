@@ -1,0 +1,92 @@
+import type { AppState, DayKey, Goal } from '../domain/types';
+import { ALL_LINES, emptyCourseLog, notesFor, type CourseLogState, type PlanLine, type StudyLog } from '../domain/coursePlan';
+import { endOfMonth, addDays } from '../lib/date';
+
+/**
+ * Course Plan lectures in the study plan. A planned lecture is one round of new learning:
+ * 20 minutes watching and 30 minutes of notes. It is done once both are logged, so the same
+ * lecture can be planned on several days and each day is its own round.
+ */
+
+const BY_ID = new Map(ALL_LINES.map((l) => [l.id, l]));
+export const lineOf = (id: string): PlanLine | undefined => BY_ID.get(id);
+export const courseLogOf = (state: AppState): CourseLogState => state.courseLog ?? emptyCourseLog();
+/** A planned lecture (not one of its steps, and not a design or catch-up card). */
+export const isLessonGoal = (g: Goal): boolean => !g.questionId && !g.subItemId && BY_ID.has(g.itemId);
+
+export interface LessonRound {
+  /** The day each half was logged, when it was. */
+  watchOn?: DayKey;
+  notesOn?: DayKey;
+  /** The same, or the day nothing of that half was left in the lecture (the round doesn't need it then). */
+  watchBy?: DayKey;
+  notesBy?: DayKey;
+  completedOn?: DayKey;
+}
+
+const LEARNED = new Set(['with-hints', 'independent']);
+const later = (a: DayKey | undefined, b: DayKey | undefined) => (!a ? b : !b ? a : a > b ? a : b);
+
+/** The day a half's logged minutes reached its total. */
+function filledOn(entries: StudyLog[], kind: StudyLog['kind'], total: number): DayKey | undefined {
+  let sum = 0;
+  for (const e of entries) {
+    if (e.kind !== kind) continue;
+    sum += e.min;
+    if (sum >= total) return e.date;
+  }
+  return undefined;
+}
+
+/**
+ * Which logged time belongs to which planned round.
+ *  1. A day's round owns what is logged on that day, even when only one half is.
+ *  2. A week's or month's round takes what is left inside its window.
+ *  3. What is still over pays back missed rounds, oldest first.
+ * Extra time never completes a round planned for a later day: there is always more of the lecture
+ * to go through then. Finishing the lecture completes every round still open.
+ */
+export function lessonRounds(state: AppState): Map<string, LessonRound> {
+  const out = new Map<string, LessonRound>();
+  const byLesson = new Map<string, Goal[]>();
+  for (const g of state.goals) if (isLessonGoal(g)) byLesson.set(g.itemId, [...(byLesson.get(g.itemId) ?? []), g]);
+  const log = courseLogOf(state);
+  for (const [id, goals] of byLesson) {
+    const line = BY_ID.get(id)!;
+    const entries = [...(log.progress[id] ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+    const total = log.lengths[id] ?? line.minutes;
+    const watchFull = filledOn(entries, 'watch', total);
+    const notesFull = filledOn(entries, 'notes', notesFor(total));
+    const card = state.items.find((i) => i.id === id);
+    const ticked = card && LEARNED.has(card.status) ? ([...state.activity].reverse().find((a) => a.itemId === id && (a.type === 'learn' || a.type === 'solve'))?.date ?? card.review.firstStudiedAt) : undefined;
+    const full = watchFull && notesFull ? later(watchFull, notesFull) : undefined;
+    const finished = ticked && full ? (ticked < full ? ticked : full) : (ticked ?? full);
+
+    const pool = { watch: entries.filter((e) => e.kind === 'watch').map((e) => e.date), notes: entries.filter((e) => e.kind === 'notes').map((e) => e.date) };
+    const take = (kind: StudyLog['kind'], from: DayKey, to: DayKey): DayKey | undefined => {
+      const i = pool[kind].findIndex((d) => d >= from && d <= to);
+      return i < 0 ? undefined : pool[kind].splice(i, 1)[0];
+    };
+    const sorted = [...goals].sort((a, b) => a.start.localeCompare(b.start) || a.createdAt.localeCompare(b.createdAt));
+    const ends = (g: Goal) => (g.period === 'day' ? g.start : g.period === 'week' ? addDays(g.start, 6) : endOfMonth(g.start));
+    const round = new Map(sorted.map((g) => [g.id, {} as LessonRound]));
+    const fill = (g: Goal, to: DayKey) => {
+      const r = round.get(g.id)!;
+      r.watchOn ??= take('watch', g.start, to);
+      r.notesOn ??= take('notes', g.start, to);
+    };
+    for (const g of sorted) if (g.period === 'day') fill(g, g.start);
+    for (const p of ['week', 'month'] as const) for (const g of sorted) if (g.period === p) fill(g, ends(g));
+    for (const g of sorted) fill(g, '9999-12-31');
+
+    for (const g of sorted) {
+      const r = round.get(g.id)!;
+      r.watchBy = r.watchOn ?? watchFull;
+      r.notesBy = r.notesOn ?? notesFull;
+      if (r.watchBy && r.notesBy) r.completedOn = later(r.watchBy, r.notesBy);
+      if (finished && (!r.completedOn || r.completedOn > finished)) r.completedOn = finished;
+      out.set(g.id, r);
+    }
+  }
+  return out;
+}

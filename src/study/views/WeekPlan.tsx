@@ -15,6 +15,7 @@ import { GoalRow, StepChecklist, WHOLE } from '../components/planner';
 import { ItemPicker } from '../components/ItemPicker';
 import { DomainTag } from '../components/bits';
 import { SystemTag, SystemWindow } from '../components/system';
+import { lineOf } from '../engine/lessonGoals';
 
 /**
  * Week Plan: decide ahead which items you'll do on which day, and see your revisions.
@@ -263,6 +264,7 @@ function QuestPreview({ title, quests, note }: { title: string; quests: Quest[];
 
 function DayCard({ day, all, onOpen, onAdd }: { day: DayKey; all: GoalView[]; onOpen: (d: DayKey) => void; onAdd: (p: GoalPeriod, d: DayKey) => void }) {
   const { state, today } = useStore();
+  const { open } = useUI();
   const past = day < today;
   const rest = state.settings.restDays.includes(weekday(day));
   const goals = sortGoals(goalsOfPeriod(all, 'day', day));
@@ -301,6 +303,7 @@ function DayCard({ day, all, onOpen, onAdd }: { day: DayKey; all: GoalView[]; on
         </ul>
       )}
       {!past && <AddButton onClick={() => onAdd('day', day)}>Plan an item</AddButton>}
+      {!past && <AddButton onClick={() => open({ type: 'lecture', day })}>Plan a lecture</AddButton>}
       <footer className="mt-auto flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[11px] text-ink-muted">
         <span>{quests.length ? plural(quests.length, 'quest') : 'No quests'}</span>
         {day <= today && quests.length > 0 && <span className={cn('num', done === quests.length ? 'text-jade' : 'text-ink-soft')}>{done}/{quests.length}</span>}
@@ -364,6 +367,7 @@ function WeekAgenda({
   const revsAll = perDay.flatMap((p) => p.revs);
   const done = goalsAll.filter((g) => g.status === 'done').length + revsAll.filter((r) => r.status === 'done').length;
   const total = goalsAll.length + revsAll.length;
+  const { open: openSheet } = useUI();
   const open = addDays(start, 6) >= today;
 
   return (
@@ -387,7 +391,10 @@ function WeekAgenda({
         )}
         {open && (
           <div className="mt-2">
-            <AddButton onClick={() => onAdd('week', start)}>Plan an item for this week</AddButton>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <AddButton onClick={() => onAdd('week', start)}>Plan an item for this week</AddButton>
+              <AddButton onClick={() => openSheet({ type: 'lecture', day: start < today ? today : start, week: true })}>Plan a lecture for this week</AddButton>
+            </div>
           </div>
         )}
       </section>
@@ -579,6 +586,7 @@ function MonthView({ start, onDay, onWeek, onAdd }: { start: DayKey; onDay: (d: 
 
 function DayView({ day, onAdd }: { day: DayKey; onAdd: (p: GoalPeriod, d: DayKey) => void }) {
   const { state, today } = useStore();
+  const { open } = useUI();
   const all = useMemo(() => evaluateGoals(state, today), [state, today]);
   const views = goalsForDay(all, day);
   const dayGoals = sortGoals(views.filter((v) => v.goal.period === 'day'));
@@ -601,7 +609,12 @@ function DayView({ day, onAdd }: { day: DayKey; onAdd: (p: GoalPeriod, d: DayKey
           ) : (
             <p className="mb-3 text-xs text-ink-muted">Nothing planned yet. Each item you plan here becomes one of this day’s quests.</p>
           )}
-          {!past && <AddButton onClick={() => onAdd('day', day)}>Plan an item for this day</AddButton>}
+          {!past && (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <AddButton onClick={() => onAdd('day', day)}>Plan an item for this day</AddButton>
+              <AddButton onClick={() => open({ type: 'lecture', day })}>Plan a lecture for this day</AddButton>
+            </div>
+          )}
           {rest && <p className="mt-2 text-[11px] text-ink-muted">Rest day: unfinished quests cost nothing.</p>}
           {longer.length > 0 && (
             <>
@@ -637,6 +650,7 @@ function DayView({ day, onAdd }: { day: DayKey; onAdd: (p: GoalPeriod, d: DayKey
 
 function AddGoalModal({ period, day, onClose }: { period: GoalPeriod; day: DayKey; onClose: () => void }) {
   const { state, act, today } = useStore();
+  const { open: openSheet } = useUI();
   const [domain, setDomain] = useState<'all' | Domain>('all');
   const [itemId, setItemId] = useState<string | undefined>();
   const [picked, setPicked] = useState<string[]>([WHOLE]);
@@ -696,6 +710,12 @@ function AddGoalModal({ period, day, onClose }: { period: GoalPeriod; day: DayKe
           domain={domain === 'all' ? undefined : domain}
           value={itemId}
           onChange={(id) => {
+            // A Course Plan lecture is planned as 20 + 30 minutes, on its own sheet.
+            if (id && lineOf(id)) {
+              onClose();
+              openSheet({ type: 'lecture', lessonId: id, day: start < today ? today : start, week: period === 'week' });
+              return;
+            }
             setItemId(id);
             setPicked([WHOLE]);
           }}

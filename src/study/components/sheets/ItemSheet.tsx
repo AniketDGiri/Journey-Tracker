@@ -13,6 +13,9 @@ import { formatDay, addDays } from '../../lib/date';
 import { Bar, Button, Confidence, Field, Modal, Segmented } from '../ui';
 import { RubricEditor, StatusPicker, DomainTag, SubItemsEditor } from '../bits';
 import { PlanTargets } from '../planner';
+import { LessonBar, LessonLog, LessonTime } from '../lectures';
+import { lessonProgress } from '../../engine/coursePlan';
+import { lineOf } from '../../engine/lessonGoals';
 
 export function ItemSheet({ itemId }: { itemId: string }) {
   const { state, act, today } = useStore();
@@ -45,6 +48,7 @@ export function ItemSheet({ itemId }: { itemId: string }) {
 
   const topics = state.topics.filter((t) => t.domain === item.domain);
   const learned = isLearned(item);
+  const lesson = lineOf(item.id);
   const ladder = ladderFor(item.id, state.settings.intervals);
   const mastery = itemMastery(item, today);
   const xpEarned = grantedFor(state, 'outcome', item.id);
@@ -154,6 +158,15 @@ export function ItemSheet({ itemId }: { itemId: string }) {
         </div>
         <Bar value={mastery / 100} label="Item mastery" />
 
+        {lesson && (
+          <section aria-label="Lecture" className="flex flex-col gap-3 rounded-xl border border-line p-4">
+            <p className="text-xs text-ink-muted">
+              <LessonTime p={lessonProgress(state, lesson, today)} />
+            </p>
+            <LessonBar p={lessonProgress(state, lesson, today)} title={lesson.title} />
+            {!learned && <LessonLog line={lesson} p={lessonProgress(state, lesson, today)} />}
+          </section>
+        )}
         <PlanTargets item={item} />
 
         {/* Revision */}

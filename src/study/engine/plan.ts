@@ -1,5 +1,6 @@
 import type { ActivityType, AppState, DayKey, Domain, Goal, GoalPeriod, PracticeItem, SubItem } from '../domain/types';
 import type { Question } from '../domain/questions';
+import { isLessonGoal, lessonRounds, type LessonRound } from './lessonGoals';
 import { addDays, endOfMonth, startOfMonth, startOfWeek } from '../lib/date';
 
 /**
@@ -8,6 +9,7 @@ import { addDays, endOfMonth, startOfMonth, startOfWeek } from '../lib/date';
  *  - Item goal     → done when real work is logged on the item inside the goal's window
  *                    (solve, learn, attempt, rubric progress, revision, a linked session or a ticked sub-item).
  *  - Question goal → done when the question is answered.
+ *  - Lecture goal  → done when its 20 minutes of watching and 30 minutes of notes are logged (see lessonGoals).
  * Done-ness is always derived from history, so editing a goal can't fake progress.
  */
 
@@ -32,6 +34,8 @@ export interface GoalView {
   item?: PracticeItem;
   subItem?: SubItem;
   question?: Question;
+  /** A planned Course Plan lecture: how much of its round is logged. */
+  lesson?: LessonRound;
   /** The item's or the question's domain. */
   domain?: Domain;
   title: string;
@@ -68,6 +72,8 @@ function evaluate(state: AppState, today: DayKey): GoalView[] {
   for (const it of state.items) for (const s of it.subItems ?? []) if (s.done && s.doneAt) push(it.id, s.doneAt);
   for (const arr of workByItem.values()) arr.sort();
 
+  const rounds = lessonRounds(state);
+
   return state.goals.map((goal) => {
     if (goal.questionId) {
       const question = questions.get(goal.questionId);
@@ -92,8 +98,10 @@ function evaluate(state: AppState, today: DayKey): GoalView[] {
     const windowEnd = periodEnd(goal.period, goal.start);
     // Work done early (after planning, before the window) still counts.
     const from = goal.createdOn < windowStart ? goal.createdOn : windowStart;
+    const lesson = isLessonGoal(goal) ? rounds.get(goal.id) : undefined;
     let completedOn: DayKey | undefined;
-    if (goal.subItemId) {
+    if (lesson) completedOn = lesson.completedOn;
+    else if (goal.subItemId) {
       // Ticked after the window closed is late but still achieved.
       if (sub?.done && sub.doneAt && sub.doneAt >= from) completedOn = sub.doneAt;
     } else {
@@ -104,6 +112,7 @@ function evaluate(state: AppState, today: DayKey): GoalView[] {
       goal,
       item,
       subItem: sub,
+      lesson,
       domain: item?.domain,
       title: sub?.title ?? item?.title ?? 'Deleted item',
       parent: sub ? item?.title : undefined,

@@ -18,6 +18,8 @@ import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { QuestList } from '../components/progress';
 import { Planner } from '../components/planner';
+import { PlanLectureButton, PlannedLectures, RoundButtons } from '../components/lectures';
+import { evaluateGoals } from '../engine/plan';
 import { RevisionPlan } from './RevisionPlan';
 import { RevisionAgenda, RevisionCalendar } from '../components/revision';
 import { Backlog, BacklogNudge } from './Backlog';
@@ -70,6 +72,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
   const { open, navigate } = useUI();
   const openQuestions = useOpenQuestions();
   const markDone = plannedTarget(state, q);
+  const lecture = isPlannedQuest(q) ? evaluateGoals(state, today).find((v) => v.lesson && `${PLANNED_PREFIX}${v.goal.id}` === q.id) : undefined;
   const canMark = !!markDone && !markDone.stepDone && !q.complete && (!day || day <= today);
   const finish = () => {
     if (!markDone) return;
@@ -115,7 +118,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
     else navigate(a.to);
   };
   return (
-    <li className="flex items-center gap-3 py-3">
+    <li className={cn('flex items-center gap-3 py-3', lecture && 'flex-wrap')}>
       <span
         className={cn(
           'grid h-7 w-7 shrink-0 place-items-center rounded-full border',
@@ -125,7 +128,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
       >
         {q.complete ? <Check size={14} /> : <span className="h-1.5 w-1.5 rounded-full bg-current" />}
       </span>
-      <div className="min-w-0 flex-1">
+      <div className={cn('min-w-0', lecture ? 'flex-[1_1_180px]' : 'flex-1')}>
         <div className="flex items-center gap-2">
           {q.domain && <DomainTag domain={q.domain} />}
           {q.bonus && <Badge tone="ember">Bonus</Badge>}
@@ -154,6 +157,7 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
           <span className="hidden truncate text-[11px] text-ink-muted sm:inline">· {q.detail}</span>
         </div>
       </div>
+      {lecture && lecture.windowStart <= today && <RoundButtons view={lecture} day={day} />}
       {q.claimed ? (
         <span className="text-xs text-jade">Claimed</span>
       ) : q.complete && state.settings.gamification ? (
@@ -162,6 +166,8 @@ function Objective({ q, day }: { q: Quest; day?: string }) {
         </Button>
       ) : q.complete ? (
         <span className="text-xs text-jade">Done</span>
+      ) : lecture ? (
+        lecture.windowStart > today ? <span className="num text-[11px] text-ink-muted">50 min</span> : null
       ) : q.action || canMark ? (
         <div className="flex shrink-0 items-center gap-1.5">
           {q.action && (
@@ -343,9 +349,12 @@ function DailyTab({ onBacklog }: { onBacklog: () => void }) {
         </Button>
       )}
       {!isPast && (
-        <Button size="sm" variant="secondary" className="ml-auto" onClick={() => openPlanDay(day)}>
-          <CalendarRange size={14} aria-hidden="true" /> Plan this day
-        </Button>
+        <span className="ml-auto flex flex-wrap gap-2">
+          <PlanLectureButton day={day} />
+          <Button size="sm" variant="secondary" onClick={() => openPlanDay(day)}>
+            <CalendarRange size={14} aria-hidden="true" /> Plan this day
+          </Button>
+        </span>
       )}
     </div>
   );
@@ -392,6 +401,7 @@ function DailyTab({ onBacklog }: { onBacklog: () => void }) {
             </>
           }
         />
+      <PlannedLectures />
       <RevisionAgenda from={day} to={day} mode="day" />
       <HistoryStrip title="Last 14 days" cells={history} note="Days count the quests you planned for them. Hover a missed day to see why." />
       <MissBreakdownPanel />
@@ -467,6 +477,7 @@ function WeeklyTab() {
           </>
         }
       />
+      <PlannedLectures />
       <RevisionCalendar period="week" />
       <HistoryStrip title="Last 8 weeks" cells={history} />
     </div>

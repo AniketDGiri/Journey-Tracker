@@ -284,6 +284,8 @@ export const PLAN_CARD_TITLES = new Map<string, string>([
   ...PLAN_CYCLES.flatMap((c) => (c.catchup?.card ? [[c.catchup.card, c.catchup.title] as [string, string]] : [])),
 ]);
 
+export const ALL_LINES: PlanLine[] = [...PLAN_LINES, ...EXTRA_LINES];
+
 /** Names a score is saved under: a Friday, a cycle's mock, or one of the final mocks. */
 export const isFridayId = (id: string) => PLAN_FRIDAYS.some((f) => f.id === id);
 export const mockTitle = (id: string): string | undefined => {

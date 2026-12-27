@@ -13,6 +13,7 @@ import { DomainTag } from './bits';
 import { Button, Panel } from './ui';
 import { PlanFor } from './todos';
 import { studyTasksFor } from './studyTasks';
+import { LectureMeta, PlanLectureButton, RoundButtons } from './lectures';
 
 /**
  * To-do → Study: what the study side still owes, so it can be picked into today's plan.
@@ -70,7 +71,10 @@ export function StudyColumn({ openDay }: { openDay: (d: DayKey) => void }) {
         </span>
       }
     >
-      <p className="text-[11px] text-ink-muted">From your Week Plan and revisions. Pick what you can fit in today; the rest can wait for another day.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-[1_1_180px] text-[11px] text-ink-muted">From your Week Plan and revisions. Pick what you can fit in today; the rest can wait for another day.</p>
+        <PlanLectureButton />
+      </div>
 
       <Section icon={<AlertTriangle size={12} aria-hidden="true" />} title="Overdue" tone="text-rose" count={overdue}>
         {overdue === 0 ? (
@@ -92,10 +96,14 @@ export function StudyColumn({ openDay }: { openDay: (d: DayKey) => void }) {
           <Empty>{data.todayDone ? 'All of today’s study is done.' : 'Nothing planned for today yet. Pick something from above or below.'}</Empty>
         ) : (
           <>
+            {/* Lectures first: they are the day's new learning, and a long revision list would hide them. */}
+            {data.todayGoals.filter((v) => v.lesson).map((v) => (
+              <GoalRow key={v.goal.id} view={v} when={v.goal.period === 'week' ? 'This week' : 'Planned today'} isToday />
+            ))}
             {data.todayRevs.map((e) => (
               <RevisionRow key={e.key} ev={e} when="Revision due today" />
             ))}
-            {data.todayGoals.map((v) => (
+            {data.todayGoals.filter((v) => !v.lesson).map((v) => (
               <GoalRow key={v.goal.id} view={v} when={v.goal.period === 'week' ? 'This week' : 'Planned today'} isToday />
             ))}
           </>
@@ -231,7 +239,7 @@ function GoalRow({ view, when, late, isToday }: { view: GoalView; when: string; 
       success: d === today ? `Added to today’s plan · ${view.title}` : `Moved to ${formatDay(d, today).toLowerCase()} · in that day’s tasks`,
     });
   return (
-    <li className="flex items-center gap-1.5 py-0.5">
+    <li className={cn('flex items-center gap-1.5 py-0.5', isToday && view.lesson && 'flex-wrap')}>
       <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded-md border', late ? 'border-rose/50 text-rose' : 'border-violet/50 text-violet-soft')} aria-hidden="true">
         <BookOpen size={11} />
       </span>
@@ -244,9 +252,15 @@ function GoalRow({ view, when, late, isToday }: { view: GoalView; when: string; 
           <>
             {view.domain && <DomainTag domain={view.domain} />}
             {question && <span>Question</span>}
+            {view.lesson && <LectureMeta id={goal.itemId} />}
           </>
         }
       />
+      {isToday && view.lesson && (
+        <div className="order-last w-full pl-[30px]">
+          <RoundButtons view={view} />
+        </div>
+      )}
       {isToday ? (
         <TasksBtn inTasks={inTasks} onAdd={() => act((s, c) => linkStudyGoal(s, today, goal.id, c), { success: 'Added to today’s tasks' })} />
       ) : (

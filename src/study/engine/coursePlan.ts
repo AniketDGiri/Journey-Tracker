@@ -14,20 +14,20 @@ import {
   PLAN_TOPIC_ID,
   PLAN_TOPIC_NAME,
   WATCH_MIN,
-  emptyCourseLog,
   emptyCoursePlan,
   isPlanCard,
   mockTitle,
   notesFor,
-  type CourseLogState,
   type CoursePlanState,
   type PlanCycle,
   type PlanLine,
   type PlanScore,
   type StudyLog,
 } from '../domain/coursePlan';
-import { addDays } from '../lib/date';
-import { ActionError, activity, logProgress, reviewItem, type Ctx } from './actions';
+import { addDays, studyWeekday } from '../lib/date';
+import { ActionError, activity, addGoal, logProgress, reviewItem, type Ctx } from './actions';
+import { courseLogOf, isLessonGoal, lineOf } from './lessonGoals';
+import { evaluateGoals, type GoalView } from './plan';
 import { isLearned } from './revision';
 import { reconcileClaims, reverseXp, withoutEvents } from './undo';
 
@@ -50,20 +50,24 @@ const cardOf = (state: AppState, id: string): PracticeItem | undefined => state.
 
 // ── Ticks ────────────────────────────────────────────────────────────────
 
-/** Done and first revision. The card is made now, the first time it is ticked. */
+/** The card a plan line needs before it can be ticked or planned, made the first time. */
+function withCard(state: AppState, id: string, title: string, ctx: Ctx): AppState {
+  if (cardOf(state, id)) return state;
+  let next = state;
+  if (!next.topics.some((t) => t.id === PLAN_TOPIC_ID)) {
+    const topic = { id: PLAN_TOPIC_ID, domain: 'hld' as const, name: PLAN_TOPIC_NAME, tier: 0, prerequisites: [], target: PLAN_CARD_TITLES.size - EXTRA_LINES.length, description: 'Lessons and designs from your Course Plan', custom: true };
+    next = { ...next, topics: [...next.topics, topic] };
+  }
+  return { ...next, items: [...next.items, makeItem({ id, domain: 'hld', topicId: PLAN_TOPIC_ID, kind: 'concept', title, custom: true }, ctx.now)] };
+}
+
+/** Done and first revision. The card is made now, unless the lesson was planned before. */
 export function tickLine(state: AppState, id: string, ctx: Ctx): AppState {
   const title = PLAN_CARD_TITLES.get(id);
   if (!title) throw new ActionError('That line isn’t in the plan.');
   const have = cardOf(state, id);
   if (have && isLearned(have)) return state;
-  let next = state;
-  if (!have) {
-    if (!next.topics.some((t) => t.id === PLAN_TOPIC_ID)) {
-      const topic = { id: PLAN_TOPIC_ID, domain: 'hld' as const, name: PLAN_TOPIC_NAME, tier: 0, prerequisites: [], target: PLAN_CARD_TITLES.size - EXTRA_LINES.length, description: 'Lessons and designs from your Course Plan', custom: true };
-      next = { ...next, topics: [...next.topics, topic] };
-    }
-    next = { ...next, items: [...next.items, makeItem({ id, domain: 'hld', topicId: PLAN_TOPIC_ID, kind: 'concept', title, custom: true }, ctx.now)] };
-  }
+  let next = withCard(state, id, title, ctx);
   next = logProgress(next, id, { status: 'independent' }, ctx);
   const plan = coursePlanOf(next);
   return plan.later[id] ? patch(next, { later: without(plan.later, id) }, ctx) : next;
@@ -138,9 +142,6 @@ export function scoreMock(state: AppState, id: string, score: number | null, ctx
 
 // ── Time on a lesson ─────────────────────────────────────────────────────
 
-const courseLogOf = (state: AppState): CourseLogState => state.courseLog ?? emptyCourseLog();
-const lineOf = (id: string) => PLAN_LINES.find((l) => l.id === id) ?? EXTRA_LINES.find((l) => l.id === id);
-
 export interface LessonProgress {
   watched: number;
   watchTotal: number;
@@ -193,13 +194,14 @@ export function logLesson(state: AppState, id: string, kind: StudyLog['kind'], c
   return { ...next, courseLog: { ...log, progress: { ...log.progress, [id]: [...(log.progress[id] ?? []), entry] }, at: ctx.now } };
 }
 
-/** Takes back the last time logged on a lesson, with its activity. */
-export function undoLesson(state: AppState, id: string, ctx: Ctx): AppState {
+/** Takes back the last time logged on a lesson (or the last of one kind on one day), with its activity. */
+export function undoLesson(state: AppState, id: string, ctx: Ctx, only?: { kind: StudyLog['kind']; date: DayKey }): AppState {
   const log = courseLogOf(state);
-  const entries = log.progress[id];
-  const last = entries?.[entries.length - 1];
+  const entries = log.progress[id] ?? [];
+  const at = only ? entries.map((e) => e.kind === only.kind && e.date === only.date).lastIndexOf(true) : entries.length - 1;
+  const last = entries[at];
   if (!last) return state;
-  const rest = entries.slice(0, -1);
+  const rest = entries.filter((_, i) => i !== at);
   const next: AppState = { ...state, courseLog: { ...log, progress: rest.length ? { ...log.progress, [id]: rest } : without(log.progress, id), at: ctx.now } };
   return last.event ? reconcileClaims(withoutEvents(next, [last.event]), [last.date], ctx) : next;
 }
@@ -211,6 +213,66 @@ export function setLessonLength(state: AppState, id: string, minutes: number, ct
   const log = courseLogOf(state);
   if (log.lengths[id] === minutes) return state;
   return { ...state, courseLog: { ...log, lengths: { ...log.lengths, [id]: minutes }, at: ctx.now } };
+}
+
+// ── Planning a lesson ────────────────────────────────────────────────────
+
+/** Days of 20 + 30 minutes a lesson still needs. */
+export const roundsLeft = (p: LessonProgress): number => Math.max(Math.ceil((p.watchTotal - p.watched) / WATCH_MIN), Math.ceil((p.notesTotal - p.noted) / NOTES_MIN));
+
+/** What one planned round of a lesson takes: 50 minutes, or less when little is left. */
+export const roundMinutes = (p: LessonProgress): number => Math.min(WATCH_MIN, p.watchTotal - p.watched) + Math.min(NOTES_MIN, p.notesTotal - p.noted);
+
+/**
+ * The days a lesson lands on when planned from `day` for `count` days. The first is the day you
+ * picked, whatever it is; the rest skip weekends. Days that already have this lesson are skipped.
+ */
+export function lessonDays(state: AppState, id: string, day: DayKey, count: number): DayKey[] {
+  const taken = new Set(state.goals.filter((g) => g.itemId === id && g.period === 'day' && isLessonGoal(g)).map((g) => g.start));
+  const out: DayKey[] = [];
+  for (let d = day, i = 0; out.length < count && i < 400; d = addDays(d, 1), i++) if (!taken.has(d) && (d === day || studyWeekday(d) === d)) out.push(d);
+  return out;
+}
+
+/** Plans a lesson: one round on each of `count` days from `day`, or one any day of a week. */
+export function planLesson(state: AppState, input: { id: string; period: 'day' | 'week' | 'month'; day: DayKey; count?: number }, ctx: Ctx): AppState {
+  const line = lineOf(input.id);
+  if (!line) throw new ActionError('That lesson isn’t in the plan.');
+  const p = lessonProgress(state, line, ctx.today);
+  if (p.left <= 0) throw new ActionError('That lecture is finished. Its revisions are planned for you.');
+  if (input.period === 'day' && input.day < ctx.today) throw new ActionError('Pick today or a future date.');
+  const next = withCard(state, line.id, line.title, ctx);
+  if (input.period !== 'day') return addGoal(next, { itemId: line.id, period: input.period, day: input.day }, ctx);
+  const count = Math.max(1, Math.min(Math.round(input.count ?? 1), roundsLeft(p)));
+  if (count === 1) return addGoal(next, { itemId: line.id, period: 'day', day: input.day }, ctx);
+  return lessonDays(state, line.id, input.day, count).reduce((s, d) => addGoal(s, { itemId: line.id, period: 'day', day: d }, ctx), next);
+}
+
+/** Planned rounds of lessons, soonest first. */
+export const lessonGoals = (state: AppState, today: DayKey): GoalView[] =>
+  evaluateGoals(state, today)
+    .filter((v) => v.lesson)
+    .sort((a, b) => a.windowStart.localeCompare(b.windowStart) || a.goal.createdAt.localeCompare(b.goal.createdAt));
+
+/** Logs (or takes back) one half of a planned round, on `on`. */
+export function setRoundHalf(state: AppState, view: GoalView, kind: StudyLog['kind'], done: boolean, ctx: Ctx): AppState {
+  const on = kind === 'watch' ? view.lesson?.watchOn : view.lesson?.notesOn;
+  if (done) return on ? state : logLesson(state, view.goal.itemId, kind, ctx);
+  return on ? undoLesson(state, view.goal.itemId, ctx, { kind, date: on }) : state;
+}
+
+/** Ticks a whole planned round: whatever half is missing is logged. Unticking takes both back. */
+export function setRound(state: AppState, view: GoalView, done: boolean, ctx: Ctx, on: Ctx = ctx): AppState {
+  const l = view.lesson;
+  if (!l) return state;
+  if (done) {
+    let next = state;
+    if (!l.watchBy) next = setRoundHalf(next, view, 'watch', true, on);
+    if (!l.notesBy) next = setRoundHalf(next, view, 'notes', true, on);
+    return next;
+  }
+  if (!l.watchOn && !l.notesOn) throw new ActionError('It’s done because the whole lecture is finished.');
+  return setRoundHalf(setRoundHalf(state, view, 'watch', false, ctx), view, 'notes', false, ctx);
 }
 
 // ── Revisions ────────────────────────────────────────────────────────────
@@ -280,9 +342,9 @@ export interface CoursePlanView {
   cards: Map<string, PracticeItem>;
   isDone: (id: string) => boolean;
   catchupDone: (c: PlanCycle) => boolean;
-  /** The one line to work on: the first that isn't done or set aside. */
+  /** The line to work on: planned today, else the one last studied, else the first that isn't done or set aside. */
   current?: PlanLine;
-  /** The line after it. */
+  /** The next open line in course order. */
   upNext?: PlanLine;
   /** The cycle you are in. Undefined once all six are finished. */
   cycle?: PlanCycle;
@@ -309,6 +371,15 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
   const catchupDone = (c: PlanCycle) => !c.catchup || (c.catchup.card ? isDone(c.catchup.card) : !!plan.catchups[c.id]);
   const open = PLAN_LINES.filter((l) => !isDone(l.id) && !plan.later[l.id]);
 
+  // Lessons can be taken in any order: today's planned one comes first, then the one you were last on.
+  const byId = (id?: string) => (id && !isDone(id) ? lineOf(id) : undefined);
+  const planned = lessonGoals(state, today).find((v) => v.goal.period === 'day' && v.goal.start === today && v.status !== 'done' && byId(v.goal.itemId));
+  const log = courseLogOf(state);
+  const last = open
+    .filter((l) => log.progress[l.id]?.length)
+    .sort((a, b) => log.progress[b.id][log.progress[b.id].length - 1].date.localeCompare(log.progress[a.id][log.progress[a.id].length - 1].date))[0];
+  const current = byId(planned?.goal.itemId) ?? last ?? open[0];
+
   // A cycle is over once its lines and its catch-up are, or once the next one has been started.
   const cycle = PLAN_CYCLES.find((c, i) => {
     if (c.lines.some((l) => open.includes(l))) return true;
@@ -331,8 +402,8 @@ export function coursePlanView(state: AppState, today: DayKey): CoursePlanView {
     cards,
     isDone,
     catchupDone,
-    current: open[0],
-    upNext: open[1],
+    current,
+    upNext: open.find((l) => l !== current),
     cycle,
     later: PLAN_LINES.filter((l) => plan.later[l.id] && !isDone(l.id)).sort((a, b) => plan.later[a.id].localeCompare(plan.later[b.id])),
     due,

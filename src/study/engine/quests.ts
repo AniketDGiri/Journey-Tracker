@@ -1,6 +1,7 @@
 import type { ActivityEvent, AppState, DayKey, Domain, QuestDays } from '../domain/types';
 import { DEFAULT_QUEST_DAYS } from '../domain/defaults';
 import { addDays, diffDays, endOfMonth, startOfMonth, startOfWeek, weekday } from '../lib/date';
+import { NOTES_MIN, WATCH_MIN } from '../domain/coursePlan';
 import { grantedFor } from './progression';
 import { evaluateGoals } from './plan';
 import { JAVA_TRACK } from '../domain/catalog';
@@ -237,6 +238,23 @@ export function availableDailyQuests(state: AppState, today: DayKey): Quest[] {
         continue;
       }
       if (!v.item) continue;
+      if (v.lesson) {
+        // Watching and notes count one each, by the end of the day.
+        const by = (d?: DayKey) => (d && d <= today ? 1 : 0);
+        const done = v.completedOn && v.completedOn <= today;
+        quests.push(
+          mk({
+            id: `${PLANNED_PREFIX}${v.goal.id}`,
+            domain: v.item.domain,
+            title: v.title,
+            detail: `Lecture: ${WATCH_MIN} min watching, then ${NOTES_MIN} min of notes.`,
+            progress: done ? 2 : by(v.lesson.watchBy) + by(v.lesson.notesBy),
+            target: 2,
+            action: { type: 'navigate', to: 'course' },
+          }),
+        );
+        continue;
+      }
       quests.push(
         mk({
           id: `${PLANNED_PREFIX}${v.goal.id}`,
@@ -277,6 +295,7 @@ export function weeklyChallenges(state: AppState, today: DayKey): Quest[] {
   const hardTarget = Math.min(4, Math.max(1, Math.round(dsaWeek / 2)));
   // Everything planned inside this week (day and week goals), from Week Plan.
   const plannedWeek = planQuestsOn(state, ws, startOfWeek) ? evaluateGoals(state, today).filter((v) => v.domain && v.windowStart >= ws && v.windowEnd <= we) : [];
+  const lectures = plannedWeek.filter((v) => v.lesson);
   // Hand-planned revisions happen on fewer days than ladder-driven ones.
   const recallTarget = state.settings.revisionMode === 'auto' ? 15 : 10;
   return [
@@ -318,6 +337,21 @@ export function weeklyChallenges(state: AppState, today: DayKey): Quest[] {
             progress: weekRevisions.done,
             target: weekRevisions.total,
             action: { type: 'revise' },
+            bonus: true,
+          }),
+        ]
+      : []),
+    // This week's planned lectures. A bonus too: each is already a daily quest and part of the planned goals.
+    ...(lectures.length
+      ? [
+          mk({
+            id: 'weekly-lectures',
+            domain: 'hld',
+            title: `Study your ${plural(lectures.length, 'planned lecture day')}`,
+            detail: `${WATCH_MIN} min watching and ${NOTES_MIN} min of notes each. See them by day below.`,
+            progress: lectures.filter((v) => v.completedOn && v.completedOn <= we).length,
+            target: lectures.length,
+            action: { type: 'navigate', to: 'course' },
             bonus: true,
           }),
         ]

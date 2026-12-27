@@ -7,6 +7,7 @@ import { GROWTH_DAY, OFFICE_DAY, type DayTemplate } from '../domain/templates';
 import { taskMeta, taskStart } from './todos';
 import { onDay, toggleSubItem } from './actions';
 import { answerQuestionOn, setAnswered } from './questions';
+import { setRound } from './coursePlan';
 import { evaluateGoals } from './plan';
 
 /**
@@ -279,7 +280,7 @@ function unlogBlockTime(state: AppState, day: DayKey, b: BlockEvent, ctx: Ctx): 
 export function studyLink(
   state: AppState,
   taskId: string,
-): { kind: 'question' | 'step' | 'item' | 'revision'; itemId?: string; questionId?: string; domain?: Domain; title: string } | undefined {
+): { kind: 'question' | 'step' | 'item' | 'revision' | 'lesson'; itemId?: string; questionId?: string; domain?: Domain; title: string } | undefined {
   const m = taskMeta(state, taskId);
   if (m.revision) {
     const q = m.revision.question ? state.questions?.find((x) => x.id === m.revision!.id) : undefined;
@@ -293,6 +294,7 @@ export function studyLink(
   if (!v) return undefined;
   if (v.goal.questionId) return { kind: 'question', title: v.title, domain: v.domain };
   if (v.goal.subItemId) return { kind: 'step', itemId: v.goal.itemId, domain: v.domain, title: v.title };
+  if (v.lesson) return { kind: 'lesson', itemId: v.goal.itemId, domain: v.domain, title: v.title };
   return { kind: 'item', itemId: v.goal.itemId, domain: v.domain, title: v.title };
 }
 
@@ -316,6 +318,7 @@ export function tickGoal(state: AppState, goalId: string, done: boolean, day: Da
   const when = day < ctx.today ? day : ctx.today;
   if (v.goal.questionId) return done ? answerQuestionOn(state, v.goal.questionId, when, ctx) : setAnswered(state, v.goal.questionId, false, ctx);
   if (v.goal.subItemId && v.subItem) return toggleSubItem(state, v.goal.itemId, v.goal.subItemId, done ? onDay(when, ctx) : ctx);
+  if (v.lesson) return setRound(state, v, done, ctx, onDay(when, ctx));
   throw new ActionError(done ? `Log work on “${v.title}” to complete it.` : `“${v.title}” is done because work was logged on it.`);
 }
 

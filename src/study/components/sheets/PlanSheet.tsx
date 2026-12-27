@@ -8,6 +8,8 @@ import { evaluateGoals, periodStart, type GoalView } from '../../engine/plan';
 import { addDays, addMonths, formatDay, monthYear, startOfWeek } from '../../lib/date';
 import { cn } from '../../lib/cn';
 import { Button, Field, Modal } from '../ui';
+import { lineOf } from '../../engine/lessonGoals';
+import { LectureSheet } from '../lectures';
 import { GoalWhen, GoalStatusBadge, StepChecklist, WHOLE } from '../planner';
 
 interface Option {
@@ -105,6 +107,7 @@ function Hint({ children }: { children: ReactNode }) {
 
 /** Add an item, a sub-item or a question to the plan: a day, a date, a week or a month. */
 export function PlanSheet(props: { itemId?: string; subItemId?: string; goalId?: string; questionId?: string }) {
+  if (props.itemId && !props.subItemId && lineOf(props.itemId)) return <LectureSheet lessonId={props.itemId} goalId={props.goalId} />;
   return props.questionId ? <QuestionPlan questionId={props.questionId} goalId={props.goalId} /> : <ItemPlan itemId={props.itemId ?? ''} subItemId={props.subItemId} goalId={props.goalId} />;
 }
 

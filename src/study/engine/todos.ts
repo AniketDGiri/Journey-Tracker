@@ -4,6 +4,9 @@ import { emptyDayPlan, type DayPlan, type PlanTask } from '../domain/productivit
 import { uid } from '../lib/id';
 import { ActionError, moveGoal, planRevisions, type Ctx } from './actions';
 import { planQuestionRevisions } from './questions';
+import { NOTES_MIN, WATCH_MIN } from '../domain/coursePlan';
+import { lessonGoals, lessonProgress, roundMinutes } from './coursePlan';
+import { isLessonGoal, lineOf } from './lessonGoals';
 import { evaluateGoals } from './plan';
 import { carryOver, dayBlocks, dayPlan, prodOf, setOutcome, updateTask, writeDayBlocks } from './productivity';
 
@@ -315,6 +318,15 @@ export function taskForGoal(state: AppState, day: DayKey, goalId: string): PlanT
   return dayPlan(state, day).tasks.find((t) => meta[t.id]?.goal === goalId);
 }
 
+/** A planned lecture takes 50 minutes; its last round only what is left after the rounds before it. */
+function lessonMinutes(state: AppState, goalId: string, id: string, ctx: Ctx): number {
+  const line = lineOf(id)!;
+  const p = lessonProgress(state, line, ctx.today);
+  const open = lessonGoals(state, ctx.today).filter((v) => v.goal.itemId === id && v.status === 'open');
+  const before = Math.max(0, open.findIndex((v) => v.goal.id === goalId));
+  return roundMinutes({ ...p, watched: Math.min(p.watchTotal, p.watched + before * WATCH_MIN), noted: Math.min(p.notesTotal, p.noted + before * NOTES_MIN) }) || WATCH_MIN + NOTES_MIN;
+}
+
 /**
  * Makes a study goal (Week Plan) one of the day's tasks, so it can be ranked, made a top task and
  * put on the clock. Its done-ness stays the goal's (see dayPlan). `at` places it in the ranking.
@@ -326,7 +338,7 @@ export function linkStudyGoal(state: AppState, day: DayKey, goalId: string, ctx:
     const view = evaluateGoals(state, ctx.today).find((v) => v.goal.id === goalId);
     if (!view) throw new ActionError('That study goal is no longer planned.');
     const title = clip(view.parent ? `${view.title} · ${view.parent}` : view.title);
-    task = { id: uid('task'), title, min: 30, done: false };
+    task = { id: uid('task'), title, min: view.lesson ? lessonMinutes(state, goalId, view.goal.itemId, ctx) : 30, done: false };
     const t = task;
     next = editDay(next, day, ctx, (d) => ({ ...d, tasks: [...d.tasks, t] }));
     next = withTodos(next, (s) => setMeta(s, t.id, { goal: goalId }));
@@ -504,6 +516,12 @@ export function linkPlanned(prev: AppState, next: AppState, ctx: Ctx): AppState 
     }
   }
   let out = next;
+  // A lecture taken out of the plan leaves the Planner too.
+  if (prev.goals !== next.goals) {
+    const kept = new Set(next.goals.map((g) => g.id));
+    const gone = new Set(prev.goals.filter((g) => isLessonGoal(g) && !kept.has(g.id)).map((g) => g.id));
+    if (gone.size) out = dropLinks(out, staleLinks(out, '', (m) => !!m.goal && gone.has(m.goal)), ctx);
+  }
   for (const w of wanted) {
     try {
       if (w.goal) {

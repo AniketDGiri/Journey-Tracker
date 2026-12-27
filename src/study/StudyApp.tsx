@@ -26,6 +26,7 @@ import { CaptureSheet } from './components/sheets/CaptureSheet';
 import { BossSheet } from './components/sheets/BossSheet';
 import { TopicSheet } from './components/sheets/TopicSheet';
 import { PlanSheet } from './components/sheets/PlanSheet';
+import { LectureSheet } from './components/lectures';
 import { WorkoutLogSheet } from './components/sheets/WorkoutLogSheet';
 import { Workout } from './views/Workout';
 import { Nutrition } from './views/Nutrition';
@@ -80,6 +81,8 @@ function Sheets() {
       return <TopicSheet domain={sheet.domain} topicId={sheet.topicId} />;
     case 'plan':
       return <PlanSheet key={`${sheet.questionId ?? sheet.itemId}-${sheet.subItemId}-${sheet.goalId}`} itemId={sheet.itemId} subItemId={sheet.subItemId} goalId={sheet.goalId} questionId={sheet.questionId} />;
+    case 'lecture':
+      return <LectureSheet key={`${sheet.lessonId}-${sheet.goalId}-${sheet.day}`} lessonId={sheet.lessonId} day={sheet.day} week={sheet.week} goalId={sheet.goalId} />;
     case 'capture':
       return <CaptureSheet />;
     case 'workout-log':

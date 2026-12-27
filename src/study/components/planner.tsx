@@ -11,6 +11,7 @@ import { useFollowToday } from '../lib/followToday';
 import { cn } from '../lib/cn';
 import { Badge, Bar, Button, Empty, Segmented } from './ui';
 import { DomainTag } from './bits';
+import { LectureMeta, RoundButtons } from './lectures';
 import { setAnswered } from '../engine/questions';
 import { useOpenQuestions } from '../lib/workspaceTab';
 
@@ -182,9 +183,15 @@ export function GoalRow({ view, compact }: { view: GoalView; compact?: boolean }
         <span className="flex items-center gap-2 text-[11px] text-ink-muted">
           {view.domain && <DomainTag domain={view.domain} />}
           {question && <span>Question</span>}
+          {view.lesson && <LectureMeta id={goal.itemId} />}
           {view.parent && <span className="truncate">in {view.parent}</span>}
           {!compact && goal.period !== 'day' && <GoalWhen view={view} />}
         </span>
+        {view.lesson && status !== 'missed' && view.windowStart <= today && (
+          <div className="mt-1.5">
+            <RoundButtons view={view} />
+          </div>
+        )}
       </div>
       {isSub && subItem && item && (
         <DoneOnButton
@@ -201,7 +208,7 @@ export function GoalRow({ view, compact }: { view: GoalView; compact?: boolean }
         <Button size="sm" variant="secondary" onClick={() => act((s, ctx) => moveGoal(s, goal.id, 'day', today, ctx), { success: 'Moved to today' })}>
           Move to today
         </Button>
-      ) : !isSub && item ? (
+      ) : !isSub && item && !view.lesson ? (
         <Button size="sm" variant="secondary" onClick={() => open({ type: 'log', domain: item.domain, itemId: item.id })}>
           Log
         </Button>
