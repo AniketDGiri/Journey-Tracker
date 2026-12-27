@@ -28,7 +28,8 @@ import {
   type PlanScore,
   type StudyLog,
 } from '../domain/coursePlan';
-import { addDays, studyWeekday } from '../lib/date';
+import { lectureDay } from '../domain/retention';
+import { addDays } from '../lib/date';
 import { uid } from '../lib/id';
 import { ActionError, activity, addGoal, logProgress, reviewItem, type Ctx } from './actions';
 import { allLines, courseLogOf, isLessonGoal, lineOf, myLecturesOf } from './lessonGoals';
@@ -306,12 +307,12 @@ export const roundMinutes = (p: LessonProgress): number => Math.min(WATCH_MIN, p
 
 /**
  * The days a lesson lands on when planned from `day` for `count` days. The first is the day you
- * picked, whatever it is; the rest skip weekends. Days that already have this lesson are skipped.
+ * picked; the rest skip Fridays and weekends. Days that already have this lesson are skipped.
  */
 export function lessonDays(state: AppState, id: string, day: DayKey, count: number): DayKey[] {
   const taken = new Set(state.goals.filter((g) => g.itemId === id && g.period === 'day' && isLessonGoal(g)).map((g) => g.start));
   const out: DayKey[] = [];
-  for (let d = day, i = 0; out.length < count && i < 400; d = addDays(d, 1), i++) if (!taken.has(d) && (d === day || studyWeekday(d) === d)) out.push(d);
+  for (let d = day, i = 0; out.length < count && i < 400; d = addDays(d, 1), i++) if (!taken.has(d) && (d === day || lectureDay(d) === d)) out.push(d);
   return out;
 }
 

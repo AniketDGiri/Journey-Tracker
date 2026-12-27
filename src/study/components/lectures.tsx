@@ -7,7 +7,8 @@ import { lineOf, myLecturesOf, myLines } from '../engine/lessonGoals';
 import { moveGoal, onDay, removeGoal } from '../engine/actions';
 import type { GoalView } from '../engine/plan';
 import { fmtMin } from '../engine/studytime';
-import { addDays, formatDay, shortWeekday, startOfWeek, studyWeekday } from '../lib/date';
+import { isDesignDay, lectureDay } from '../domain/retention';
+import { addDays, formatDay, shortWeekday, startOfWeek } from '../lib/date';
 import { cn } from '../lib/cn';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
@@ -313,7 +314,7 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
   const { close } = useUI();
   const [picked, setPicked] = useState(lessonId);
   const [period, setPeriod] = useState<'day' | 'week'>(week ? 'week' : 'day');
-  const [day, setDay] = useState<DayKey>(initial && initial >= today ? initial : studyWeekday(today));
+  const [day, setDay] = useState<DayKey>(initial && initial >= today && !isDesignDay(initial) ? initial : lectureDay(initial && initial >= today ? initial : today));
   const [count, setCount] = useState(1);
   const line = picked ? lineOf(state, picked) : undefined;
   const moving = goalId ? state.goals.find((g) => g.id === goalId) : undefined;
@@ -321,14 +322,15 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
   const max = p ? Math.max(1, roundsLeft(p)) : 1;
   const n = Math.min(count, max);
   const finished = !!p && p.left <= 0;
-  const valid = !!day && (period === 'week' ? startOfWeek(day) >= startOfWeek(today) : day >= today);
+  const friday = period === 'day' && !!day && isDesignDay(day);
+  const valid = !!day && !friday && (period === 'week' ? startOfWeek(day) >= startOfWeek(today) : day >= today);
   const days = line && valid && period === 'day' && !moving ? (n === 1 ? [day] : lessonDays(state, line.id, day, n)) : [];
   const planned = line ? lessonGoals(state, today).filter((v) => v.goal.itemId === line.id && v.goal.id !== goalId && v.status !== 'done' && v.windowEnd >= today) : [];
-  const next = studyWeekday(addDays(today, 1));
+  const next = lectureDay(addDays(today, 1));
   const chips: { label: string; period: 'day' | 'week'; day: DayKey }[] = [
-    { label: 'Today', period: 'day', day: today },
+    ...(isDesignDay(today) ? [] : [{ label: 'Today', period: 'day' as const, day: today }]),
     { label: dayName(next, today), period: 'day', day: next },
-    { label: 'Any day this week', period: 'week', day: today },
+    ...(isDesignDay(today) ? [] : [{ label: 'Any day this week', period: 'week' as const, day: today }]),
     { label: 'Any day next week', period: 'week', day: addDays(startOfWeek(today), 7) },
   ];
   const isOn = (c: (typeof chips)[number]) => c.period === period && (period === 'week' ? startOfWeek(c.day) === startOfWeek(day) : c.day === day);
@@ -415,6 +417,11 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
                 }}
               />
             </Field>
+            {friday && (
+              <p role="alert" className="mt-2 text-xs text-ember-soft">
+                Fridays are for designing, not lectures. Pick another day.
+              </p>
+            )}
           </div>
         </fieldset>
 

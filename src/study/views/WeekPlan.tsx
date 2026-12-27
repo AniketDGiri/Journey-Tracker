@@ -16,6 +16,7 @@ import { ItemPicker } from '../components/ItemPicker';
 import { DomainTag } from '../components/bits';
 import { SystemTag, SystemWindow } from '../components/system';
 import { lineOf } from '../engine/lessonGoals';
+import { isDesignDay } from '../domain/retention';
 
 /**
  * Week Plan: decide ahead which items you'll do on which day, and see your revisions.
@@ -303,7 +304,7 @@ function DayCard({ day, all, onOpen, onAdd }: { day: DayKey; all: GoalView[]; on
         </ul>
       )}
       {!past && <AddButton onClick={() => onAdd('day', day)}>Plan an item</AddButton>}
-      {!past && <AddButton onClick={() => open({ type: 'lecture', day })}>Plan a lecture</AddButton>}
+      {!past && (isDesignDay(day) ? <p className="text-[11px] text-ink-muted">System Design: a practice design, no lecture</p> : <AddButton onClick={() => open({ type: 'lecture', day })}>Plan a lecture</AddButton>)}
       <footer className="mt-auto flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[11px] text-ink-muted">
         <span>{quests.length ? plural(quests.length, 'quest') : 'No quests'}</span>
         {day <= today && quests.length > 0 && <span className={cn('num', done === quests.length ? 'text-jade' : 'text-ink-soft')}>{done}/{quests.length}</span>}
@@ -612,9 +613,10 @@ function DayView({ day, onAdd }: { day: DayKey; onAdd: (p: GoalPeriod, d: DayKey
           {!past && (
             <div className="flex flex-col gap-2 sm:flex-row">
               <AddButton onClick={() => onAdd('day', day)}>Plan an item for this day</AddButton>
-              <AddButton onClick={() => open({ type: 'lecture', day })}>Plan a lecture for this day</AddButton>
+              {!isDesignDay(day) && <AddButton onClick={() => open({ type: 'lecture', day })}>Plan a lecture for this day</AddButton>}
             </div>
           )}
+          {!past && isDesignDay(day) && <p className="mt-2 text-xs text-ink-muted">System Design on Friday is a practice design, not a lecture. It’s on your Today list that day.</p>}
           {rest && <p className="mt-2 text-[11px] text-ink-muted">Rest day: unfinished quests cost nothing.</p>}
           {longer.length > 0 && (
             <>

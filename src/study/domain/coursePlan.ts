@@ -14,7 +14,7 @@ import { LECTURE_LADDER } from './retention';
 
 export const PLAN_TOPIC_ID = 'hld-course-plan';
 export const PLAN_TOPIC_NAME = 'AlgoCamp course plan';
-const CARD_PREFIX = 'hld:cp-';
+export const CARD_PREFIX = 'hld:cp-';
 
 /** Gaps between revisions of a plan card: day 3, 14, 30 and 90. After those it is in Keep fresh. */
 export const PLAN_INTERVALS = LECTURE_LADDER.intervals;

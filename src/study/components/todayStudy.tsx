@@ -3,9 +3,10 @@ import { ArrowRight, Check, Coffee, RotateCcw } from 'lucide-react';
 import type { Domain } from '../domain/types';
 import { DOMAIN_META } from '../domain/catalog';
 import { NOTES_MIN, WATCH_MIN } from '../domain/coursePlan';
-import { dsaFocus, studyDay } from '../domain/retention';
+import { dsaFocus, isDesignDay, studyDay } from '../domain/retention';
 import { RECALL_WORD } from '../domain/revisionStrategy';
-import { coursePlanOf, coursePlanView, lessonProgress } from '../engine/coursePlan';
+import { coursePlanView, lessonProgress } from '../engine/coursePlan';
+import { designDayWork } from '../engine/designDay';
 import { evaluateGoals } from '../engine/plan';
 import { mustCatchUp, revisionToday, topicFreshness, type SubjectToday, type TodayRevision } from '../engine/retention';
 import { isLearned } from '../engine/revision';
@@ -112,9 +113,7 @@ export function TodayStudy() {
   const catchUp = mustCatchUp([dsa, hld]);
   const learnedToday = state.items.some((i) => i.domain === 'dsa' && isLearned(i) && i.review.firstStudiedAt === today);
   const lesson = course.current && lessonProgress(state, course.current, today).today;
-  const scores = coursePlanOf(state).scores;
-  const designed = Object.values(scores).some((s) => s.date === today);
-  const design = course.cycle?.fridays.find((f) => !scores[f.id]);
+  const work = isDesignDay(today) && kind !== 'mocks' ? designDayWork(state, today) : undefined;
   const openCourse = (
     <Button size="sm" variant="secondary" onClick={() => openTab('hld', 'course')}>
       Open <ArrowRight size={13} aria-hidden="true" />
@@ -123,7 +122,7 @@ export function TodayStudy() {
 
   return (
     <Panel title="Today">
-      {catchUp && <p className="mb-4 rounded-lg border border-ember/40 bg-ember/[0.07] px-3 py-2.5 text-sm">Several revisions are waiting. Do just the revisions today and leave new learning for tomorrow.</p>}
+      {catchUp && <p className="mb-4 rounded-lg border border-ember/40 bg-ember/[0.07] px-3 py-2.5 text-sm">{work ? 'Several revisions are waiting. Do those first, then only the design.' : 'Several revisions are waiting. Do just the revisions today and leave new learning for tomorrow.'}</p>}
       <div className="grid gap-6 md:grid-cols-2">
         <Subject name={DOMAIN_META.dsa.label} day={dsa}>
           {catchUp ? undefined : kind === 'learn' && goals.length ? (
@@ -155,12 +154,17 @@ export function TodayStudy() {
           )}
         </Subject>
         <Subject name={DOMAIN_META.hld.label} day={hld}>
-          {catchUp ? undefined : kind === 'catch-up' ? (
+          {work ? (
+            <Then
+              done={work.done}
+              title={work.kind === 'mock' ? 'Mock interview' : work.kind === 'again' ? `Design it again: ${work.design.title}` : `Design: ${work.design.title}`}
+              detail={work.kind === 'mock' ? 'No lecture today. Ideally with another person, then score it' : `No lecture today. Blank page first, then ${work.kind === 'again' ? 'check what you missed' : 'score it'}. Asked at ${work.design.seenAt}`}
+              action={openCourse}
+            />
+          ) : catchUp ? undefined : kind === 'catch-up' ? (
             <Then done={false} title="Catch-up week: lectures you left unclear, and a mock on Friday" action={openCourse} />
           ) : kind === 'mocks' ? (
             <Then done={false} title="Revision and mocks: nothing new" action={openCourse} />
-          ) : kind === 'timed' ? (
-            <Then done={designed} title={design ? `Practice design: ${design.title}` : 'Practice design'} detail="From a blank page, then score it" action={openCourse} />
           ) : course.current && lesson ? (
             <Then done={lesson.watch > 0 && lesson.notes > 0} title={course.current.title} detail={`${WATCH_MIN} min watching, ${NOTES_MIN} min notes, questions as you go`} action={openCourse} />
           ) : (

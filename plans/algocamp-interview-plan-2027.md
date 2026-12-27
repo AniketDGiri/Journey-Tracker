@@ -24,10 +24,12 @@ In the app, log each day's watching and notes on the current line. Its bar goes 
 
 | | Monday – Thursday | Friday |
 |---|---|---|
-| First | 20 min: revise something you've already ticked | 30 min: design one system on a blank page |
-| Then | 20 min: watch the current line | 10 min: score it and list your gaps |
-| Then | **30 min: write notes on it** | 20 min: watch the current line |
-| Last | 20 min: understand it deeply | 30 min: write notes on it |
+| First | 20 min: revise something you've already ticked | 20 min: revise, only if something is due |
+| Then | 20 min: watch the current line | 40 min: design one interview question on a blank page |
+| Then | **30 min: write notes on it** | 10 min: score it |
+| Last | 20 min: understand it deeply | 20 min: compare it with a good answer and list your gaps |
+
+**Friday has no lecture.** It is only for designing a system asked in interviews. If every design so far has been tried, design the one you haven't touched for longest again. The app plans no lectures on Fridays.
 
 Stop the lesson at 20 minutes, even in the middle. Continue from there tomorrow.
 
@@ -72,7 +74,7 @@ Topics likely to need extra time: isolation levels, sharding, Kafka delivery gua
 | 20 Sep – 31 Oct | Apply and interview, keeping one mock a week |
 | Nov – Dec | Spare time for a second round and offers |
 
-These dates allow the full time for every line, as if all of it were new. Because you've already seen about half the course, you could finish up to about five weeks earlier and apply from mid-August. If you also skip cycle 7, that becomes mid-July.
+These dates allow the full time for every line, as if all of it were new. With no lectures on Fridays, a full cycle also needs Monday to Thursday of its catch-up week, and cycle 7 needs about two days more. Lectures you've seen before give that time back. Because you've already seen about half the course, you could finish up to about five weeks earlier and apply from mid-August. If you also skip cycle 7, that becomes mid-July.
 
 If you fall five weeks behind instead, skip cycle 7 and you start applying on 27 September, still inside 2027.
 

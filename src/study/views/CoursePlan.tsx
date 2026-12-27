@@ -13,8 +13,11 @@ import { formatDay, formatDayInline, weekday } from '../lib/date';
 import { useWantedQuestion } from '../lib/workspaceTab';
 import { lectureOfQuestion, questionCount } from '../engine/lectureQuestions';
 import { myLines } from '../engine/lessonGoals';
+import { moveGoal } from '../engine/actions';
+import { designDayWork } from '../engine/designDay';
+import { isDesignDay, lectureDay } from '../domain/retention';
 import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, PLAN_LINES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
-import { coursePlanOf, coursePlanView, lessonGoals, lessonProgress, removeLecture, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
+import { coursePlanOf, coursePlanView, lessonDays, lessonGoals, lessonProgress, removeLecture, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
 
 /**
  * System Design → Course: the AlgoCamp plan and the lectures you add, in any order. It shows the lecture you are
@@ -233,12 +236,78 @@ function FridayRow({ design, view }: { design: FridayDesign; view: CoursePlanVie
   );
 }
 
-function CatchupRows({ cycle, view }: { cycle: PlanCycle; view: CoursePlanView }) {
+function MockRow({ cycle }: { cycle: PlanCycle }) {
   const { state, act } = useStore();
+  const mock = `Mock ${PLAN_CYCLES.indexOf(cycle) + 1}`;
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+      <p className="min-w-0 flex-[1_1_180px] text-sm">{mock} on Friday</p>
+      <Score value={coursePlanOf(state).mocks[cycle.id]?.score} label={mock} onChange={(v) => act((s, ctx) => scoreMock(s, cycle.id, v, ctx), { success: v === null ? 'Score cleared' : `Scored ${v} of 5` })} />
+    </li>
+  );
+}
+
+/** Friday: the one thing to design, in place of the current lecture. */
+function DesignDay({ view }: { view: CoursePlanView }) {
+  const { state, act, today } = useStore();
+  const { open } = useUI();
+  const work = designDayWork(state, today);
+  const planned = lessonGoals(state, today).filter((v) => v.goal.period === 'day' && v.goal.start === today && v.status !== 'done');
+  return (
+    <Panel title={work?.kind === 'mock' ? 'Today: mock interview' : 'Today: design a system'}>
+      {!work ? (
+        <p className="text-sm text-ink-soft">Pick any design below and do it again from a blank page.</p>
+      ) : (
+        <>
+          <p className="max-w-2xl text-sm text-ink-soft">
+            {work.done
+              ? 'Done for today. That’s all the System Design for this Friday.'
+              : work.kind === 'mock'
+                ? 'Answer one question out loud in 60 minutes, ideally with another person. Then score it.'
+                : work.kind === 'again'
+                  ? 'You’ve tried every design so far, so design this one again. Use a blank page first, then check what you missed.'
+                  : 'Design it on a blank page in 40 minutes, before opening any notes. Then score yourself and list your gaps.'}
+          </p>
+          {work.kind === 'again' ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <div className="min-w-0 flex-[1_1_180px]">
+                <p className="text-base font-medium">{work.design.title}</p>
+                <p className="text-xs text-ink-muted">Asked at {work.design.seenAt}</p>
+              </div>
+              {work.done ? (
+                <Badge tone="jade">Revised today</Badge>
+              ) : (
+                <Button variant="primary" onClick={() => open({ type: 'focus', only: work.card.id })}>
+                  <RotateCcw size={16} aria-hidden="true" /> Design it again
+                </Button>
+              )}
+            </div>
+          ) : (
+            <ul className="mt-2">{work.kind === 'mock' ? <MockRow cycle={work.cycle} /> : <FridayRow design={work.design} view={view} />}</ul>
+          )}
+        </>
+      )}
+      {planned.map((v) => {
+        const to = lessonDays(state, v.goal.itemId, lectureDay(today), 1)[0];
+        return (
+          <div key={v.goal.id} className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-ember/40 bg-ember/[0.07] px-3 py-2.5">
+            <p className="min-w-0 flex-[1_1_180px] text-sm">{v.title} was planned for today, but Fridays have no lectures.</p>
+            <Button size="sm" onClick={() => act((s, ctx) => moveGoal(s, v.goal.id, 'day', to, ctx), { success: `Moved to ${formatDay(to)}` })}>
+              Move to {formatDay(to)}
+            </Button>
+          </div>
+        );
+      })}
+      {view.current && <p className="mt-4 text-xs text-ink-muted">No lecture today. {view.current.title} continues on Monday.</p>}
+    </Panel>
+  );
+}
+
+function CatchupRows({ cycle, view }: { cycle: PlanCycle; view: CoursePlanView }) {
+  const { act } = useStore();
   const { catchup } = cycle;
   if (!catchup) return null;
   const done = view.catchupDone(cycle);
-  const mock = `Mock ${PLAN_CYCLES.indexOf(cycle) + 1}`;
   return (
     <ul className="divide-y divide-line/60">
       <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
@@ -251,10 +320,7 @@ function CatchupRows({ cycle, view }: { cycle: PlanCycle; view: CoursePlanView }
           </div>
         )}
       </li>
-      <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-        <p className="min-w-0 flex-[1_1_180px] text-sm">{mock} on Friday</p>
-        <Score value={coursePlanOf(state).mocks[cycle.id]?.score} label={mock} onChange={(v) => act((s, ctx) => scoreMock(s, cycle.id, v, ctx), { success: v === null ? 'Score cleared' : `Scored ${v} of 5` })} />
-      </li>
+      <MockRow cycle={cycle} />
     </ul>
   );
 }
@@ -308,6 +374,7 @@ export function CoursePlan() {
   const plannedNow = !!current && lessonGoals(state, today).some((v) => v.goal.itemId === current.id && v.goal.period === 'day' && v.goal.start === today);
   const wd = weekday(today);
   const weekend = wd === 0 || wd === 6;
+  const designDay = isDesignDay(today);
   const mine = myLines(state);
 
   // Sent here for one question: open the part of the page it is in, then bring it into view.
@@ -343,7 +410,7 @@ export function CoursePlan() {
         </p>
       )}
 
-      <Panel title={plannedNow ? 'Planned for today' : 'Your current lecture'}>
+      {designDay ? <DesignDay view={view} /> : <Panel title={plannedNow ? 'Planned for today' : 'Your current lecture'}>
         {current ? (
           <>
             <h2 className="text-2xl font-semibold leading-tight">{current.title}</h2>
@@ -370,7 +437,7 @@ export function CoursePlan() {
         ) : (
           <p className="text-sm text-ink-soft">{view.later.length ? 'Every other line is done. Bring back what you set aside below.' : 'Every lesson is done. From here it’s revision and mocks.'}</p>
         )}
-      </Panel>
+      </Panel>}
 
       <PlannedLectures />
 
@@ -392,7 +459,7 @@ export function CoursePlan() {
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm text-ink-soft">{revised ? `${revised.title}: done for today. One a day is enough.` : 'Nothing to revise today. Use the time for your current lecture.'}</p>
+            <p className="text-sm text-ink-soft">{revised ? `${revised.title}: done for today. One a day is enough.` : `Nothing to revise today. Use the time for ${designDay ? 'today’s design' : 'your current lecture'}.`}</p>
             {revised && (
               <Button size="sm" variant="ghost" onClick={() => act((s, ctx) => undoRevision(s, revised.id, ctx), { success: 'Revision taken back' })}>
                 <Undo2 size={13} aria-hidden="true" /> Undo

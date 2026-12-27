@@ -6,7 +6,8 @@ import { ActionError, moveGoal, planRevisions, removeGoal, type Ctx } from './ac
 import { planQuestionRevisions } from './questions';
 import { NOTES_MIN, WATCH_MIN } from '../domain/coursePlan';
 import { lessonGoals, lessonProgress, roundMinutes } from './coursePlan';
-import { lineOf } from './lessonGoals';
+import { isLessonGoal, lineOf } from './lessonGoals';
+import { isDesignDay, lectureDay } from '../domain/retention';
 import { evaluateGoals } from './plan';
 import { carryOver, dayBlocks, dayPlan, prodOf, removeTask, setOutcome, updateTask, writeDayBlocks } from './productivity';
 
@@ -236,11 +237,23 @@ export function setTaskArea(state: AppState, day: DayKey, id: string, area: Todo
 export function moveTaskToDay(state: AppState, from: DayKey, id: string, to: DayKey, ctx: Ctx): AppState {
   if (from === to) return state;
   const task = findTask(state, from, id);
+  if (!task.done && isDesignDay(to) && isLectureTask(state, id)) throw new ActionError('Fridays are for designing, not lectures. Pick another day.');
   let next = releaseHour(state, from, task, ctx);
   next = editDay(next, from, ctx, (d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== id) }));
   next = editDay(next, to, ctx, (d) => ({ ...d, tasks: [...d.tasks, task] }));
   return task.done ? next : moveLinkedPlan(next, taskMeta(state, id), to, ctx);
 }
+
+function isLectureTask(state: AppState, id: string): boolean {
+  const goal = state.goals.find((g) => g.id === taskMeta(state, id).goal);
+  return !!goal && isLessonGoal(goal);
+}
+
+/** Where a task lands when a whole day moves to `to`: a lecture passes over Friday to Monday. */
+const landsOn = (state: AppState, id: string, to: DayKey): DayKey => (isDesignDay(to) && isLectureTask(state, id) ? lectureDay(to) : to);
+
+/** Lectures among tasks moving to `to` that go to Monday instead. */
+export const passFriday = (state: AppState, tasks: PlanTask[], to: DayKey): number => tasks.filter((t) => landsOn(state, t.id, to) !== to).length;
 
 /** Re-plans the study goal or revision a task stands for onto `to` (kept where it was if it can't be). */
 function moveLinkedPlan(state: AppState, m: TaskMeta, to: DayKey, ctx: Ctx): AppState {
@@ -307,7 +320,7 @@ export function replanCandidates(state: AppState, day: DayKey): PlanTask[] {
 export function replanRest(state: AppState, day: DayKey, to: DayKey, ctx: Ctx): AppState {
   const moving = replanCandidates(state, day);
   if (!moving.length) throw new ActionError('Nothing below the top three is left to move.');
-  return moving.reduce((s, t) => moveTaskToDay(s, day, t.id, to, ctx), state);
+  return moving.reduce((s, t) => moveTaskToDay(s, day, t.id, landsOn(s, t.id, to), ctx), state);
 }
 
 // ── Study goals as tasks ─────────────────────────────────────────────────
@@ -470,7 +483,7 @@ export function carryOverTasks(state: AppState, from: DayKey, to: DayKey, ctx: C
   const meta = todosOf(state).meta;
   const have = new Set(dayPlan(state, to).tasks.map((x) => x.title.toLowerCase()));
   const linked = dayPlan(state, from).tasks.filter((x) => !x.done && (meta[x.id]?.goal || meta[x.id]?.revision) && !have.has(x.title.toLowerCase()));
-  const moved = linked.reduce((s, x) => moveTaskToDay(s, from, x.id, to, ctx), state);
+  const moved = linked.reduce((s, x) => moveTaskToDay(s, from, x.id, landsOn(s, x.id, to), ctx), state);
   const plain = dayPlan(moved, from).tasks.filter((x) => !x.done && !have.has(x.title.toLowerCase()));
   if (!plain.length && linked.length) return moved;
   return copyOpenTasks(moved, from, to, ctx);

@@ -20,7 +20,8 @@ import type {
   ReviewState,
 } from '../domain/types';
 import { RUBRICS, makeItem } from '../domain/catalog';
-import { itemLadder } from '../domain/retention';
+import { isDesignDay, itemLadder } from '../domain/retention';
+import { isLessonGoal } from './lessonGoals';
 import { ladderOf } from './ladders';
 import { lectureOfQuestion } from './lectureQuestions';
 import { ladderProgress } from '../domain/revisionStrategy';
@@ -325,12 +326,18 @@ export function addQuestionGoal(state: AppState, input: { questionId: string; pe
   return { ...state, goals: [...state.goals, goal] };
 }
 
+/** No lecture is planned for a Friday. One planned there earlier stays until it is moved. */
+function checkLectureDay(g: Goal) {
+  if (g.period === 'day' && isLessonGoal(g) && isDesignDay(g.start)) throw new ActionError('Fridays are for designing, not lectures. Pick another day.');
+}
+
 export function addGoal(state: AppState, input: { itemId: string; subItemId?: string; period: GoalPeriod; day: DayKey }, ctx: Ctx): AppState {
   const it = findItem(state, input.itemId);
   if (input.subItemId && !it.subItems?.some((s) => s.id === input.subItemId)) throw new ActionError('That sub-item no longer exists.');
   const start = periodStart(input.period, input.day);
   if (start < periodStart(input.period, ctx.today)) throw new ActionError('Pick today or a future date.');
   const goal: Goal = { id: uid('goal'), itemId: it.id, subItemId: input.subItemId, period: input.period, start, createdAt: ctx.now, createdOn: ctx.today };
+  checkLectureDay(goal);
   if (state.goals.some((g) => samePlan(g, goal))) throw new ActionError('Already planned for that period.');
   return { ...state, goals: [...state.goals, goal] };
 }
@@ -348,6 +355,7 @@ export function moveGoal(state: AppState, goalId: string, period: GoalPeriod, da
   if (!g) throw new ActionError('That goal no longer exists.');
   const start = periodStart(period, day);
   if (start < periodStart(period, ctx.today)) throw new ActionError('Pick today or a future date.');
+  checkLectureDay({ ...g, period, start });
   if (state.goals.some((x) => x.id !== goalId && samePlan(x, { ...g, period, start }))) throw new ActionError('Already planned for that period.');
   // Moving re-commits from today, so earlier work doesn't silently complete it.
   return { ...state, goals: state.goals.map((x) => (x.id === goalId ? { ...x, period, start, createdOn: ctx.today } : x)) };

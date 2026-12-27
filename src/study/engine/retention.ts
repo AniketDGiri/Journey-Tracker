@@ -1,5 +1,5 @@
 import type { AppState, DayKey, Domain, PracticeItem, RecallQuality, ReviewState } from '../domain/types';
-import { CATCH_UP_OVER, FRESH_DAYS } from '../domain/retention';
+import { CATCH_UP_OVER, FRESH_DAYS, isDesignDay } from '../domain/retention';
 import { isPlanCard } from '../domain/coursePlan';
 import { hiddenTopicIds } from '../domain/tracks';
 import { diffDays, studyWeekday } from '../lib/date';
@@ -83,8 +83,8 @@ export function revisionToday(state: AppState, today: DayKey, domain: StudySubje
     } else waiting.push(e);
   }
 
-  // Room left: DSA fills the day, System Design only when nothing else came up.
-  const want = studyWeekday(today) !== today || waiting.length ? 0 : domain === 'dsa' ? room : due.length + done.length ? 0 : 1;
+  // Room left: DSA fills the day, System Design only when nothing else came up, and not on Friday: that time is for a design.
+  const want = studyWeekday(today) !== today || waiting.length ? 0 : domain === 'dsa' ? room : due.length + done.length || isDesignDay(today) ? 0 : 1;
   if (want > 0) todo.push(...keepFresh(items, today).slice(0, want).map((i) => ofItem(i, true)));
   return { todo, waiting, done };
 }

@@ -1,5 +1,5 @@
 import type { DayKey, Domain, PracticeItem } from './types';
-import { diffDays, weekday } from '../lib/date';
+import { addDays, diffDays, studyWeekday, weekday } from '../lib/date';
 
 /**
  * The study plan agreed on 2026-12-27: remembering comes before new learning.
@@ -68,6 +68,11 @@ export function studyDay(day: DayKey): StudyDay {
   if (week >= MOCKS_FROM && week < MOCKS_END) return 'mocks';
   return wd === 5 ? 'timed' : wd === 4 ? 'practice' : 'learn';
 }
+
+/** Friday: System Design is one interview question from a blank page, never a lecture. */
+export const isDesignDay = (day: DayKey): boolean => weekday(day) === 5;
+/** `day`, or the Monday after when it is a Friday or on a weekend. */
+export const lectureDay = (day: DayKey): DayKey => (isDesignDay(day) ? addDays(day, 3) : studyWeekday(day));
 
 /** What the DSA hour is for. */
 export function dsaFocus(day: DayKey): string {

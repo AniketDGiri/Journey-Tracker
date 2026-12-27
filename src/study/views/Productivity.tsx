@@ -52,7 +52,7 @@ function GuidedReviewButton({ kind, day }: { kind: 'week' | 'month'; day: DayKey
     </Button>
   );
 }
-import { addTodo, adhocOn, carryOverTasks, replanCandidates, replanRest, taskStart } from '../engine/todos';
+import { addTodo, adhocOn, carryOverTasks, passFriday, replanCandidates, replanRest, taskStart } from '../engine/todos';
 import { MAIN_TASKS, type TodoArea } from '../domain/todos';
 
 type Tab = 'day' | 'week' | 'month' | 'status';
@@ -503,7 +503,7 @@ function TaskPanel({ day }: { day: DayKey }) {
             (confirmMove ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-ink-soft">
-                  Move {rest.length} unfinished task{rest.length === 1 ? '' : 's'} below the top 3 to {formatDay(addDays(day, 1), today).toLowerCase()}?
+                  Move {rest.length} unfinished task{rest.length === 1 ? '' : 's'} below the top 3 to {formatDay(addDays(day, 1), today).toLowerCase()}?{passFriday(state, rest, addDays(day, 1)) > 0 && ' Lectures go to Monday, because Friday is for designing.'}
                 </span>
                 <Button
                   size="xs"

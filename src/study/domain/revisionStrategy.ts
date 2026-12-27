@@ -156,7 +156,7 @@ export const WEEKLY_CYCLE: [string, string][] = [
   ['Mon', 'Revise, then a new DSA concept with an easy problem, and the lecture'],
   ['Tue–Wed', 'Revise, then one new DSA problem, and the lecture'],
   ['Thu', 'Solve the day’s DSA revisions again in full, and the lecture'],
-  ['Fri', 'DSA revisions with a timer, and a practice design'],
+  ['Fri', 'DSA revisions with a timer, and one System Design interview question from a blank page. No lecture'],
   ['Weekend', 'Free'],
 ];
 
@@ -165,6 +165,6 @@ export const DAY_SPLIT: [string, number, string][] = [
   ['DSA revision', 30, 'One or two problems, 15 minutes each.'],
   ['New DSA problem', 60, 'On Thursday and Friday, solve older ones again instead.'],
   ['System Design revision', 20, 'One lecture with its questions.'],
-  ['Lecture and notes', 50, '20 minutes watching, 30 minutes of notes, adding questions as you go.'],
-  ['Dig deeper', 20, 'Answer those questions, or revise one you missed.'],
+  ['Lecture and notes', 50, '20 minutes watching, 30 minutes of notes, adding questions as you go. On Friday, design a system instead: 40 minutes on a blank page, 10 to score it.'],
+  ['Dig deeper', 20, 'Answer those questions, or revise one you missed. On Friday, compare your design with a good answer and list your gaps.'],
 ];
