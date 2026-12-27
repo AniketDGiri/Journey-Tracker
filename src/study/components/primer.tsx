@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { BookOpen, Check, ChevronDown, ExternalLink } from 'lucide-react';
-import { PRIMER_OPTIONAL, PRIMER_READS, PRIMER_SKIP, PRIMER_URL, readBelongsTo, type PrimerPart, type PrimerRead } from '../domain/primer';
+import { PRIMER_OPTIONAL, PRIMER_READS, PRIMER_SKIP, PRIMER_URL, learnMinutes, readBelongsTo, type PrimerPart, type PrimerRead } from '../domain/primer';
 import { primerOf, setRead } from '../engine/primer';
+import { fmtMin } from '../engine/studytime';
 import { cn } from '../lib/cn';
 import { useStore } from '../store/AppStore';
 import { Badge, Panel } from './ui';
@@ -45,18 +46,19 @@ function ReadRow({ r, where }: { r: PrimerRead; where?: boolean }) {
 }
 
 /** The readings of one lecture or design. Closed to one line unless `open`. */
-export function PrimerReads({ reads, title, open: startOpen = false }: { reads: PrimerRead[]; title: string; open?: boolean }) {
+export function PrimerReads({ reads, title, open: startOpen = false, counted }: { reads: PrimerRead[]; title: string; open?: boolean; counted?: boolean }) {
   const { state } = useStore();
   const [open, setOpen] = useState(startOpen);
   if (!reads.length) return null;
   const read = primerOf(state).read;
   const n = reads.filter((r) => read[r.id]).length;
+  const min = reads.reduce((t, r) => t + r.minutes, 0);
   return (
     <div className="w-full">
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex min-h-8 items-center gap-1.5 text-left text-xs text-ink-soft hover:text-violet-soft">
         <BookOpen size={13} className="shrink-0" aria-hidden="true" />
         <span>
-          {title} · <span className="num">{reads.reduce((t, r) => t + r.minutes, 0)}</span> min{n > 0 && (n === reads.length ? ' · read' : ` · ${n} read`)}
+          {title} · <span className="num">{min}</span> min{counted && ` to read, about ${fmtMin(learnMinutes(min))} with notes and practice`}{n > 0 && (n === reads.length ? ' · read' : ` · ${n} read`)}
         </span>
         <ChevronDown size={13} className={cn('shrink-0 text-ink-muted transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </button>
@@ -107,7 +109,7 @@ export function PrimerPanel() {
         <ChevronDown size={15} className={cn('shrink-0 text-ink-muted transition-transform', open && 'rotate-180')} aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium">What to read, and what to skip</span>
-          <span className="block text-xs text-ink-muted">No extra study time. Each part comes up with the lecture or design it helps.</span>
+          <span className="block text-xs text-ink-muted">Each part comes up with the lecture or design it helps. A lecture’s sessions include time to understand it, take notes and try it yourself.</span>
         </span>
         {n > 0 && <Badge tone="jade">{n} read</Badge>}
       </button>

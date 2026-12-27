@@ -41,13 +41,13 @@ export interface StageDef {
 const phaseName = (key: string) => SD_PHASES.find((p) => p.key === key)!.name.replace(/^Phase \d+ · /, '');
 
 const LEVELS: [name: string, designs: number, due: DayKey][] = [
-  ['Apprentice', 1, '2027-01-31'],
-  ['Builder', 3, '2027-03-07'],
-  ['Integrator', 6, '2027-04-11'],
-  ['Distributed Thinker', 9, '2027-05-16'],
-  ['Scaler', 13, '2027-06-20'],
-  ['Architect', 16, '2027-07-25'],
-  ['Senior Architect', 17, '2027-08-22'],
+  ['Apprentice', 1, '2027-03-09'],
+  ['Builder', 3, '2027-05-04'],
+  ['Integrator', 6, '2027-07-05'],
+  ['Distributed Thinker', 9, '2027-08-23'],
+  ['Scaler', 13, '2027-11-03'],
+  ['Architect', 16, '2027-12-14'],
+  ['Senior Architect', 17, '2027-12-31'],
 ];
 /** A cycle's worth of lectures a level, counted over the whole course so they can be taken in any order. */
 export const HLD_STAGES: StageDef[] = [
@@ -55,7 +55,7 @@ export const HLD_STAGES: StageDef[] = [
     const lectures = PLAN_CYCLES.slice(0, n + 1).reduce((a, c) => a + c.lines.length, 0);
     return { id: `hld-l${n + 1}`, track: 'hld', name, tag: `Level ${n + 1}`, blurb: `Finish ${lectures} lectures in all. Any lecture counts, in any order.`, topicIds: [], level: { lectures, designs, due } };
   }),
-  { id: 'hld-final', track: 'hld', name: 'Interview ready', tag: 'Final', blurb: 'Score 4 or more in three mock interviews.', topicIds: [], mocks: { count: 3, min: 4, due: '2027-09-19' }, final: true },
+  { id: 'hld-final', track: 'hld', name: 'Interview ready', tag: 'Final', blurb: 'Score 4 or more in three mock interviews.', topicIds: [], mocks: { count: 3, min: 4, due: '2027-09-26' }, final: true },
 ];
 
 /** The stages System Design had before the course became the plan: only used to take their XP back when their work is undone. */

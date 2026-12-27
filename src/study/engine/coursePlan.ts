@@ -21,13 +21,13 @@ import {
   isPlanCard,
   mockTitle,
   myLectureId,
-  notesFor,
   type CoursePlanState,
   type PlanCycle,
   type PlanLine,
   type PlanScore,
   type StudyLog,
 } from '../domain/coursePlan';
+import { readingMinutes, sessionsFor } from '../domain/primer';
 import { lectureDay } from '../domain/retention';
 import { addDays } from '../lib/date';
 import { uid } from '../lib/id';
@@ -152,6 +152,9 @@ export function scoreMock(state: AppState, id: string, score: number | null, ctx
 // ── Time on a lesson ─────────────────────────────────────────────────────
 
 export interface LessonProgress {
+  /** Length of its video, and the reading that goes with it. The totals below also hold the time to take them in. */
+  video: number;
+  reading: number;
   watched: number;
   watchTotal: number;
   noted: number;
@@ -173,11 +176,15 @@ export function lessonProgress(state: AppState, line: PlanLine, today: DayKey): 
   const sum = (kind: StudyLog['kind'], day?: DayKey) => entries.reduce((t, e) => (e.kind === kind && (!day || e.date === day) ? t + e.min : t), 0);
   const card = cardOf(state, line.id);
   const done = !!card && isLearned(card);
-  const watchTotal = log.lengths[line.id] ?? line.minutes;
-  const notesTotal = notesFor(watchTotal);
+  const video = log.lengths[line.id] ?? line.minutes;
+  const sessions = sessionsFor(line.id, video);
+  const watchTotal = sessions * WATCH_MIN;
+  const notesTotal = sessions * NOTES_MIN;
   const watched = done ? watchTotal : Math.min(watchTotal, sum('watch'));
   const noted = done ? notesTotal : Math.min(notesTotal, sum('notes'));
   return {
+    video,
+    reading: readingMinutes(line.id),
     watched,
     watchTotal,
     noted,
@@ -299,7 +306,7 @@ export function removeLecture(state: AppState, id: string, ctx: Ctx): AppState {
 
 // ── Planning a lesson ────────────────────────────────────────────────────
 
-/** A lesson as sessions of 20 minutes watching and 30 minutes of notes; the last one can be shorter. */
+/** A lesson as sessions of 20 minutes watching or reading and 30 minutes of notes. */
 export function sessionsOf(p: LessonProgress): { watched: boolean; noted: boolean }[] {
   const n = Math.max(1, Math.ceil(p.watchTotal / WATCH_MIN), Math.ceil(p.notesTotal / NOTES_MIN));
   return Array.from({ length: n }, (_, i) => ({

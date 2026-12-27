@@ -14,23 +14,28 @@ import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { Button, Field, Modal } from './ui';
 
+/** Lectures are Monday to Thursday. */
+const LECTURE_DAYS = 4;
+
 /**
  * System Design lectures wherever work is planned: Quests, Week Plan, the Planner and To-do.
  * A planned lecture is one round, 20 minutes watching and 30 minutes of notes (engine/lessonGoals).
  */
 
-/** "Video 1h 40m + notes 2h 30m = 4h 10m · 5 days". */
+/** "8 sessions = 6h 40m, about 2 weeks · video 1h 20m, Primer 22 min". */
 export function LessonTime({ p }: { p: LessonProgress }) {
-  const days = Math.ceil(p.watchTotal / WATCH_MIN);
+  const n = sessionsOf(p).length;
+  const weeks = Math.ceil(n / LECTURE_DAYS);
   return (
     <>
-      Video {p.estimated && 'about '}
-      {fmtMin(p.watchTotal)} + notes {fmtMin(p.notesTotal)} = <span className="font-medium text-ink-soft">{fmtMin(p.watchTotal + p.notesTotal)}</span> · {days} day{days === 1 ? '' : 's'}
+      {n} session{n === 1 ? '' : 's'} = <span className="font-medium text-ink-soft">{fmtMin(p.watchTotal + p.notesTotal)}</span>, {n < LECTURE_DAYS ? `${n} day${n === 1 ? '' : 's'}` : `about ${weeks} week${weeks === 1 ? '' : 's'}`} · video {p.estimated && 'about '}
+      {fmtMin(p.video)}
+      {p.reading > 0 && `, Primer ${p.reading} min`}
     </>
   );
 }
 
-/** One box per session: left half for 20 minutes watched, right half for 30 minutes of notes. Both make it green. */
+/** One box per session: left half for 20 minutes watched or read, right half for 30 minutes of notes. Both make it green. */
 export function SessionBoxes({ p, title, big }: { p: LessonProgress; title: string; big?: boolean }) {
   const list = sessionsOf(p);
   const done = list.filter((s) => s.watched && s.noted).length;
@@ -43,7 +48,7 @@ export function SessionBoxes({ p, title, big }: { p: LessonProgress; title: stri
           return (
             <span
               key={i}
-              title={`Session ${i + 1}: ${full ? 'done' : s.watched ? 'watched, notes left' : s.noted ? 'notes written, watching left' : 'not started'}`}
+              title={`Session ${i + 1}: ${full ? 'done' : s.watched ? 'watched or read, notes left' : s.noted ? 'notes written, watching left' : 'not started'}`}
               className={cn('flex shrink-0 overflow-hidden rounded border', big ? 'h-8 w-8' : 'h-5 w-5', full ? 'items-center justify-center border-jade bg-jade text-black' : s.watched || s.noted ? 'border-violet-soft' : 'border-line-strong bg-surface-2')}
             >
               {full ? (
@@ -75,7 +80,7 @@ export function LessonLog({ line, p }: { line: PlanLine; p: LessonProgress }) {
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={watch <= 0} onClick={() => act((s, ctx) => logLesson(s, line.id, 'watch', ctx), { success: `Watched ${watch} min` })}>
-          <Play size={13} className="text-violet-soft" aria-hidden="true" /> {watch > 0 ? `Watched ${watch} min` : 'All watched'}
+          <Play size={13} className="text-violet-soft" aria-hidden="true" /> {watch > 0 ? `${p.reading ? 'Watched or read' : 'Watched'} ${watch} min` : 'All watched'}
         </Button>
         <Button size="sm" disabled={notes <= 0} onClick={() => act((s, ctx) => logLesson(s, line.id, 'notes', ctx), { success: `Notes ${notes} min` })}>
           <NotebookPen size={13} className="text-arc-soft" aria-hidden="true" /> {notes > 0 ? `Wrote notes ${notes} min` : 'Notes finished'}
@@ -94,8 +99,8 @@ export function LessonLog({ line, p }: { line: PlanLine; p: LessonProgress }) {
             if (act((s, ctx) => setLessonLength(s, line.id, Number(length), ctx), { success: 'Length saved' })) setLength('');
           }}
         >
-          <label htmlFor={`len-${line.id}`}>{p.estimated ? (line.own ? 'Length not set, so an hour is assumed. Real length:' : 'The course doesn’t show this length, so it’s a guess. Real length:') : 'You set this length. Change it:'}</label>
-          <input id={`len-${line.id}`} type="number" min={1} max={1200} step={1} value={length} onChange={(e) => setLength(e.target.value)} placeholder={`${p.watchTotal}`} className="st-input num h-8 w-20 py-1 text-xs" />
+          <label htmlFor={`len-${line.id}`}>{p.estimated ? (line.own ? 'Length not set, so an hour is assumed. Real length:' : 'The course doesn’t show this length, so it’s a guess. Real video length:') : 'You set this length. Change it:'}</label>
+          <input id={`len-${line.id}`} type="number" min={1} max={1200} step={1} value={length} onChange={(e) => setLength(e.target.value)} placeholder={`${p.video}`} className="st-input num h-8 w-20 py-1 text-xs" />
           min
           <Button size="sm" type="submit" disabled={!length}>
             Save

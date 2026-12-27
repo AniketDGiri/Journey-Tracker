@@ -23,11 +23,9 @@ export const PLAN_REVISION_DAYS = [3, 14, 30, 90];
 export const isPlanCard = (id: string) => id.startsWith(CARD_PREFIX);
 
 
-/** One day of new learning: 20 minutes of the lesson, then 30 minutes writing notes on it. */
+/** One session, a day of new learning: 20 minutes watching or reading, then 30 minutes of notes on it. */
 export const WATCH_MIN = 20;
 export const NOTES_MIN = 30;
-/** Notes time for a lesson of this many minutes. */
-export const notesFor = (minutes: number) => Math.round((minutes * NOTES_MIN) / WATCH_MIN);
 
 export interface PlanLine {
   /** The card's id once it is ticked. */
@@ -39,8 +37,6 @@ export interface PlanLine {
   minutes: number;
   /** The course doesn't show the length of (some of) it, such as live classes: `minutes` is a guess. */
   estimated?: boolean;
-  /** How many days of watching it takes when it is all new. A guide, not a deadline. */
-  days: number;
   /** Try the design on a blank page before the lesson. */
   tryFirst?: boolean;
   /** A lecture you added yourself. */
@@ -69,8 +65,6 @@ export interface Catchup {
 export interface PlanCycle {
   id: string;
   title: string;
-  /** Latest dates, if everything is new. */
-  when: string;
   lines: PlanLine[];
   fridays: FridayDesign[];
   /** The catch-up week and its mock. The last cycle has none: the revision month follows it. */
@@ -81,7 +75,7 @@ type Length = number | { about: number };
 const about = (minutes: number): Length => ({ about: minutes });
 const lengthOf = (l: Length) => {
   const minutes = typeof l === 'number' ? l : l.about;
-  return { minutes, days: Math.ceil(minutes / WATCH_MIN), ...(typeof l !== 'number' && { estimated: true }) };
+  return { minutes, ...(typeof l !== 'number' && { estimated: true }) };
 };
 const line = (key: string, title: string, length: Length, sections: number[], tryFirst = false): PlanLine => ({ id: CARD_PREFIX + key, title, sections, ...lengthOf(length), ...(tryFirst && { tryFirst }) });
 const friday = (n: number, design: string, title: string, seenAt: string, extra: { note?: string; own?: boolean } = {}): FridayDesign => ({
@@ -97,7 +91,6 @@ export const PLAN_CYCLES: PlanCycle[] = [
   {
     id: 'c1',
     title: 'Foundations',
-    when: '28 Dec – 31 Jan',
     lines: [
       line('estimation', 'Estimation and scalability', about(80), [32, 41]),
       line('load-balancers', 'Load balancers', 51, [38]),
@@ -116,7 +109,6 @@ export const PLAN_CYCLES: PlanCycle[] = [
   {
     id: 'c2',
     title: 'Data and bookings',
-    when: '1 Feb – 7 Mar',
     lines: [
       line('key-value-store', 'Key-value store', 50, [51], true),
       line('databases-2', 'Databases for scale, part 2 (videos 16–28)', 108, [34]),
@@ -134,7 +126,6 @@ export const PLAN_CYCLES: PlanCycle[] = [
   {
     id: 'c3',
     title: 'Messaging and consistency',
-    when: '8 Mar – 11 Apr',
     lines: [
       line('kafka', 'Kafka and async systems', 171, [39]),
       line('news-feed', 'News feed', about(60), [49], true),
@@ -152,7 +143,6 @@ export const PLAN_CYCLES: PlanCycle[] = [
   {
     id: 'c4',
     title: 'Distributed transactions and streaming',
-    when: '12 Apr – 16 May',
     lines: [
       line('chat', 'Chat', about(60), [76], true),
       line('two-phase-commit', 'Distributed transactions and two-phase commit', 80, [63, 64]),
@@ -170,7 +160,6 @@ export const PLAN_CYCLES: PlanCycle[] = [
   {
     id: 'c5',
     title: 'Matching, scheduling and search',
-    when: '17 May – 20 Jun',
     lines: [
       line('top-k', 'Top-K / heavy hitters', 66, [62], true),
       line('elasticsearch', 'Elasticsearch', 56, [67]),
@@ -190,7 +179,6 @@ export const PLAN_CYCLES: PlanCycle[] = [
   {
     id: 'c6',
     title: 'Storage and media',
-    when: '21 Jun – 25 Jul',
     lines: [
       line('web-crawler', 'Web crawler', about(60), [71], true),
       line('raft', 'Raft', 61, [59]),
@@ -209,7 +197,6 @@ export const PLAN_CYCLES: PlanCycle[] = [
   {
     id: 'c7',
     title: 'Patterns, notifications and auctions',
-    when: '26 Jul – 22 Aug',
     lines: [
       line('design-patterns', 'Design patterns for scalable systems', about(100), [46]),
       line('notifications', 'Notification service', 115, [84], true),
@@ -359,6 +346,6 @@ export const isMyLecture = (id: string) => id.startsWith(MY_PREFIX);
 /** What a lecture is taken to last when you don't give its length. */
 export const DEFAULT_LECTURE_MIN = 60;
 export const emptyMyLectures = (at: Iso = ''): MyLecturesState => ({ list: [], progress: {}, at });
-export const myLine = (m: MyLecture): PlanLine => ({ id: m.id, title: m.title, sections: [], minutes: m.minutes, days: Math.ceil(m.minutes / WATCH_MIN), own: true, ...(m.estimated && { estimated: true }), ...(m.link && { link: m.link }) });
+export const myLine = (m: MyLecture): PlanLine => ({ id: m.id, title: m.title, sections: [], minutes: m.minutes, own: true, ...(m.estimated && { estimated: true }), ...(m.link && { link: m.link }) });
 
 export const emptyCoursePlan = (at: Iso = ''): CoursePlanState => ({ scores: {}, mocks: {}, later: {}, catchups: {}, at });

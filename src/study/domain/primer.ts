@@ -1,10 +1,10 @@
 import type { DayKey, Iso } from './types';
-import { PLAN_CYCLES, PLAN_LINES, type PlanLine } from './coursePlan';
+import { NOTES_MIN, PLAN_CYCLES, PLAN_LINES, WATCH_MIN, type PlanLine } from './coursePlan';
 
 /**
  * The System Design Primer (github.com/donnemartin/system-design-primer) as companion reading to the
- * course: each part sits with the lecture or Friday design it helps, and is read in the last 20 minutes
- * of a day. It is not a second syllabus: nothing here is a lecture, counts towards a level or is revised
+ * course: each part sits with the lecture or Friday design it helps, and a lecture's reading is counted
+ * in its sessions. It is not a second syllabus: nothing here is a lecture, counts towards a level or is revised
  * on its own. What it repeats, or gets wrong for today's interviews, is said where you read it.
  */
 
@@ -152,6 +152,21 @@ export const PRIMER_SKIP: PrimerPart[] = [
 ];
 
 export const readsForCard = (card: string): PrimerRead[] => PRIMER_READS.filter((r) => r.card === card);
+
+// ── How long a lecture really takes ──────────────────────────────────────
+
+/** 20 minutes at the desk cover about 15 of video: you pause and go back to understand it. */
+const VIDEO_A_SESSION = 15;
+/** Text read in 10 minutes fills a session: twice that to understand it, then notes and trying it yourself. */
+const READING_A_SESSION = 10;
+
+/** Reading time of the primer parts that go with a lecture. */
+export const readingMinutes = (card: string): number => readsForCard(card).reduce((n, r) => n + r.minutes, 0);
+/** Time to learn a text of this reading time, not just read it. */
+export const learnMinutes = (reading: number): number => Math.round((reading / READING_A_SESSION) * (WATCH_MIN + NOTES_MIN));
+/** Whole sessions a lecture takes when it is new, for this much video. */
+export const sessionsFor = (card: string, video: number): number => Math.max(1, Math.ceil(video / VIDEO_A_SESSION + readingMinutes(card) / READING_A_SESSION - 1e-9));
+
 export const readsForDesign = (design: string): PrimerRead[] => PRIMER_READS.filter((r) => r.design === design);
 
 /** Where a reading belongs, in words. */

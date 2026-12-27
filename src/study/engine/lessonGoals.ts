@@ -1,5 +1,6 @@
 import type { AppState, DayKey, Goal } from '../domain/types';
-import { ALL_LINES, emptyCourseLog, emptyMyLectures, isMyLecture, myLine, notesFor, type CourseLogState, type MyLecturesState, type PlanLine, type StudyLog } from '../domain/coursePlan';
+import { ALL_LINES, emptyCourseLog, emptyMyLectures, isMyLecture, myLine, NOTES_MIN, WATCH_MIN, type CourseLogState, type MyLecturesState, type PlanLine, type StudyLog } from '../domain/coursePlan';
+import { sessionsFor } from '../domain/primer';
 import { endOfMonth, addDays } from '../lib/date';
 
 /**
@@ -70,9 +71,9 @@ export function lessonRounds(state: AppState): Map<string, LessonRound> {
     const line = lineOf(state, id);
     if (!line) continue;
     const entries = [...(log.progress[id] ?? [])].sort((a, b) => a.date.localeCompare(b.date));
-    const total = log.lengths[id] ?? line.minutes;
-    const watchFull = filledOn(entries, 'watch', total);
-    const notesFull = filledOn(entries, 'notes', notesFor(total));
+    const sessions = sessionsFor(id, log.lengths[id] ?? line.minutes);
+    const watchFull = filledOn(entries, 'watch', sessions * WATCH_MIN);
+    const notesFull = filledOn(entries, 'notes', sessions * NOTES_MIN);
     const card = state.items.find((i) => i.id === id);
     const ticked = card && LEARNED.has(card.status) ? ([...state.activity].reverse().find((a) => a.itemId === id && (a.type === 'learn' || a.type === 'solve'))?.date ?? card.review.firstStudiedAt) : undefined;
     const full = watchFull && notesFull ? later(watchFull, notesFull) : undefined;

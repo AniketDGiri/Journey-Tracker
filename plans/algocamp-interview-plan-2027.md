@@ -14,7 +14,7 @@
 4. **Revise it again** 3, 14, 30 and 90 days after that tick, and tick each one.
 5. **Finished early? Start the next line.** Lessons you've seen should go faster, and that moves everything forward.
 
-"Usual days" is how many days of new learning a line takes when it's completely new: 20 minutes of video, then 30 minutes of notes. It's a guide, not a deadline. "About" means the course doesn't show the full length, so I guessed.
+"Sessions" is how many days of new learning a line takes when it's completely new. One session is 20 minutes of watching or reading, then 30 minutes of notes. 20 minutes at your desk cover about 15 minutes of video, because you pause and go back. The Primer reading of a lecture is counted too: 10 minutes of text fills one session, with time to understand it, take notes and try it yourself. These are my estimates, not measurements, so adjust them after the first few lectures. "About" means the course doesn't show the full length, so I guessed.
 
 In the app, log each day's watching and notes on the current line. Each session is one box: half fills for the 20 minutes watched, half for the 30 minutes of notes, and it turns green when both are done. You can take lectures in any order: plan any of them for any day, and it shows in Quests, Week Plan, the Planner and To-do.
 
@@ -31,9 +31,9 @@ In the app, log each day's watching and notes on the current line. Each session 
 
 **Friday has no lecture.** It is only for designing a system asked in interviews. If every design so far has been tried, design the one you haven't touched for longest again. The app plans no lectures on Fridays.
 
-Stop the lesson at 20 minutes, even in the middle. Continue from there tomorrow.
+Stop at 20 minutes, even in the middle. Continue from there tomorrow.
 
-Use the last 20 minutes for the System Design Primer reading that goes with the lecture (section 10), YouTube, an AI tool, a diagram, or explaining the topic aloud. If the topic was easy, work on last Friday's gaps or carry on with the current line.
+Use the last 20 minutes for YouTube, an AI tool, a diagram, or explaining the topic aloud. If the topic was easy, work on last Friday's gaps or carry on with the current line.
 
 In the first few days there's nothing to revise yet. Use that time for the current line.
 
@@ -60,25 +60,27 @@ This will happen often, and the plan expects it. Many videos only give an overvi
 1. **Same week:** use the last 20 minutes of each day. That's 80 minutes a week. Your notes time helps here too.
 2. **Still unclear by Friday:** write the exact question in your Parking Lot, leave the line unticked, and carry on.
 3. **Catch-up week:** come back to it, then tick it.
-4. **Still unclear after that:** drop one item from this list, in order: cycle 7, Google Search, Raft. Your dates stay the same.
+4. **Still unclear after that:** leave it and come back after the mocks. The dates of what follows stay the same.
 
 Topics likely to need extra time: isolation levels, sharding, Kafka delivery guarantees, consistency models, sagas and Raft.
 
 ## 4. The year
 
-| Latest dates | Focus |
+| Dates, if everything is new | Focus |
 |---|---|
-| 28 Dec – 25 Jul | Six 5-week cycles: 4 weeks of learning, then 1 catch-up week |
-| 26 Jul – 22 Aug | Cycle 7: 4 weeks of learning, no catch-up week |
-| 23 Aug – 19 Sep | No new topics. Revision, two mocks a week, resume, referrals |
-| 20 Sep – 31 Oct | Apply and interview, keeping one mock a week |
-| Nov – Dec | Spare time for a second round and offers |
+| 28 Dec – 23 Aug | Cycles 1 to 4, one session a day from Monday to Thursday |
+| 24 Aug – 27 Aug | Start of cycle 5 |
+| 30 Aug – 26 Sep | No new topics. Revision, two mocks a week, resume, referrals |
+| From 27 Sep | Apply and interview, keeping one mock a week, while you do cycle 5 (to 3 Nov) and cycle 6 (to 14 Dec) |
+| 15 Dec – 25 Jan 2028 | Cycle 7, only if you still need it |
 
-These dates allow the full time for every line, as if all of it were new. With no lectures on Fridays, a full cycle also needs Monday to Thursday of its catch-up week, and cycle 7 needs about two days more. Lectures you've seen before give that time back. Because you've already seen about half the course, you could finish up to about five weeks earlier and apply from mid-August. If you also skip cycle 7, that becomes mid-July.
+The six catch-up weeks (every fifth week until the end of July) have no new lectures, so the dates already hold some slack. Holidays are not taken out.
 
-If you fall five weeks behind instead, skip cycle 7 and you start applying on 27 September, still inside 2027.
+**At full time, the whole course doesn't fit before you apply.** It is 186 sessions, and about 116 lecture days fit before September. So apply after cycle 4 and don't wait for the rest. Lectures you've seen before take fewer sessions: tick them as soon as you can explain them, and every later date moves forward. The app works these dates out again each day.
 
-**Notice period:** to have *joined* by 31 December with a 90-day notice period, you need to accept an offer by about the end of September. That needs the mid-July start, so skip cycle 7 if joining by then matters.
+**Before the mocks, bring forward from cycle 5:** Top-K, Uber and Job scheduler. They are asked often, and lectures can be taken in any order. They take 14 sessions, so make room by leaving Two Generals, Saga and CQRS and part of Transactions for later.
+
+**Notice period:** to have *joined* by 31 December with a 90-day notice period, you need to accept an offer by about the end of September. These dates don't allow that if everything is new, so expect an offer by December and joining in early 2028.
 
 ## 5. The checklist
 
@@ -86,15 +88,15 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 *Italic* designs have no dedicated lesson that I could find in the course. Learn them from other resources after you try them.
 
-### Cycle 1: Foundations (28 Dec – 31 Jan)
+### Cycle 1: Foundations (28 Dec – 9 Mar)
 
-| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+| # | Lesson | Video | Total time | Sessions | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | Estimation and scalability | about 1h 20m | 2h | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 2 | Load balancers | 51m | 1h 16m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 3 | URL shortener † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 4 | Rate limiter † | 1h 25m | 2h 8m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 5 | Databases for scale, part 1 (videos 1–15) | 1h 40m | 2h 30m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 1 | Estimation and scalability | about 1h 20m | 6h 40m | 8 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 2 | Load balancers | 51m | 4h 10m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 3 | URL shortener † | about 1h | 5h | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 4 | Rate limiter † | 1h 25m | 5h 50m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 5 | Databases for scale, part 1 (videos 1–15) | 1h 40m | 6h 40m | 8 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -105,14 +107,14 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 **Catch-up week:** Caching strategies, plus mock 1 on Friday ☐
 
-### Cycle 2: Data and bookings (1 Feb – 7 Mar)
+### Cycle 2: Data and bookings (10 Mar – 4 May)
 
-| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+| # | Lesson | Video | Total time | Sessions | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 6 | Key-value store † | 50m | 1h 15m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 7 | Databases for scale, part 2 (videos 16–28) | 1h 48m | 2h 42m | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 8 | Transactions and isolation levels | 2h 37m | 3h 56m | 8 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 9 | Hotel booking † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 6 | Key-value store † | 50m | 4h 10m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 7 | Databases for scale, part 2 (videos 16–28) | 1h 48m | 6h 40m | 8 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 8 | Transactions and isolation levels | 2h 37m | 9h 10m | 11 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 9 | Hotel booking † | about 1h | 3h 20m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -123,14 +125,14 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 **Catch-up week:** Isolation levels and locking, plus mock 2 on Friday ☐
 
-### Cycle 3: Messaging and consistency (8 Mar – 11 Apr)
+### Cycle 3: Messaging and consistency (5 May – 5 Jul)
 
-| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+| # | Lesson | Video | Total time | Sessions | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 10 | Kafka and async systems | 2h 51m | 4h 16m | 9 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 11 | News feed † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 12 | Two Generals and Byzantine problems | 20m | 30m | 1 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 13 | Consistency models | 2h 7m | 3h 10m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 10 | Kafka and async systems | 2h 51m | 10h | 12 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 11 | News feed † | about 1h | 3h 20m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 12 | Two Generals and Byzantine problems | 20m | 1h 40m | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 13 | Consistency models | 2h 7m | 7h 30m | 9 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -141,14 +143,14 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 **Catch-up week:** Timeouts, retries and circuit breakers, plus mock 3 on Friday ☐
 
-### Cycle 4: Distributed transactions and streaming (12 Apr – 16 May)
+### Cycle 4: Distributed transactions and streaming (6 Jul – 23 Aug)
 
-| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+| # | Lesson | Video | Total time | Sessions | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 14 | Chat † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 15 | Distributed transactions and two-phase commit | 1h 20m | 2h | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 16 | Saga and CQRS | 1h 34m | 2h 21m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 17 | Ad click platform † | about 1h 40m | 2h 30m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 14 | Chat † | about 1h | 3h 20m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 15 | Distributed transactions and two-phase commit | 1h 20m | 5h | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 16 | Saga and CQRS | 1h 34m | 5h 50m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 17 | Ad click platform † | about 1h 40m | 5h 50m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -159,16 +161,16 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 **Catch-up week:** Sagas and stream processing, plus mock 4 on Friday ☐
 
-### Cycle 5: Matching, scheduling and search (17 May – 20 Jun)
+### Cycle 5: Matching, scheduling and search (24 Aug – 3 Nov)
 
-| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+| # | Lesson | Video | Total time | Sessions | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 18 | Top-K / heavy hitters † | 1h 6m | 1h 39m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 19 | Elasticsearch | 56m | 1h 24m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 20 | Uber † | about 1h 20m | 2h | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 21 | Job scheduler † | about 40m | 1h | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 22 | Consensus basics | 33m | 50m | 2 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 23 | LeetCode (in the Kafka section) † | 1h 6m | 1h 39m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 18 | Top-K / heavy hitters † | 1h 6m | 4h 10m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 19 | Elasticsearch | 56m | 3h 20m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 20 | Uber † | about 1h 20m | 5h | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 21 | Job scheduler † | about 40m | 2h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 22 | Consensus basics | 33m | 2h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 23 | LeetCode (in the Kafka section) † | 1h 6m | 4h 10m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -179,15 +181,15 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 **Catch-up week:** Your weakest area so far, plus mock 5 on Friday ☐
 
-### Cycle 6: Storage and media (21 Jun – 25 Jul)
+### Cycle 6: Storage and media (4 Nov – 14 Dec)
 
-| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+| # | Lesson | Video | Total time | Sessions | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 24 | Web crawler † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 25 | Raft | 1h 1m | 1h 32m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 26 | Dropbox † | about 1h | 1h 30m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 27 | Video streaming † | 1h 24m | 2h 6m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 28 | Google Search † | 56m | 1h 24m | 3 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 24 | Web crawler † | about 1h | 3h 20m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 25 | Raft | 1h 1m | 4h 10m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 26 | Dropbox † | about 1h | 3h 20m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 27 | Video streaming † | 1h 24m | 5h | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 28 | Google Search † | 56m | 3h 20m | 4 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -198,15 +200,15 @@ If you fall five weeks behind instead, skip cycle 7 and you start applying on 27
 
 **Catch-up week:** Anything left in the Parking Lot, plus mock 6 on Friday ☐
 
-### Cycle 7: Patterns, notifications and auctions (26 Jul – 22 Aug)
+### Cycle 7: Patterns, notifications and auctions (15 Dec – 25 Jan 2028)
 
 Added on 27 December 2026, after checking the plan against the full course. It has no catch-up week. If time is short, skip it and start applying.
 
-| # | Lesson | Video | Notes | Usual days | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
+| # | Lesson | Video | Total time | Sessions | Done + 1st revision | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|---|---|---|
-| 29 | Design patterns for scalable systems | about 1h 40m | 2h 30m | 5 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 30 | Notification service † | 1h 55m | 2h 52m | 6 | ☐ | ☐ | ☐ | ☐ | ☐ |
-| 31 | Online auction † | 2h 10m | 3h 15m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 29 | Design patterns for scalable systems | about 1h 40m | 5h 50m | 7 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 30 | Notification service † | 1h 55m | 6h 40m | 8 | ☐ | ☐ | ☐ | ☐ | ☐ |
+| 31 | Online auction † | 2h 10m | 7h 30m | 9 | ☐ | ☐ | ☐ | ☐ | ☐ |
 
 | Friday | Design from a blank page | Score | Day 3 | Day 14 | Day 30 | Day 90 |
 |---|---|---|---|---|---|---|
@@ -367,7 +369,7 @@ Some of your target companies do ask it: Amazon (sometimes an object-oriented de
 
 **It supports the course and doesn't replace it.** It's good for short summaries, trade-offs and a clear way to structure an answer. It's thin on what senior interviews go deep on: Kafka, isolation levels, idempotency, consensus, stream processing, location search and rate limiting. The course covers those.
 
-**It adds no study time.** Each part goes with a lecture and fits in the last 20 minutes of your day. In the app it shows on that lecture, with a tick. A tick gives no XP and starts no revision, because the lecture already has its own.
+**Its time is counted.** The times below are only for reading. Understanding it, taking notes and trying it yourself takes about five times as long, and that is already in the lecture's sessions. In the app it shows on that lecture, with a tick. A tick gives no XP and starts no revision, because the lecture already has its own.
 
 ### Read with the lecture
 

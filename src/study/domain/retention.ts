@@ -51,19 +51,19 @@ export const FRESH_DAYS = 14;
 // ── The week ─────────────────────────────────────────────────────────────
 
 /** The course starts on this Monday; its cycles are five weeks, the fifth for catching up. */
-const START: DayKey = '2026-12-28';
+export const COURSE_START: DayKey = '2026-12-28';
 const CYCLE_WEEKS = 5;
-/** Six five-week cycles, then a four-week one, then four weeks of revision and mocks. */
+/** Six five-week cycles, then five weeks without a catch-up, then four weeks of revision and mocks (30 Aug to 26 Sep). */
 const CYCLES_END = 30;
-const MOCKS_FROM = 34;
-const MOCKS_END = 38;
+const MOCKS_FROM = 35;
+const MOCKS_END = 39;
 
 export type StudyDay = 'learn' | 'practice' | 'timed' | 'catch-up' | 'mocks' | 'weekend';
 
 export function studyDay(day: DayKey): StudyDay {
   const wd = weekday(day);
   if (wd === 0 || wd === 6) return 'weekend';
-  const week = Math.floor(diffDays(START, day) / 7);
+  const week = Math.floor(diffDays(COURSE_START, day) / 7);
   if (week >= 0 && week < CYCLES_END && week % CYCLE_WEEKS === CYCLE_WEEKS - 1) return 'catch-up';
   if (week >= MOCKS_FROM && week < MOCKS_END) return 'mocks';
   return wd === 5 ? 'timed' : wd === 4 ? 'practice' : 'learn';

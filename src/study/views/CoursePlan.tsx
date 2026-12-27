@@ -14,6 +14,7 @@ import { useWantedQuestion } from '../lib/workspaceTab';
 import { lectureOfQuestion, questionCount } from '../engine/lectureQuestions';
 import { myLines } from '../engine/lessonGoals';
 import { moveGoal } from '../engine/actions';
+import { courseTimeline } from '../engine/courseTimeline';
 import { designDayWork } from '../engine/designDay';
 import { isDesignDay, lectureDay } from '../domain/retention';
 import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, PLAN_LINES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
@@ -23,6 +24,9 @@ import { coursePlanOf, coursePlanView, lessonDays, lessonGoals, lessonProgress, 
  * System Design → Course: the AlgoCamp plan and the lectures you add, in any order. It shows the lecture you are
  * on and counts what you have done; what is left is only in the full checklist, closed until you open it.
  */
+
+/** "23 Feb 2027": chapters can end in the next year. */
+const formatDate = (d: string) => `${formatDay(d)}, ${d.slice(0, 4)}`;
 
 /** Where to find a lesson in the course. */
 const inCourse = (l: PlanLine) => l.own ? 'Added by you' : `Course section${l.sections.length > 1 ? 's' : ''} ${l.sections.join(' and ')}`;
@@ -106,7 +110,7 @@ function CurrentProgress({ line }: { line: PlanLine }) {
         <SessionBoxes p={p} title={line.title} big />
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
           <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-violet" aria-hidden="true" /> Watched {fmtMin(p.watched)} of {fmtMin(p.watchTotal)}
+            <span className="h-2 w-2 rounded-full bg-violet" aria-hidden="true" /> {p.reading > 0 ? 'Watched or read' : 'Watched'} {fmtMin(p.watched)} of {fmtMin(p.watchTotal)}
           </span>
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-arc" aria-hidden="true" /> Notes {fmtMin(p.noted)} of {fmtMin(p.notesTotal)}
@@ -116,10 +120,10 @@ function CurrentProgress({ line }: { line: PlanLine }) {
       </div>
       <LessonLog key={line.id} line={line} p={p} />
       <p className="text-xs text-ink-muted">
-        {inCourse(line)}. <WatchLink line={line} /> {todayDone ? 'Today’s new learning is done.' : `Each day: ${WATCH_MIN} min watching, then ${NOTES_MIN} min of notes.`}
+        {inCourse(line)}. <WatchLink line={line} /> {todayDone ? 'Today’s new learning is done.' : `Each session: ${WATCH_MIN} min watching${p.reading > 0 ? ' or reading' : ''}, then ${NOTES_MIN} min of notes. The number of sessions leaves time to pause, go back and understand${p.reading > 0 ? ', and to try out what you read' : ''}.`}
       </p>
       <LectureQuestions key={`${line.id}-questions`} line={line} open />
-      <PrimerReads key={`${line.id}-primer`} reads={readsForCard(line.id)} title="Read in your last 20 minutes, from the System Design Primer" open />
+      <PrimerReads key={`${line.id}-primer`} reads={readsForCard(line.id)} title="System Design Primer" counted open />
     </div>
   );
 }
@@ -199,7 +203,7 @@ function LineRow({ line, view, current }: { line: PlanLine; view: CoursePlanView
       {done && <RevisionTicks id={line.id} title={line.title} view={view} />}
       <div className="w-full pl-11">
         <LectureQuestions line={line} />
-        {!current && <PrimerReads reads={readsForCard(line.id)} title="Primer reading" />}
+        {!current && <PrimerReads reads={readsForCard(line.id)} title="Primer reading" counted />}
       </div>
       {!done && (
         <div className="flex w-full flex-col gap-2 pl-11">
@@ -310,7 +314,7 @@ function CatchupRows({ cycle, view }: { cycle: PlanCycle; view: CoursePlanView }
         {catchup.card && done && <RevisionTicks id={catchup.card} title={catchup.title} view={view} />}
         {catchup.card && readsForCard(catchup.card).length > 0 && (
           <div className="w-full pl-11">
-            <PrimerReads reads={readsForCard(catchup.card)} title="Primer reading" />
+            <PrimerReads reads={readsForCard(catchup.card)} title="Primer reading" counted />
           </div>
         )}
       </li>
@@ -365,6 +369,7 @@ export function CoursePlan() {
   const [shown, setShown] = useState<string>();
   const view = coursePlanView(state, today);
   const { current, cycle } = view;
+  const timeline = courseTimeline(state, today);
   const plannedNow = !!current && lessonGoals(state, today).some((v) => v.goal.itemId === current.id && v.goal.period === 'day' && v.goal.start === today);
   const wd = weekday(today);
   const weekend = wd === 0 || wd === 6;
@@ -460,7 +465,7 @@ export function CoursePlan() {
           </Button>
         }
       >
-        <p className="mb-2 text-xs text-ink-muted">Each box is one session: the left half is {WATCH_MIN} min watched, the right half {NOTES_MIN} min of notes. Green means both are done.</p>
+        <p className="mb-2 text-xs text-ink-muted">Each box is one session: the left half is {WATCH_MIN} min watched or read, the right half {NOTES_MIN} min of notes. Green means both are done. Dates assume one session a day, Monday to Thursday, and move as you go.</p>
         <div className="flex flex-col divide-y divide-line">
           {mine.length > 0 && (
             <section>
@@ -482,6 +487,7 @@ export function CoursePlan() {
             const isOpen = shown === c.id;
             const n = c.lines.filter((l) => view.isDone(l.id)).length;
             const asks = questionCount(state, c.lines);
+            const time = timeline.get(c.id);
             return (
               <section key={c.id}>
                 <button type="button" aria-expanded={isOpen} onClick={() => setShown(isOpen ? undefined : c.id)} className="flex min-h-11 w-full items-center gap-2 py-2 text-left hover:text-violet-soft">
@@ -491,7 +497,7 @@ export function CoursePlan() {
                       {i + 1}. {c.title}
                     </span>
                     <span className="block text-xs text-ink-muted">
-                      {c.when}
+                      {time?.end ? `${time.left} session${time.left === 1 ? '' : 's'} left, done by about ${formatDate(time.end)}` : 'Lectures finished'}
                       {asks.all > 0 && ` · ${asks.answered} of ${asks.all} question${asks.all === 1 ? '' : 's'} answered`}
                     </span>
                   </span>
@@ -510,7 +516,7 @@ export function CoursePlan() {
               <ChevronDown size={15} className={cn('shrink-0 text-ink-muted transition-transform', shown === 'final' && 'rotate-180')} aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">Revision and mocks</span>
-                <span className="block text-xs text-ink-muted">23 Aug – 19 Sep, two mocks a week</span>
+                <span className="block text-xs text-ink-muted">30 Aug – 26 Sep, two mocks a week and no lectures</span>
               </span>
             </button>
             {shown === 'final' && (
