@@ -21,10 +21,13 @@ import { ParkingLotPanel, RevisionGuide, RevisionTracker } from '../components/r
 import { answeredQuestions, questionQueues, questionsOf } from '../engine/questions';
 import { useOpenQuestions, useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
 import { hiddenTopicIds } from '../domain/tracks';
+import { ASKED_AS_OF } from '../domain/companyData';
+import { askedOf, askedScore, BIG_TECH, COMPANY_LIST } from '../domain/companies';
+import { CompanyChips } from '../components/companies';
 
 type Tab = WorkspaceTab;
 type DueFilter = 'all' | 'due' | 'upcoming' | 'unscheduled' | 'weak';
-type Sort = 'topic' | 'next' | 'mastery' | 'recent';
+type Sort = 'asked' | 'topic' | 'next' | 'mastery' | 'recent';
 const STARTED_FIRST: Record<ItemStatus, number> = { attempted: 0, unsolved: 1, 'with-hints': 2, independent: 3, 'not-started': 4 };
 
 /** DSA and Low-Level Design. System Design has its own page (views/SystemDesign). */
@@ -39,7 +42,8 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
   const [diff, setDiff] = useState<Difficulty | 'all'>('all');
   const [status, setStatus] = useState<ItemStatus | 'all'>('all');
   const [due, setDue] = useState<DueFilter>('all');
-  const [sort, setSort] = useState<Sort>('topic');
+  const [sort, setSort] = useState<Sort>(domain === 'dsa' ? 'asked' : 'topic');
+  const [company, setCompany] = useState('');
   const [explain, setExplain] = useState(false);
 
   // Hidden tracks (Java, while switched off in Settings) are left out of this page entirely.
@@ -78,6 +82,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
       if (needle && !i.title.toLowerCase().includes(needle) && !i.tags.some((t) => t.toLowerCase().includes(needle)) && !(topicName.get(i.topicId) ?? '').toLowerCase().includes(needle)) return false;
       if (diff !== 'all' && i.difficulty !== diff) return false;
       if (status !== 'all' && i.status !== status) return false;
+      if (company && !askedScore(i, company)) return false;
       const b = dueBucket(i, today);
       if (due === 'due' && b !== 'overdue' && b !== 'today') return false;
       if (due === 'upcoming' && b !== 'upcoming') return false;
@@ -86,6 +91,8 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
       return true;
     });
     const key: Record<Sort, (i: PracticeItem) => string | number> = {
+      // Most asked first (by the chosen company, if one is picked); cards no company list mentions come last.
+      asked: (i) => -askedScore(i, company),
       // Cards you have started come first (studying, then unclear, understood, done independently), then the ones
       // not started; each group goes topic by topic, keeping the topic's own order.
       topic: (i) => STARTED_FIRST[i.status] * 1000 + (topicOrder.get(i.topicId) ?? 999),
@@ -94,7 +101,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
       recent: (i) => -Date.parse(i.updatedAt),
     };
     return list.sort((a, b) => (key[sort](a) < key[sort](b) ? -1 : key[sort](a) > key[sort](b) ? 1 : 0));
-  }, [items, topic, q, diff, status, due, sort, today, topicName, topicOrder, weakQueue]);
+  }, [items, topic, q, diff, status, due, company, sort, today, topicName, topicOrder, weakQueue]);
 
   const quickStatus = (it: PracticeItem, s: ItemStatus) => act((st, ctx) => logProgress(st, it.id, { status: s }, ctx), { success: `${it.title} → ${STATUS_LABELS[it.kind][s]}` });
 
@@ -291,7 +298,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
               <Plus size={14} aria-hidden="true" /> Add item{topic ? ` to ${topicName.get(topic)}` : ''}
             </Button>
           </div>
-          <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_repeat(5,auto)]">
+          <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             <div className="relative">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" aria-hidden="true" />
               <input className="st-input pl-8" placeholder="Search title, tag or topic" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" />
@@ -312,6 +319,17 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
                 <option value="hard">Hard</option>
               </select>
             )}
+            {domain === 'dsa' && (
+              <select className="st-input" value={company} onChange={(e) => setCompany(e.target.value)} aria-label="Filter by company">
+                <option value="">Any company</option>
+                <option value={BIG_TECH}>FAANG + Microsoft</option>
+                {COMPANY_LIST.map((c) => (
+                  <option key={c.key} value={c.key}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select className="st-input" value={status} onChange={(e) => setStatus(e.target.value as ItemStatus | 'all')} aria-label="Filter by status">
               <option value="all">Any status</option>
               {STATUS_ORDER.map((s) => (
@@ -328,12 +346,18 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
               <option value="weak">Weak</option>
             </select>
             <select className="st-input" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort items">
+              {domain === 'dsa' && <option value="asked">Sort: most asked</option>}
               <option value="topic">Sort: topic</option>
               <option value="next">Sort: next revision</option>
               <option value="mastery">Sort: lowest mastery</option>
               <option value="recent">Sort: recently updated</option>
             </select>
           </div>
+          {domain === 'dsa' && (
+            <p className="mb-3 text-[11px] text-ink-muted">
+              Most asked counts every company that asked a problem and how often, with the last 6 months (“recently”) counting double. Filled names asked it recently, outlined ones earlier. LeetCode company tags, {formatDay(ASKED_AS_OF)}, {ASKED_AS_OF.slice(0, 4)}.
+            </p>
+          )}
           {filtered.length === 0 ? (
             <Empty title="No items match these filters">
               <Button size="sm" variant="secondary" className="mt-2" onClick={() => open({ type: 'log', domain, mode: 'new', topicId: topic })}>
@@ -341,7 +365,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
               </Button>
             </Empty>
           ) : (
-            <ItemTable items={filtered} topicName={topicName} onStatus={quickStatus} />
+            <ItemTable items={filtered} topicName={topicName} onStatus={quickStatus} asked={domain === 'dsa'} company={company} />
           )}
         </Panel>
       )}
@@ -353,7 +377,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
   );
 }
 
-function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topicName: Map<string, string>; onStatus: (i: PracticeItem, s: ItemStatus) => void }) {
+function ItemTable({ items, topicName, onStatus, asked, company }: { items: PracticeItem[]; topicName: Map<string, string>; onStatus: (i: PracticeItem, s: ItemStatus) => void; asked: boolean; company: string }) {
   const { state, today, act } = useStore();
   const { open } = useUI();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -384,6 +408,7 @@ function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topi
         <thead>
           <tr className="border-b border-line text-left text-[11px] uppercase tracking-wider text-ink-muted">
             <th scope="col" className="py-2 pl-4 pr-3 font-medium sm:pl-5">Item</th>
+            {asked && <th scope="col" className="hidden px-3 py-2 font-medium sm:table-cell">Asked by</th>}
             <th scope="col" className="px-3 py-2 font-medium">Status</th>
             <th scope="col" className="px-3 py-2 font-medium">Conf.</th>
             <th scope="col" className="px-3 py-2 font-medium">Next revision</th>
@@ -401,7 +426,7 @@ function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topi
               <Fragment key={it.id}>
                 <tr className={cn('hover:bg-surface-2/40', isOpen ? 'bg-surface-2/30' : 'border-b border-line/60')}>
                   <td className="py-2.5 pl-4 pr-3 sm:pl-5">
-                    <div className="flex max-w-[380px] items-center gap-2.5">
+                    <div className={cn('flex items-center gap-2.5', asked ? 'max-w-[310px]' : 'max-w-[380px]')}>
                       <button className="flex min-w-0 items-center gap-2.5 text-left" onClick={() => open({ type: 'item', itemId: it.id })}>
                         <DiffDot difficulty={it.difficulty} />
                         <span className="min-w-0">
@@ -410,6 +435,7 @@ function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topi
                             {topicName.get(it.topicId)}
                             {it.tags.length ? ` · ${it.tags.join(', ')}` : ''}
                           </span>
+                          {asked && <CompanyChips item={it} max={2} first={company} className="mt-1 sm:hidden" />}
                         </span>
                       </button>
                       <SubItemCount item={it} expanded={isOpen} onToggle={() => toggleRow(it.id)} controls={panelId} />
@@ -417,6 +443,11 @@ function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topi
                       <DoneOnButton label={it.title} done={isLearned(it)} value={completedOn(state, it)} today={today} onPick={(d) => itemOn(it, d)} />
                     </div>
                   </td>
+                  {asked && (
+                    <td className="hidden px-3 py-2.5 sm:table-cell">
+                      <AskedBy item={it} company={company} />
+                    </td>
+                  )}
                   <td className="px-3 py-2.5">
                     <select
                       value={it.status}
@@ -452,7 +483,7 @@ function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topi
                 </tr>
                 {isOpen && (
                   <tr id={panelId} className="border-b border-line/60 bg-surface-2/30">
-                    <td colSpan={5} className="pb-3 pl-[42px] pr-4 sm:pl-[46px] sm:pr-5">
+                    <td colSpan={asked ? 6 : 5} className="pb-3 pl-[42px] pr-4 sm:pl-[46px] sm:pr-5">
                       <div className="animate-rise border-l border-violet/30 pl-3">
                         <ul className="grid gap-x-6 sm:grid-cols-2" aria-label={`Sub-items of ${it.title}`}>
                           {subs.map((s) => (
@@ -478,6 +509,21 @@ function ItemTable({ items, topicName, onStatus }: { items: PracticeItem[]; topi
           })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** How many companies ask it, and the first few by name (big tech first), in their colours. */
+function AskedBy({ item, company }: { item: PracticeItem; company: string }) {
+  const a = askedOf(item);
+  if (!a) return <span className="text-xs text-ink-faint">—</span>;
+  return (
+    <div className="flex min-w-[245px] max-w-[300px] flex-col gap-1">
+      <span className="num text-[11px] text-ink-muted">
+        <span className="font-semibold text-ink">{a.total}</span> compan{a.total === 1 ? 'y' : 'ies'}
+        {a.recent > 0 && ` · ${a.recent} recently`}
+      </span>
+      <CompanyChips item={item} max={4} first={company} />
     </div>
   );
 }

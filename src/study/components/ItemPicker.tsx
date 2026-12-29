@@ -4,6 +4,7 @@ import type { Domain, PracticeItem } from '../domain/types';
 import { STATUS_LABELS } from '../domain/catalog';
 import { useStore } from '../store/AppStore';
 import { shownItems } from '../domain/tracks';
+import { askedScore } from '../domain/companies';
 import { cn } from '../lib/cn';
 import { DiffDot } from './bits';
 
@@ -28,7 +29,7 @@ export function ItemPicker({
     const needle = q.trim().toLowerCase();
     return shownItems(state)
       .filter((i) => (!domain || i.domain === domain) && (!needle || i.title.toLowerCase().includes(needle) || (topicName.get(i.topicId) ?? '').toLowerCase().includes(needle)))
-      .sort((a, b) => rank(a) - rank(b))
+      .sort((a, b) => rank(a) - rank(b) || askedScore(b) - askedScore(a))
       .slice(0, 8);
   }, [q, state, domain, topicName]);
 

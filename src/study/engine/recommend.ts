@@ -1,5 +1,6 @@
 import type { AppState, DayKey, Domain, PracticeItem } from '../domain/types';
 import { DOMAIN_META } from '../domain/catalog';
+import { askedScore } from '../domain/companies';
 import type { TopicStats } from './mastery';
 import { domainMastery } from './mastery';
 import { revisionQueues } from './revision';
@@ -24,7 +25,7 @@ export interface Recommendation {
 
 const DIFF_ORDER = { easy: 0, medium: 1, hard: 2 } as const;
 
-/** The best next item in a domain: retry weak attempts first, then the next unstarted item in the weakest open topic. */
+/** The best next item in a domain: retry weak attempts first, then the next unstarted item in the weakest open topic (easiest first, most asked by companies among equals). */
 export function nextItemFor(_state: AppState, stats: Map<string, TopicStats>, domain: Domain): PracticeItem | undefined {
   const open = [...stats.values()]
     .filter((s) => s.topic.domain === domain && s.state !== 'locked' && s.state !== 'mastered')
@@ -34,7 +35,7 @@ export function nextItemFor(_state: AppState, stats: Map<string, TopicStats>, do
     if (retry) return retry;
     const fresh = s.items
       .filter((i) => i.status === 'not-started')
-      .sort((a, b) => DIFF_ORDER[a.difficulty ?? 'medium'] - DIFF_ORDER[b.difficulty ?? 'medium']);
+      .sort((a, b) => DIFF_ORDER[a.difficulty ?? 'medium'] - DIFF_ORDER[b.difficulty ?? 'medium'] || askedScore(b) - askedScore(a));
     if (fresh[0]) return fresh[0];
   }
   return undefined;

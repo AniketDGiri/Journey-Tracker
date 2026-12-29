@@ -14,6 +14,8 @@ import { formatDay, addDays } from '../../lib/date';
 import { Bar, Button, Confidence, Field, Modal, Segmented } from '../ui';
 import { RubricEditor, StatusPicker, DomainTag, SubItemsEditor } from '../bits';
 import { PlanTargets } from '../planner';
+import { CompanyChips } from '../companies';
+import { askedOf } from '../../domain/companies';
 import { SessionBoxes, LessonLog, LessonTime } from '../lectures';
 import { lessonProgress } from '../../engine/coursePlan';
 import { lineOf } from '../../engine/lessonGoals';
@@ -50,6 +52,7 @@ export function ItemSheet({ itemId }: { itemId: string }) {
   const hidden = hiddenTopicIds(state);
   const topics = state.topics.filter((t) => t.domain === item.domain && (!hidden.has(t.id) || t.id === item.topicId));
   const learned = isLearned(item);
+  const asked = askedOf(item);
   const lesson = lineOf(state, item.id);
   const ladder = itemLadder(item, state.settings.intervals);
   const mastery = itemMastery(item, today);
@@ -159,6 +162,15 @@ export function ItemSheet({ itemId }: { itemId: string }) {
           )}
         </div>
         <Bar value={mastery / 100} label="Item mastery" />
+
+        {asked && (
+          <section aria-label="Asked by" className="flex flex-col gap-2">
+            <p className="text-xs text-ink-muted">
+              Asked by <span className="num text-ink">{asked.total}</span> compan{asked.total === 1 ? 'y' : 'ies'}, <span className="num text-ink">{asked.recent}</span> in the last 6 months
+            </p>
+            <CompanyChips item={item} />
+          </section>
+        )}
 
         {lesson && (
           <section aria-label="Lecture" className="flex flex-col gap-3 rounded-xl border border-line p-4">
