@@ -14,6 +14,7 @@ import { formatDay, addDays } from '../../lib/date';
 import { Bar, Button, Confidence, Field, Modal, Segmented } from '../ui';
 import { RubricEditor, StatusPicker, DomainTag, SubItemsEditor } from '../bits';
 import { PlanTargets } from '../planner';
+import { a2zEntries } from '../../domain/a2z';
 import { CompanyChips } from '../companies';
 import { askedOf } from '../../domain/companies';
 import { SessionBoxes, LessonLog, LessonTime } from '../lectures';
@@ -53,6 +54,7 @@ export function ItemSheet({ itemId }: { itemId: string }) {
   const topics = state.topics.filter((t) => t.domain === item.domain && (!hidden.has(t.id) || t.id === item.topicId));
   const learned = isLearned(item);
   const asked = askedOf(item);
+  const onSheet = item.domain === 'dsa' ? a2zEntries(state.items, state.topics).get(item.id) : undefined;
   const lesson = lineOf(state, item.id);
   const ladder = itemLadder(item, state.settings.intervals);
   const mastery = itemMastery(item, today);
@@ -169,6 +171,26 @@ export function ItemSheet({ itemId }: { itemId: string }) {
               Asked by <span className="num text-ink">{asked.total}</span> compan{asked.total === 1 ? 'y' : 'ies'}, <span className="num text-ink">{asked.recent}</span> in the last 6 months
             </p>
             <CompanyChips item={item} />
+          </section>
+        )}
+
+        {onSheet && (
+          <section aria-label="Striver A2Z sheet" className="flex flex-col gap-1.5 text-xs text-ink-muted">
+            {onSheet.map((e) => (
+              <p key={e.n} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span>
+                  Striver A2Z: <span className="text-ink-soft">{e.section}</span> · {e.title}
+                </span>
+                {[['Article', e.article], ['Striver video', e.video]].map(
+                  ([label, href]) =>
+                    href && (
+                      <a key={label} href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-violet-soft hover:underline">
+                        {label} <ExternalLink size={12} aria-hidden="true" />
+                      </a>
+                    ),
+                )}
+              </p>
+            ))}
           </section>
         )}
 

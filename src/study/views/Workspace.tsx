@@ -23,11 +23,12 @@ import { useOpenQuestions, useWorkspaceTab, type WorkspaceTab } from '../lib/wor
 import { hiddenTopicIds } from '../domain/tracks';
 import { ASKED_AS_OF } from '../domain/companyData';
 import { askedOf, askedScore, BIG_TECH, bigTechCount, COMPANY_LIST } from '../domain/companies';
+import { a2zEntries } from '../domain/a2z';
 import { CompanyChips } from '../components/companies';
 
 type Tab = WorkspaceTab;
 type DueFilter = 'all' | 'due' | 'upcoming' | 'unscheduled' | 'weak';
-type Sort = 'asked' | 'topic' | 'next' | 'mastery' | 'recent';
+type Sort = 'asked' | 'a2z' | 'topic' | 'next' | 'mastery' | 'recent';
 const STARTED_FIRST: Record<ItemStatus, number> = { attempted: 0, unsolved: 1, 'with-hints': 2, independent: 3, 'not-started': 4 };
 
 /** DSA and Low-Level Design. System Design has its own page (views/SystemDesign). */
@@ -44,6 +45,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
   const [due, setDue] = useState<DueFilter>('all');
   const [sort, setSort] = useState<Sort>(domain === 'dsa' ? 'asked' : 'topic');
   const [company, setCompany] = useState('');
+  const [sheet, setSheet] = useState<'all' | 'a2z'>('all');
   const [explain, setExplain] = useState(false);
 
   // Hidden tracks (Java, while switched off in Settings) are left out of this page entirely.
@@ -57,6 +59,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
     const pos = new Map(own.map((t, i) => [t.id, i]));
     return own.sort((a, b) => a.tier - b.tier || (domain === 'dsa' ? pos.get(a.id)! - pos.get(b.id)! : a.name.localeCompare(b.name)));
   }, [state.topics, domain, hidden]);
+  const a2z = useMemo(() => a2zEntries(state.items, state.topics), [state.items, state.topics]);
   const topicName = useMemo(() => new Map(topics.map((t) => [t.id, t.name])), [topics]);
   const topicOrder = useMemo(() => new Map(topics.map((t, i) => [t.id, i])), [topics]);
 
@@ -83,6 +86,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
       if (diff !== 'all' && i.difficulty !== diff) return false;
       if (status !== 'all' && i.status !== status) return false;
       if (company && !askedScore(i, company)) return false;
+      if (sheet === 'a2z' && !a2z.has(i.id)) return false;
       const b = dueBucket(i, today);
       if (due === 'due' && b !== 'overdue' && b !== 'today') return false;
       if (due === 'upcoming' && b !== 'upcoming') return false;
@@ -93,6 +97,8 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
     const key: Record<Sort, (i: PracticeItem) => string | number> = {
       // By the number of companies asking it (or by the chosen company); cards no company list mentions come last.
       asked: (i) => -askedScore(i, company),
+      // In the order of Striver's sheet; cards not on it come last.
+      a2z: (i) => a2z.get(i.id)?.[0].n ?? Infinity,
       // Cards you have started come first (studying, then unclear, understood, done independently), then the ones
       // not started; each group goes topic by topic, keeping the topic's own order.
       topic: (i) => STARTED_FIRST[i.status] * 1000 + (topicOrder.get(i.topicId) ?? 999),
@@ -101,7 +107,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
       recent: (i) => -Date.parse(i.updatedAt),
     };
     return list.sort((a, b) => (key[sort](a) < key[sort](b) ? -1 : key[sort](a) > key[sort](b) ? 1 : 0));
-  }, [items, topic, q, diff, status, due, company, sort, today, topicName, topicOrder, weakQueue]);
+  }, [items, topic, q, diff, status, due, company, sheet, a2z, sort, today, topicName, topicOrder, weakQueue]);
 
   const quickStatus = (it: PracticeItem, s: ItemStatus) => act((st, ctx) => logProgress(st, it.id, { status: s }, ctx), { success: `${it.title} → ${STATUS_LABELS[it.kind][s]}` });
 
@@ -320,6 +326,12 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
               </select>
             )}
             {domain === 'dsa' && (
+              <select className="st-input" value={sheet} onChange={(e) => setSheet(e.target.value as 'all' | 'a2z')} aria-label="Filter by sheet">
+                <option value="all">Any sheet</option>
+                <option value="a2z">Striver A2Z</option>
+              </select>
+            )}
+            {domain === 'dsa' && (
               <select className="st-input" value={company} onChange={(e) => setCompany(e.target.value)} aria-label="Filter by company">
                 <option value="">Any company</option>
                 <option value={BIG_TECH}>FAANG + Microsoft</option>
@@ -347,6 +359,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
             </select>
             <select className="st-input" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort items">
               {domain === 'dsa' && <option value="asked">Sort: most asked</option>}
+              {domain === 'dsa' && <option value="a2z">Sort: Striver A2Z order</option>}
               <option value="topic">Sort: topic</option>
               <option value="next">Sort: next revision</option>
               <option value="mastery">Sort: lowest mastery</option>
@@ -365,7 +378,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
               </Button>
             </Empty>
           ) : (
-            <ItemTable items={filtered} topicName={topicName} onStatus={quickStatus} asked={domain === 'dsa'} company={company} />
+            <ItemTable items={filtered} topicName={topicName} onStatus={quickStatus} asked={domain === 'dsa'} company={company} a2z={a2z} />
           )}
         </Panel>
       )}
@@ -377,7 +390,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
   );
 }
 
-function ItemTable({ items, topicName, onStatus, asked, company }: { items: PracticeItem[]; topicName: Map<string, string>; onStatus: (i: PracticeItem, s: ItemStatus) => void; asked: boolean; company: string }) {
+function ItemTable({ items, topicName, onStatus, asked, company, a2z }: { items: PracticeItem[]; topicName: Map<string, string>; onStatus: (i: PracticeItem, s: ItemStatus) => void; asked: boolean; company: string; a2z: ReturnType<typeof a2zEntries> }) {
   const { state, today, act } = useStore();
   const { open } = useUI();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -433,6 +446,7 @@ function ItemTable({ items, topicName, onStatus, asked, company }: { items: Prac
                           <span className="block truncate font-medium text-ink hover:text-violet-soft">{it.title}</span>
                           <span className="block truncate text-[11px] text-ink-muted">
                             {topicName.get(it.topicId)}
+                            {a2z.has(it.id) ? ' · A2Z' : ''}
                             {it.tags.length ? ` · ${it.tags.join(', ')}` : ''}
                           </span>
                           {asked && <CompanyChips item={it} max={2} first={company} className="mt-1 sm:hidden" />}

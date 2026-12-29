@@ -43,7 +43,7 @@ const cache = new Map<string, Asked>();
 
 const linkSlug = (url?: string) => url?.match(/leetcode\.com\/problems\/([^/?#]+)/i)?.[1]?.toLowerCase();
 /** "Insert Delete GetRandom O(1)" → insert-delete-getrandom-o1, the way LeetCode names its pages. */
-const titleSlug = (title: string) =>
+export const titleSlug = (title: string) =>
   title
     .toLowerCase()
     .replace(/^\s*\d+\s*[.)]\s*/, '')
@@ -52,7 +52,7 @@ const titleSlug = (title: string) =>
     .replace(/[\s-]+/g, '-');
 
 /** The card's LeetCode problem. A link settles it; the title only counts for cards that have none. */
-function slugOf(item: Card): string | undefined {
+export function problemSlug(item: Card): string | undefined {
   if (item.domain !== 'dsa') return undefined;
   const linked = linkSlug(item.url) ?? item.links?.map((l) => linkSlug(l.url)).find(Boolean);
   if (linked) return linked;
@@ -60,7 +60,7 @@ function slugOf(item: Card): string | undefined {
 }
 
 export function askedOf(item: Card): Asked | undefined {
-  const slug = slugOf(item);
+  const slug = problemSlug(item);
   if (!slug || !Object.prototype.hasOwnProperty.call(ASKED, slug)) return undefined;
   const hit = cache.get(slug);
   if (hit) return hit;

@@ -5,6 +5,7 @@ import { mergeAlgoCamp } from '../domain/algocamp';
 import { applyDsaPatterns } from '../domain/dsaPatterns';
 import { applyRisingBrain } from '../domain/risingBrain';
 import { applyMik } from '../domain/mik';
+import { addA2z } from '../domain/a2z';
 import { addSdQuestions, applySdRoadmap, dropOldSdCards, startSdFresh } from '../domain/sdRoadmap';
 import { packState, unpackItems } from './pack';
 import { emptyNutrition } from '../domain/nutrition';
@@ -195,6 +196,14 @@ export function migrate(raw: unknown): AppState {
     todos = fresh.todos;
     productivity = fresh.productivity;
     if (lifePlan && fresh.milestones) lifePlan = { ...lifePlan, milestones: fresh.milestones };
+  }
+
+  // Striver's A2Z sheet: problems no card covers are added, once. Without a version bump on purpose, and saved in
+  // full rather than packed: a copy of the app opened before this can still read what is saved (see SCHEMA_VERSION).
+  if (mode === 'real') {
+    const sheet = addA2z(topicList, itemList);
+    topicList = sheet.topics;
+    itemList = sheet.items;
   }
 
   return remapTopics(remap, {
