@@ -6,8 +6,8 @@ import { ASKED, COMPANIES } from './companyData';
  * by the card's LeetCode link (or its title, for cards without one) and never saved, so every card has
  * it, including ones added later.
  *
- * The score adds up, over all companies, how often each asks the problem compared with that company's
- * own most asked one, counted twice when it was asked in the last 6 months.
+ * Problems are ranked by how many companies ask them. The score only settles ties: it adds up how often
+ * each company asks the problem compared with its own most asked one, twice when in the last 6 months.
  */
 export interface Company {
   key: string;
@@ -75,12 +75,21 @@ export function askedOf(item: Card): Asked | undefined {
   return asked;
 }
 
-const inFilter = (a: CompanyAsk, filter: string) => (filter === BIG_TECH ? BIG_TECH_KEYS.has(a.company.key) : a.company.key === filter);
+/** How many of the big six ask it. */
+export const bigTechCount = (asked: Asked) => asked.companies.filter((a) => BIG_TECH_KEYS.has(a.company.key)).length;
 
-/** How much the chosen companies ask it (all of them when the filter is ''); 0 = no record of it. */
+/**
+ * Sort value, bigger = asked more; 0 = no record of it (by the chosen companies). It follows the
+ * numbers shown on the row, so the order can be read off the list:
+ * - any company: how many companies ask it, then how many did recently, then the score;
+ * - FAANG + Microsoft: how many of the six ask it, then the same;
+ * - one company: how often that company asks it, then the same.
+ */
 export function askedScore(item: Card, filter = ''): number {
   const asked = askedOf(item);
   if (!asked) return 0;
-  if (!filter) return asked.score;
-  return asked.companies.reduce((n, a) => n + (inFilter(a, filter) ? weight(a) : 0), 0);
+  const overall = asked.total * 1000 + asked.recent + asked.score / 1000;
+  if (!filter) return overall;
+  const first = filter === BIG_TECH ? bigTechCount(asked) : asked.companies.find((a) => a.company.key === filter)?.frequency ?? 0;
+  return first && first * 1_000_000 + overall;
 }

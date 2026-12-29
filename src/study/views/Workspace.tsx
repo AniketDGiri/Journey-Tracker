@@ -22,7 +22,7 @@ import { answeredQuestions, questionQueues, questionsOf } from '../engine/questi
 import { useOpenQuestions, useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
 import { hiddenTopicIds } from '../domain/tracks';
 import { ASKED_AS_OF } from '../domain/companyData';
-import { askedOf, askedScore, BIG_TECH, COMPANY_LIST } from '../domain/companies';
+import { askedOf, askedScore, BIG_TECH, bigTechCount, COMPANY_LIST } from '../domain/companies';
 import { CompanyChips } from '../components/companies';
 
 type Tab = WorkspaceTab;
@@ -91,7 +91,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
       return true;
     });
     const key: Record<Sort, (i: PracticeItem) => string | number> = {
-      // Most asked first (by the chosen company, if one is picked); cards no company list mentions come last.
+      // By the number of companies asking it (or by the chosen company); cards no company list mentions come last.
       asked: (i) => -askedScore(i, company),
       // Cards you have started come first (studying, then unclear, understood, done independently), then the ones
       // not started; each group goes topic by topic, keeping the topic's own order.
@@ -355,7 +355,7 @@ export function Workspace({ domain }: { domain: Exclude<Domain, 'hld'> }) {
           </div>
           {domain === 'dsa' && (
             <p className="mb-3 text-[11px] text-ink-muted">
-              Most asked counts every company that asked a problem and how often, with the last 6 months (“recently”) counting double. Filled names asked it recently, outlined ones earlier. LeetCode company tags, {formatDay(ASKED_AS_OF)}, {ASKED_AS_OF.slice(0, 4)}.
+              {company === BIG_TECH ? 'Most asked first: by how many of the six ask it, then by all companies.' : company ? 'Most asked first: 100% is this company’s most asked problem.' : 'Most asked first: by how many companies ask it.'} Filled names asked it in the last 6 months (“recently”), outlined ones earlier. LeetCode company tags, {formatDay(ASKED_AS_OF)}, {ASKED_AS_OF.slice(0, 4)}.
             </p>
           )}
           {filtered.length === 0 ? (
@@ -517,9 +517,12 @@ function ItemTable({ items, topicName, onStatus, asked, company }: { items: Prac
 function AskedBy({ item, company }: { item: PracticeItem; company: string }) {
   const a = askedOf(item);
   if (!a) return <span className="text-xs text-ink-faint">—</span>;
+  const one = a.companies.find((c) => c.company.key === company);
   return (
     <div className="flex min-w-[245px] max-w-[300px] flex-col gap-1">
       <span className="num text-[11px] text-ink-muted">
+        {one && <><span className="font-semibold text-ink">{one.frequency}%</span> · </>}
+        {company === BIG_TECH && <><span className="font-semibold text-ink">{bigTechCount(a)} of 6</span> · </>}
         <span className="font-semibold text-ink">{a.total}</span> compan{a.total === 1 ? 'y' : 'ies'}
         {a.recent > 0 && ` · ${a.recent} recently`}
       </span>
