@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Trash2, Utensils } from 'lucide-react';
-import { NUTRITION_PLAN } from '../domain/nutrition';
+import { MEAL_SLOTS, NUTRITION_PLAN } from '../domain/nutrition';
 import { useStore } from '../store/AppStore';
 import { addExtra, dayTotals, getDay, history, logMeal, removeExtra, summary, updateExtra } from '../engine/nutrition';
 import { addDays, formatDay, shortWeekday } from '../lib/date';
@@ -9,8 +9,8 @@ import { cn } from '../lib/cn';
 import { Bar, Button, Empty, Panel } from '../components/ui';
 
 /**
- * Diet plan: no prescribed meals or recipes. You write what you ate, its calories and its protein,
- * and the day adds up against your targets.
+ * Diet plan: no prescribed meals or recipes. In four blocks (breakfast, lunch, dinner, evening snacks)
+ * you write what you ate, its calories and its protein, and the day adds up against your targets.
  */
 
 function Meter({ label, value, target, unit, mode }: { label: string; value: number; target: number; unit: string; mode: 'ceiling' | 'floor' }) {
@@ -101,11 +101,54 @@ function EntryRow({ name, cal, protein, onSave, onRemove, readOnlyName }: { name
   );
 }
 
+type Entry = { key: string; name: string; cal: number; protein: number; readOnlyName?: boolean; save: (p: { name?: string; cal?: number; protein?: number }) => void; remove: () => void };
+
+/** One meal block: its own three-box form and the entries written in it. */
+function MealBlock({ label, entries, onAdd, disabled }: { label: string; entries: Entry[]; onAdd?: (f: { name: string; cal: number; protein: number }) => boolean; disabled: boolean }) {
+  const [food, setFood] = useState({ name: '', cal: '', protein: '' });
+  const nameRef = useRef<HTMLInputElement>(null);
+  const cal = entries.reduce((s, e) => s + e.cal, 0);
+  const protein = entries.reduce((s, e) => s + e.protein, 0);
+
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    if (!onAdd || !food.name.trim()) return;
+    if (onAdd({ name: food.name, cal: Number(food.cal) || 0, protein: Number(food.protein) || 0 })) {
+      setFood({ name: '', cal: '', protein: '' });
+      nameRef.current?.focus();
+    }
+  };
+
+  return (
+    <section className={cn('rounded-xl border p-4', entries.length ? 'border-arc/40 bg-arc/[0.04]' : 'border-line')} aria-label={label}>
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold">{label}</h3>
+        <span className="num text-xs text-ink-muted">{entries.length ? `${cal} kcal · ${protein} g` : ''}</span>
+      </div>
+      {onAdd && (
+        <form className="mt-3 flex flex-wrap gap-2" onSubmit={add}>
+          <input ref={nameRef} className="st-input h-9 min-w-[140px] flex-1" placeholder="What I ate" value={food.name} onChange={(e) => setFood({ ...food, name: e.target.value })} aria-label={`${label}: what I ate`} disabled={disabled} autoComplete="off" />
+          <input className="st-input num h-9 w-20" inputMode="numeric" placeholder="kcal" value={food.cal} onChange={(e) => setFood({ ...food, cal: digits(e.target.value) })} aria-label={`${label}: calories`} disabled={disabled} />
+          <input className="st-input num h-9 w-24" inputMode="numeric" placeholder="Protein g" value={food.protein} onChange={(e) => setFood({ ...food, protein: digits(e.target.value) })} aria-label={`${label}: protein grams`} disabled={disabled} />
+          <Button type="submit" size="sm" variant="secondary" className="h-9" disabled={!food.name.trim() || disabled} aria-label={`Add to ${label}`}>
+            <Plus size={14} aria-hidden="true" /> Add
+          </Button>
+        </form>
+      )}
+      {entries.length > 0 && (
+        <ul className="mt-2 flex flex-col divide-y divide-line/60">
+          {entries.map((e) => (
+            <EntryRow key={e.key} name={e.name} cal={e.cal} protein={e.protein} readOnlyName={e.readOnlyName} onSave={e.save} onRemove={e.remove} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function Nutrition() {
   const { state, act, today } = useStore();
   const [date, setDate] = useFollowToday(today);
-  const [food, setFood] = useState({ name: '', cal: '', protein: '' });
-  const nameRef = useRef<HTMLInputElement>(null);
 
   const totals = dayTotals(state, date);
   const day = getDay(state, date);
@@ -114,18 +157,34 @@ export function Nutrition() {
   const maxCal = Math.max(state.nutrition.calorieBudget * 1.25, ...hist.map((h) => h.cal));
   const { calorieBudget, proteinGoal } = state.nutrition;
   const future = date > today;
-  // Meals logged from the old preset plan still count, so they stay visible (and removable).
-  const oldMeals = Object.entries(day.meals).map(([id, m]) => ({ id, ...m, name: NUTRITION_PLAN.meals.find((x) => x.id === id)?.name ?? 'Meal' }));
-  const empty = oldMeals.length === 0 && day.extras.length === 0;
 
-  const add = (e: FormEvent) => {
-    e.preventDefault();
-    if (!food.name.trim()) return;
-    if (act((s, ctx) => addExtra(s, date, { name: food.name, cal: Number(food.cal) || 0, protein: Number(food.protein) || 0 }, ctx), { silent: true })) {
-      setFood({ name: '', cal: '', protein: '' });
-      nameRef.current?.focus();
-    }
+  // Meals logged from the old preset plan share the block ids, so they show (and still count) in their block.
+  const oldMeal = (id: string): Entry[] => {
+    const m = day.meals[id];
+    if (!m) return [];
+    const name = NUTRITION_PLAN.meals.find((x) => x.id === id)?.name ?? 'Meal';
+    return [
+      {
+        key: `${date}-${id}-${m.cal}-${m.protein}`,
+        name,
+        cal: m.cal,
+        protein: m.protein,
+        readOnlyName: true,
+        save: (p) => act((s, ctx) => logMeal(s, date, id, { optionId: m.optionId, cal: p.cal ?? m.cal, protein: p.protein ?? m.protein }, ctx), { silent: true }),
+        remove: () => act((s, ctx) => logMeal(s, date, id, null, ctx), { silent: true }),
+      },
+    ];
   };
+  const extra = (e: (typeof day.extras)[number]): Entry => ({
+    key: e.id,
+    name: e.name,
+    cal: e.cal,
+    protein: e.protein,
+    save: (p) => act((s) => updateExtra(s, date, e.id, p), { silent: true }),
+    remove: () => act((s) => removeExtra(s, date, e.id), { silent: true }),
+  });
+  const slotIds = new Set<string>(MEAL_SLOTS.map((s) => s.id));
+  const unsorted = [...day.extras.filter((e) => !e.slot || !slotIds.has(e.slot)).map(extra), ...Object.keys(day.meals).filter((id) => !slotIds.has(id)).flatMap(oldMeal)];
 
   return (
     <div className="flex flex-col gap-4">
@@ -150,42 +209,18 @@ export function Nutrition() {
           <Meter label="Protein" value={totals.protein} target={proteinGoal} unit="g" mode="floor" />
         </div>
 
-        <form className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4" onSubmit={add}>
-          <input ref={nameRef} className="st-input h-10 min-w-[180px] flex-1" placeholder="What I ate" value={food.name} onChange={(e) => setFood({ ...food, name: e.target.value })} aria-label="What I ate" disabled={future} autoComplete="off" />
-          <input className="st-input num h-10 w-24" inputMode="numeric" placeholder="Calories" value={food.cal} onChange={(e) => setFood({ ...food, cal: digits(e.target.value) })} aria-label="Calories" disabled={future} />
-          <input className="st-input num h-10 w-24" inputMode="numeric" placeholder="Protein g" value={food.protein} onChange={(e) => setFood({ ...food, protein: digits(e.target.value) })} aria-label="Protein grams" disabled={future} />
-          <Button type="submit" size="sm" className="h-10" disabled={!food.name.trim() || future}>
-            <Plus size={14} aria-hidden="true" /> Add
-          </Button>
-        </form>
-
-        {empty ? (
-          <p className="mt-4 text-center text-xs text-ink-muted">Nothing written for this day yet. Type it above and press Enter.</p>
-        ) : (
-          <ul className="mt-3 flex flex-col divide-y divide-line/60">
-            {oldMeals.map((m) => (
-              <EntryRow
-                key={`${date}-${m.id}-${m.cal}-${m.protein}`}
-                name={m.name}
-                cal={m.cal}
-                protein={m.protein}
-                readOnlyName
-                onSave={(p) => act((s, ctx) => logMeal(s, date, m.id, { optionId: m.optionId, cal: p.cal ?? m.cal, protein: p.protein ?? m.protein }, ctx), { silent: true })}
-                onRemove={() => act((s, ctx) => logMeal(s, date, m.id, null, ctx), { silent: true })}
-              />
-            ))}
-            {day.extras.map((e) => (
-              <EntryRow
-                key={e.id}
-                name={e.name}
-                cal={e.cal}
-                protein={e.protein}
-                onSave={(p) => act((s) => updateExtra(s, date, e.id, p), { silent: true })}
-                onRemove={() => act((s) => removeExtra(s, date, e.id), { silent: true })}
-              />
-            ))}
-          </ul>
-        )}
+        <div className="mt-5 grid gap-3 border-t border-line pt-4 lg:grid-cols-2">
+          {MEAL_SLOTS.map((slot) => (
+            <MealBlock
+              key={`${slot.id}-${date}`}
+              label={slot.label}
+              disabled={future}
+              entries={[...oldMeal(slot.id), ...day.extras.filter((e) => e.slot === slot.id).map(extra)]}
+              onAdd={(f) => !!act((s, ctx) => addExtra(s, date, { ...f, slot: slot.id }, ctx), { silent: true })}
+            />
+          ))}
+          {unsorted.length > 0 && <MealBlock label="Other" disabled={future} entries={unsorted} />}
+        </div>
       </Panel>
 
       <Panel title="Last 14 days">
@@ -222,7 +257,7 @@ export function Nutrition() {
           </figure>
         ) : (
           <Empty icon={<Utensils size={20} />} title="Nothing logged yet">
-            Write what you ate above. Calories and protein add up here.
+            Write what you ate in the blocks above. Calories and protein add up here.
           </Empty>
         )}
       </Panel>

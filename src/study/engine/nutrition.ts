@@ -1,5 +1,5 @@
 import type { AppState, DayKey } from '../domain/types';
-import { NUTRITION_PLAN, type MealEntry, type NutritionDay } from '../domain/nutrition';
+import { NUTRITION_PLAN, type MealEntry, type MealSlot, type NutritionDay } from '../domain/nutrition';
 import { addDays } from '../lib/date';
 import { uid } from '../lib/id';
 import { ActionError, type Ctx } from './actions';
@@ -67,13 +67,13 @@ export function logMeal(state: AppState, date: DayKey, mealId: string, entry: Me
   return setDay(state, date, { ...d, meals });
 }
 
-export function addExtra(state: AppState, date: DayKey, input: { name: string; cal: number; protein: number }, ctx: Ctx): AppState {
+export function addExtra(state: AppState, date: DayKey, input: { name: string; cal: number; protein: number; slot?: MealSlot }, ctx: Ctx): AppState {
   checkDate(date, ctx);
   const name = input.name.trim();
   if (!name) throw new ActionError('Name the food.');
   checkNums(input.cal, input.protein);
   const d = getDay(state, date);
-  return setDay(state, date, { ...d, extras: [...d.extras, { id: uid('food'), name, cal: Math.round(input.cal), protein: Math.round(input.protein) }] });
+  return setDay(state, date, { ...d, extras: [...d.extras, { id: uid('food'), name, cal: Math.round(input.cal), protein: Math.round(input.protein), ...(input.slot ? { slot: input.slot } : {}) }] });
 }
 
 export function updateExtra(state: AppState, date: DayKey, id: string, patch: { name?: string; cal?: number; protein?: number }): AppState {

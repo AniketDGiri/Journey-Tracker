@@ -274,11 +274,22 @@ export interface MealEntry {
   note?: string;
 }
 
+/** The four blocks of the diet log. Ids match the preset meals, so old meal logs land in the right block. */
+export const MEAL_SLOTS = [
+  { id: 'breakfast', label: 'Breakfast' },
+  { id: 'lunch', label: 'Lunch' },
+  { id: 'dinner', label: 'Dinner' },
+  { id: 'evening', label: 'Evening snacks' },
+] as const;
+export type MealSlot = (typeof MEAL_SLOTS)[number]['id'];
+
 export interface FoodExtra {
   id: string;
   name: string;
   cal: number;
   protein: number;
+  /** Which block it was written in; entries from before the blocks have none. */
+  slot?: MealSlot;
 }
 
 export interface NutritionDay {
