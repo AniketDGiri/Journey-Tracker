@@ -26,14 +26,12 @@ export function sessionsToday(state: AppState, today: DayKey): number {
   }, 0);
 }
 
-export function courseTimeline(state: AppState, today: DayKey): Map<PlanCycle['id'], ChapterTime> {
-  const view = coursePlanView(state, today);
+/** The day each piece of work ends when done one after another from today, `lefts` being their sessions. Missing for a piece with none. */
+export function sessionLandings(state: AppState, today: DayKey, lefts: number[]): (DayKey | undefined)[] {
   let day = today > COURSE_START ? today : COURSE_START;
   // What is logged today is already off the sessions left.
   let room = SESSIONS_A_DAY - (day === today ? sessionsToday(state, today) : 0);
-  const out = new Map<string, ChapterTime>();
-  for (const c of PLAN_CYCLES) {
-    const left = c.lines.reduce((n, l) => (view.isDone(l.id) ? n : n + roundsLeft(lessonProgress(state, l, today))), 0);
+  return lefts.map((left) => {
     let end: DayKey | undefined;
     for (let n = 0; n < left; ) {
       if (room > 0 && hasLecture(day)) {
@@ -45,7 +43,13 @@ export function courseTimeline(state: AppState, today: DayKey): Map<PlanCycle['i
         room = SESSIONS_A_DAY;
       }
     }
-    out.set(c.id, { left, end });
-  }
-  return out;
+    return end;
+  });
+}
+
+export function courseTimeline(state: AppState, today: DayKey): Map<PlanCycle['id'], ChapterTime> {
+  const view = coursePlanView(state, today);
+  const lefts = PLAN_CYCLES.map((c) => c.lines.reduce((n, l) => (view.isDone(l.id) ? n : n + roundsLeft(lessonProgress(state, l, today))), 0));
+  const ends = sessionLandings(state, today, lefts);
+  return new Map(PLAN_CYCLES.map((c, i) => [c.id, { left: lefts[i], end: ends[i] }]));
 }

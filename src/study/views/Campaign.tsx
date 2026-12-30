@@ -1,19 +1,18 @@
+import { PlanMilestoneSetup } from '../components/planMilestones';
 import { useMemo, useState } from 'react';
 import { ArrowRight, CheckCircle2, Crown, Flag, Lock, Map as MapIcon, Sparkles, Star, Swords, Target, Trophy } from 'lucide-react';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
-import { Badge, Bar, Button, Modal, Panel, Ring, Segmented } from '../components/ui';
+import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
 import { StatusBadge } from '../components/bits';
 import { cn } from '../lib/cn';
 import { addMonths, diffDays, formatDay, monthYear } from '../lib/date';
 import { CAMPAIGN_END, TRACK_LABEL, type Track } from '../domain/campaign';
 import {
-  applyStageMilestones,
   buckets,
   campaignGoal,
   clearedHistory,
   paceOf,
-  stageMilestonePlan,
   trackView,
   weekStreak,
   type Bucket,
@@ -27,7 +26,7 @@ import { isLearned } from '../engine/revision';
 
 /**
  * Study → Campaign: System Design levels and DSA stages as two maps. Everything here is read from your cards
- * (engine/campaign); the only thing it saves is the stage milestones, when you choose to put them on your goal.
+ * (engine/campaign); nothing about it is saved.
  */
 
 const TONE: Record<Track, 'arc' | 'violet'> = { hld: 'arc', dsa: 'violet' };
@@ -522,88 +521,6 @@ function History({ views, today }: { views: TrackView[]; today: string }) {
   );
 }
 
-export function MilestoneSetup() {
-  const { state, today, act } = useStore();
-  const [open, setOpen] = useState(false);
-  const plan = useMemo(() => stageMilestonePlan(state, today), [state, today]);
-  if (!plan.goalId || (!plan.add.length && !plan.replace.length)) return null;
-  const titleOf = (id: string) => [...plan.add, ...(state.lifePlan?.milestones ?? [])].find((m) => m.id === id)?.title ?? id;
-  return (
-    <section className="st-panel flex flex-wrap items-center justify-between gap-3 p-4" style={{ borderColor: 'rgba(251,191,36,0.3)' }}>
-      <div className="min-w-0 flex-[1_1_260px]">
-        <p className="text-sm font-medium">Your goal still has the old milestones</p>
-        <p className="text-xs text-ink-muted">
-          Swap {plan.replace.length} old one{plan.replace.length === 1 ? '' : 's'} for {plan.add.length} new one{plan.add.length === 1 ? '' : 's'} that follow your course and DSA stages. They show on Overview, Year and Goals, and tick themselves.
-        </p>
-      </div>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-        Review and replace
-      </Button>
-      <Modal
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Replace the old milestones"
-        wide
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                act((s, c) => applyStageMilestones(s, c.today), { success: `${plan.replace.length} old removed, ${plan.add.length} new added` });
-                setOpen(false);
-              }}
-            >
-              Remove {plan.replace.length}, add {plan.add.length}
-            </Button>
-          </>
-        }
-      >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <p className="st-label mb-2">Removed ({plan.replace.length})</p>
-            <ul className="flex flex-col gap-1 text-sm text-ink-soft">
-              {plan.replace.map((m) => (
-                <li key={m.id} className="flex justify-between gap-2">
-                  <span className="truncate line-through decoration-ink-faint">{m.title}</span>
-                  <span className="num shrink-0 text-xs text-ink-faint">{m.doneAt ? 'done' : m.due}</span>
-                </li>
-              ))}
-              {!plan.replace.length && <li className="text-ink-muted">None</li>}
-            </ul>
-          </div>
-          <div>
-            <p className="st-label mb-2">Added ({plan.add.length})</p>
-            <ul className="flex flex-col gap-1 text-sm">
-              {plan.add.map((m) => (
-                <li key={m.id} className="flex justify-between gap-2">
-                  <span className="truncate">{m.title}</span>
-                  <span className="num shrink-0 text-xs text-ink-muted">{m.due}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        {plan.repoint.length > 0 && (
-          <div className="mt-4">
-            <p className="st-label mb-2">Waits on a stage instead ({plan.repoint.length})</p>
-            <ul className="flex flex-col gap-1 text-sm text-ink-soft">
-              {plan.repoint.map((r) => (
-                <li key={r.id}>
-                  {r.title}: after <span className="line-through decoration-ink-faint">{r.from.map((id) => titleOf(id)).join(', ')}</span> → after {r.to.map((id) => titleOf(id)).join(', ')}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <p className="mt-4 text-xs text-ink-muted">Removed milestones can’t be brought back. The cards and progress behind them stay. Low-Level Design and mock-interview milestones stay too. Week priorities and planner tasks that pointed at a removed milestone are cleared. Due dates can be changed on the Goals page.</p>
-      </Modal>
-    </section>
-  );
-}
-
 export function Campaign() {
   const { state, today } = useStore();
   const [track, setTrack] = useState<Track>('hld');
@@ -613,7 +530,7 @@ export function Campaign() {
   return (
     <div className="flex flex-col gap-5">
       <Header views={views} paces={paces} today={today} />
-      <MilestoneSetup />
+      <PlanMilestoneSetup />
       <Panel
         title={`${TRACK_LABEL[track]} map · ${t.cleared}/${t.stages.length} cleared`}
         action={

@@ -38,6 +38,7 @@ import { syncPenalties } from './penalties';
 import type { Quest } from './quests';
 import { periodStart } from './plan';
 import { syncCampaign } from './campaign';
+import { newlyReached } from './planMilestones';
 import { completionEvent, recentRecords, reconcileClaims, reverseXp, settleItem, studyDays, tickEvent, withoutEvents } from './undo';
 
 /**
@@ -814,7 +815,8 @@ export function run(state: AppState, fn: (s: AppState) => AppState, ctx: Ctx): {
   // Finished days are judged here too, so penalties and Penalty Zone recoveries land as soon as they're due.
   const judged = syncPenalties(staged.state, ctx);
   const next = judged.state;
-  const earned = [...staged.cleared, ...synced.earned];
+  const reached = mid === state ? [] : newlyReached(state, next);
+  const earned = [...reached, ...staged.cleared, ...synced.earned];
   const after = levelInfo(totalXp(next));
   return {
     state: next,

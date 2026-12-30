@@ -201,6 +201,10 @@ export function AppStoreProvider({ children, adapter }: { children: ReactNode; a
           for (const a of feedback.achievements) {
             // Campaign stages arrive as "Stage cleared · <name>★…" (engine/campaign).
             const stage = a.startsWith('Stage cleared · ');
+            if (a.startsWith('Milestone reached · ')) {
+              toast({ tone: 'level', title: '🏁 Milestone reached!', detail: a.slice('Milestone reached · '.length) });
+              continue;
+            }
             toast({ tone: 'level', title: stage ? '🏆 Stage cleared!' : 'Achievement unlocked', detail: stage ? a.slice('Stage cleared · '.length) : a });
           }
         if (g) for (const a of feedback.revoked) toast({ tone: 'info', title: 'Achievement taken back', detail: `${a} — the work that earned it was undone.` });

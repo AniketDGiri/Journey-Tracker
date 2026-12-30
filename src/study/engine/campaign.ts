@@ -1,6 +1,5 @@
 import type { AppState, DayKey, PracticeItem } from '../domain/types';
-import type { Milestone, MilestoneLink } from '../domain/lifePlan';
-import { CAMPAIGN_END, CAMPAIGN_GOAL_TITLE, FINAL_XP, RETIRED_STAGES, STAGES, STAGE_XP, STAR_XP, TRACK_LABEL, courseStageLink, stageMilestoneId, type StageDef, type Track } from '../domain/campaign';
+import { CAMPAIGN_END, CAMPAIGN_GOAL_TITLE, FINAL_XP, RETIRED_STAGES, STAGES, STAGE_XP, STAR_XP, TRACK_LABEL, stageMilestoneId, type StageDef, type Track } from '../domain/campaign';
 import { addDays, diffDays, endOfMonth, startOfMonth, startOfWeek } from '../lib/date';
 import { courseStats } from './courseStats';
 import { courseLogOf } from './lessonGoals';
@@ -338,82 +337,7 @@ export function syncCampaign(state: AppState, ctx: Ctx): { state: AppState; clea
   return { state: next, cleared };
 }
 
-// ── Stage milestones ───────────────────────────────────────────────────
+// ── The goal ───────────────────────────────────────────────────
 
-/** The interview goal the stage milestones go under. */
+/** The interview goal its milestones go under (engine/planMilestones). */
 export const campaignGoal = (state: AppState) => lifePlanOf(state).goals.find((g) => CAMPAIGN_GOAL_TITLE.test(g.title) && g.state !== 'dropped' && g.state !== 'archived');
-
-/** The milestone link a stage completes by. */
-export function stageLink(def: StageDef): MilestoneLink {
-  const level = courseStageLink(stageMilestoneId(def.id));
-  if (level) return level;
-  return { kind: 'count', what: 'learned', domain: 'dsa', count: def.quota ?? 1, since: '2020-01-01', topicIds: def.topicIds };
-}
-
-/** Today's System Design and DSA milestones of the goal (the ones the stages replace), and the stage milestones that would replace them. */
-export interface StageMilestonePlan {
-  goalId?: string;
-  replace: Milestone[];
-  add: Milestone[];
-  /** Milestones that stay but waited on a replaced one: they wait on the stage milestone due by then instead. */
-  repoint: { id: string; title: string; from: string[]; to: string[] }[];
-}
-
-export function stageMilestonePlan(state: AppState, today: DayKey): StageMilestonePlan {
-  const goal = campaignGoal(state);
-  if (!goal) return { replace: [], add: [], repoint: [] };
-  const p = lifePlanOf(state);
-  const mine = p.milestones.filter((m) => m.goalId === goal.id);
-  const current = new Set([...STAGES.hld, ...STAGES.dsa].map((d) => stageMilestoneId(d.id)));
-  // The hand-made System Design and DSA ones, and the stage milestones of the old roadmap phases.
-  const replace = mine.filter((m) => (m.id.startsWith('ms_camp_') ? !current.has(m.id) : /^(HLD|DSA)\b/.test(m.title)));
-  const have = new Set(mine.map((m) => m.id));
-  const add: Milestone[] = [];
-  for (const track of ['hld', 'dsa'] as const) {
-    for (const s of trackView(state, track, today).stages) {
-      const id = stageMilestoneId(s.def.id);
-      if (have.has(id)) continue;
-      add.push({ id, goalId: goal.id, title: s.def.level ? `${TRACK_LABEL[track]} · ${s.def.tag} · ${s.def.name} (${s.def.level.lectures} lectures)` : `${TRACK_LABEL[track]} · ${s.def.name}`, due: s.due, dependsOn: [], link: stageLink(s.def), createdAt: new Date(`${today}T12:00:00`).toISOString() });
-    }
-  }
-  // A replaced dependency becomes the stage milestone of the same track due on or before it (the first stage if none).
-  const gone = new Map(replace.map((m) => [m.id, m]));
-  const stages = [...p.milestones.filter((m) => current.has(m.id)), ...add];
-  const stand = (d: Milestone) => {
-    const track = /^HLD\b/.test(d.title) || d.id.startsWith('ms_camp_hld-') ? 'ms_camp_hld-' : 'ms_camp_dsa-';
-    const same = stages.filter((m) => m.id.startsWith(track)).sort((a, b) => a.due.localeCompare(b.due));
-    return [...same].reverse().find((m) => m.due <= d.due) ?? same[0];
-  };
-  const repoint: StageMilestonePlan['repoint'] = [];
-  for (const m of p.milestones) {
-    if (gone.has(m.id) || !m.dependsOn.some((d) => gone.has(d))) continue;
-    const to = [...new Set(m.dependsOn.map((d) => (gone.has(d) ? stand(gone.get(d)!)?.id : d)).filter((x): x is string => !!x))];
-    repoint.push({ id: m.id, title: m.title, from: m.dependsOn, to });
-  }
-  return { goalId: goal.id, replace, add, repoint };
-}
-
-/**
- * Puts the stage milestones under the interview goal in place of its System Design and DSA milestones.
- * Week priorities and planner tasks that pointed at a replaced milestone are cleared. Other milestones
- * (Low-Level Design, the mock interview) stay; one that waited on a replaced milestone waits on the stage due by then.
- */
-export function applyStageMilestones(state: AppState, today: DayKey): AppState {
-  const plan = stageMilestonePlan(state, today);
-  if (!plan.goalId || (!plan.add.length && !plan.replace.length)) return state;
-  const p = lifePlanOf(state);
-  const gone = new Set(plan.replace.map((m) => m.id));
-  // Stage milestones go where the first replaced one was (or at the end), so the goal reads in order.
-  const at = p.milestones.findIndex((m) => gone.has(m.id));
-  const milestones: Milestone[] = [];
-  p.milestones.forEach((m, n) => {
-    if (n === at) milestones.push(...plan.add);
-    if (gone.has(m.id)) return;
-    const moved = plan.repoint.find((r) => r.id === m.id);
-    milestones.push(moved ? { ...m, dependsOn: moved.to } : m);
-  });
-  if (at === -1) milestones.push(...plan.add);
-  const taskLinks = Object.fromEntries(Object.entries(p.taskLinks).filter(([, m]) => !gone.has(m)));
-  const weekLinks = Object.fromEntries(Object.entries(p.weekLinks).map(([w, ids]) => [w, ids.map((id) => (gone.has(id) ? '' : id))]));
-  return { ...state, lifePlan: { ...p, milestones, taskLinks, weekLinks } };
-}

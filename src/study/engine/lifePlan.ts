@@ -235,6 +235,7 @@ export function setMilestoneDone(state: AppState, id: string, day: DayKey | null
   const m = p.milestones.find((x) => x.id === id);
   if (!m) throw new ActionError('That milestone no longer exists.');
   if (day) {
+    if (m.link?.kind === 'plan') throw new ActionError('This one ticks itself once the work is done.');
     if (day > ctx.today) throw new ActionError('That day hasn’t come yet.');
     const waiting = m.dependsOn.map((d) => p.milestones.find((x) => x.id === d)).filter((x): x is Milestone => !!x && !x.doneAt);
     if (waiting.length) throw new ActionError(`Finish “${waiting[0].title}” first.`);

@@ -79,13 +79,15 @@ export interface LifeGoal {
  * - count: so many items learned (or questions answered) in a domain since a day; with `topicIds`, only
  *   items of those topics count, whenever they were learned (a Campaign DSA stage)
  * - stage: a System Design level, reached by lectures done (domain/campaign)
+ * - plan: a milestone of the weekly study plan, by its id (domain/planMilestones)
  */
 export type MilestoneLink =
   | { kind: 'topic'; topicId: string }
   | { kind: 'items'; itemIds: string[] }
   | { kind: 'studyGoals'; goalIds: string[] }
   | { kind: 'count'; what: 'learned' | 'questions'; domain: Domain | 'all'; count: number; since: DayKey; topicIds?: string[] }
-  | { kind: 'stage'; stageId: string };
+  | { kind: 'stage'; stageId: string }
+  | { kind: 'plan'; id: string };
 
 export interface Milestone {
   id: string;

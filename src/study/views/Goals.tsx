@@ -7,6 +7,7 @@ import { STATUS_META, addArea, byImportance, deleteGoal, goalView, isCounted, li
 import { formatDay, monthYear } from '../lib/date';
 import { cn } from '../lib/cn';
 import { Badge, Button, Empty, Field, Modal, Panel } from '../components/ui';
+import { PlanMilestoneSetup, RedateMilestones } from '../components/planMilestones';
 import { AreaDot, GoalEditor, GoalProgress, MilestoneList, StatusBadge, measureLabel, priorityLabel, takeGoalToOpen, typeLabel } from '../components/lifePlan';
 
 /** Plan → Goals: every goal by life area, each broken into milestones. */
@@ -247,7 +248,11 @@ function GoalDetail({ v, onEdit, onDeleted }: { v: GoalView; onEdit: () => void;
 
       <div>
         <h3 className="st-label mb-2">Milestones</h3>
-        <MilestoneList v={v} />
+        <div className="mb-2 empty:hidden">
+          <PlanMilestoneSetup goalId={g.id} />
+        </div>
+        <RedateMilestones goalId={g.id} />
+        <MilestoneList key={g.id} v={v} />
       </div>
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-3">

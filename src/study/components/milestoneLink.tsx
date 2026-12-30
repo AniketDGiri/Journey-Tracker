@@ -31,10 +31,10 @@ export function MilestoneLinkEditor({ value, onChange }: { value: MilestoneLink 
   const kind: Kind = value?.kind ?? 'none';
   const hidden = useMemo(() => hiddenTopicIds(state), [state]);
   const topics = state.topics.filter((t) => !hidden.has(t.id) || (value?.kind === 'topic' && value.topicId === t.id));
-  // A System Design level can only be linked by its own milestone.
-  const kinds = value?.kind === 'stage' ? [{ id: 'stage' as Kind, label: 'A System Design level' }] : KINDS;
+  // A System Design level or a plan milestone can only be linked by its own milestone.
+  const kinds = value?.kind === 'plan' ? [{ id: 'plan' as Kind, label: 'Your study plan: it ticks itself' }] : value?.kind === 'stage' ? [{ id: 'stage' as Kind, label: 'A System Design level' }] : KINDS;
   const pick = (k: Kind) => {
-    if (k === 'stage') return;
+    if (k === 'stage' || k === 'plan') return;
     if (k === 'none') return onChange(null);
     if (k === 'topic') return onChange({ kind: 'topic', topicId: topics[0]?.id ?? '' });
     if (k === 'items') return onChange({ kind: 'items', itemIds: [] });

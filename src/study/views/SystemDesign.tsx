@@ -14,7 +14,8 @@ import { cn } from '../lib/cn';
 import { useWorkspaceTab } from '../lib/workspaceTab';
 import { useStore } from '../store/AppStore';
 import { Badge, Bar, Button, Panel, Ring, Segmented } from '../components/ui';
-import { CampaignMap, MilestoneSetup } from './Campaign';
+import { PlanMilestoneSetup } from '../components/planMilestones';
+import { CampaignMap } from './Campaign';
 import { CoursePlan } from './CoursePlan';
 import { RevisionList } from './Workspace';
 
@@ -176,7 +177,7 @@ function Milestones() {
   const t = useMemo(() => trackView(state, 'hld', today), [state, today]);
   return (
     <div className="flex flex-col gap-4">
-      <MilestoneSetup />
+      <PlanMilestoneSetup />
       <Panel title="Levels">
         <CampaignMap t={t} today={today} />
       </Panel>

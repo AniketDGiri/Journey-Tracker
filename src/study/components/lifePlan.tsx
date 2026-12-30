@@ -288,18 +288,29 @@ export function GoalEditor({ open, onClose, goal, areaId, onSaved }: { open: boo
 // ── Milestones ───────────────────────────────────────────────────────────
 
 /** A goal's milestones: tick, edit, reorder by date, set dependencies, add. */
+/** "Today" becomes "today"; a month keeps its capital. */
+const inSentence = (day: string) => day.replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase());
+
+/** Open milestones shown before "Show all". */
+const SHOWN = 6;
+
 export function MilestoneList({ v }: { v: GoalView }) {
   const { state, act, today } = useStore();
   const p = lifePlanOf(state);
   const [editing, setEditing] = useState<string>();
   const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState(false);
+  // A long list shows what comes next; what is reached stays in sight under it.
+  const open = v.milestones.filter((m) => !m.doneAt);
+  const long = open.length > SHOWN + 2;
+  const list = long ? [...(all ? open : open.slice(0, SHOWN)), ...v.milestones.filter((m) => m.doneAt).reverse()] : v.milestones;
   const title = (id: string) => p.milestones.find((m) => m.id === id)?.title ?? 'a removed milestone';
 
   return (
     <div className="flex flex-col gap-1">
       {v.milestones.length === 0 && !adding && <p className="py-1 text-sm text-ink-muted">No milestones yet. Break the goal into monthly steps so its progress and next action are clear.</p>}
       <ul className="flex flex-col">
-        {v.milestones.map((m) =>
+        {list.map((m) =>
           editing === m.id ? (
             <li key={m.id} className="py-1.5">
               <MilestoneForm goalId={v.goal.id} m={m} onDone={() => setEditing(undefined)} />
@@ -311,8 +322,8 @@ export function MilestoneList({ v }: { v: GoalView }) {
                 role="checkbox"
                 aria-checked={!!m.doneAt}
                 aria-label={m.doneAt ? `${m.title}: not done` : `${m.title}: done`}
-                disabled={!!m.auto?.done}
-                title={m.auto?.done ? 'Done from your study work' : undefined}
+                disabled={!!m.auto?.done || m.link?.kind === 'plan'}
+                title={m.auto?.done ? 'Done from your study work' : m.link?.kind === 'plan' ? 'Ticks itself when the work is done' : undefined}
                 onClick={() => act((s, c) => setMilestoneDone(s, m.id, m.doneAt ? null : c.today, c), { success: m.doneAt ? undefined : `Milestone done · ${m.title}`, silent: !!m.doneAt })}
                 className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border-[1.5px] transition-colors', m.doneAt ? 'border-jade bg-jade/80 text-white' : 'border-line-strong hover:border-violet-soft')}
               >
@@ -322,7 +333,7 @@ export function MilestoneList({ v }: { v: GoalView }) {
                 <span className={cn('block text-sm', m.doneAt ? 'text-ink-muted line-through' : 'text-ink')}>{m.title}</span>
                 <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-muted">
                   <span className={cn(!m.doneAt && m.due < today && 'text-rose')}>
-                    {m.doneAt ? `Done ${formatDay(m.doneAt, today).toLowerCase()}` : `Due ${formatDay(m.due, today).toLowerCase()}`}
+                    {m.doneAt ? `Done ${inSentence(formatDay(m.doneAt, today))}` : `Due ${inSentence(formatDay(m.due, today))}`}
                     {!m.doneAt && m.due < today && ' · overdue'}
                   </span>
                   {m.dependsOn.length > 0 && (
@@ -339,7 +350,7 @@ export function MilestoneList({ v }: { v: GoalView }) {
                 {m.auto && (
                   <span className="mt-1 flex items-center gap-2 text-[11px] text-ink-muted" title={m.link ? linkLabel(state, m.link) : undefined}>
                     <BookOpen size={11} className="shrink-0 text-arc-soft" aria-hidden="true" />
-                    <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-surface-3">
+                    <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-surface-3">
                       <span className="block h-full rounded-full bg-jade" style={{ width: `${m.auto.progress * 100}%` }} />
                     </span>
                     <span className="truncate">{m.auto.detail}</span>
@@ -361,6 +372,11 @@ export function MilestoneList({ v }: { v: GoalView }) {
           ),
         )}
       </ul>
+      {long && (
+        <Button size="sm" variant="ghost" className="self-start" aria-expanded={all} onClick={() => setAll((x) => !x)}>
+          {all ? 'Show only the next ones' : `Show all ${open.length} to come`}
+        </Button>
+      )}
       {adding ? (
         <MilestoneForm goalId={v.goal.id} onDone={() => setAdding(false)} keepOpen />
       ) : (
@@ -443,7 +459,7 @@ export function GoalRow({ v, compact }: { v: GoalView; compact?: boolean }) {
       {!compact && (
         <span className="flex flex-wrap gap-x-3 text-[11px] text-ink-muted">
           <span>{measureLabel(v)}</span>
-          <span>Target {formatDay(v.goal.target, today).toLowerCase()}</span>
+          <span>Target {inSentence(formatDay(v.goal.target, today))}</span>
           {v.next && v.status !== 'done' && <span className="text-violet-soft">Next: {v.next.title}</span>}
           {v.reason && <span className={STATUS_META[v.status].text}>{v.reason}</span>}
         </span>

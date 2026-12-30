@@ -15,6 +15,7 @@ import type { Question, QuestionConcept } from '../domain/questions';
 import type { TaskMeta, Todo, TodoState } from '../domain/todos';
 import { emptyMoney, emptyTargets, type MoneyEntry, type MoneyState, type MoneyTargets } from '../domain/money';
 import { AREA_TONES, EVENT_KINDS, GOAL_TYPES, MEASURE_SOURCES, PRIORITIES, SCHEDULE_SLOTS, TRIP_TASK_KINDS, defaultFitnessPlan, emptyLifePlan, type AreaTone, type EventKind, type FitnessPlan, type LifeReview, type MeasureSource, type MilestoneLink, type ScheduleSlot, type Trip, type TripTaskKind, type GoalType, type LifePlanState, type Priority } from '../domain/lifePlan';
+import { planMilestoneLink } from '../domain/planMilestones';
 import { courseStageLink, isCourseStage } from '../domain/campaign';
 import type { PrimerState } from '../domain/primer';
 import { DEFAULT_LECTURE_MIN, EXTRA_LINES, MAX_LESSON_MIN, PLAN_CYCLES, PLAN_LINES, isFridayId, isMyLecture, mockTitle, type CourseLogState, type CoursePlanState, type MyLecture, type MyLecturesState, type PlanScore, type StudyLog } from '../domain/coursePlan';
@@ -516,12 +517,18 @@ function cleanMilestoneLink(v: unknown): MilestoneLink | undefined {
   if (!isObj(v)) return undefined;
   const ids = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && !!s) : []);
   if (v.kind === 'stage' && typeof v.stageId === 'string' && isCourseStage(v.stageId)) return { kind: 'stage', stageId: v.stageId };
+  if (v.kind === 'plan' && typeof v.id === 'string') return planMilestoneLink(v.id);
   if (v.kind === 'topic' && typeof v.topicId === 'string' && v.topicId) return { kind: 'topic', topicId: v.topicId };
   if (v.kind === 'items' && ids(v.itemIds).length) return { kind: 'items', itemIds: ids(v.itemIds) };
   if (v.kind === 'studyGoals' && ids(v.goalIds).length) return { kind: 'studyGoals', goalIds: ids(v.goalIds) };
   if (v.kind === 'count' && typeof v.count === 'number' && v.count > 0 && isDayKey(v.since) && (v.domain === 'all' || DOMS.includes(v.domain as string)))
     return { kind: 'count', what: v.what === 'questions' ? 'questions' : 'learned', domain: v.domain as Domain | 'all', count: Math.round(v.count), since: v.since as string, ...(ids(v.topicIds).length ? { topicIds: ids(v.topicIds) } : {}) };
   return undefined;
+}
+
+function linkOf(id: string, v: unknown): { link?: MilestoneLink } {
+  const link = planMilestoneLink(id) ?? cleanMilestoneLink(v) ?? courseStageLink(id);
+  return link ? { link } : {};
 }
 
 /** The life plan, or nothing if never used (see store/sync `keepAdded`). */
@@ -575,8 +582,8 @@ export function cleanLifePlan(v: unknown): LifePlanState | undefined {
       due: m.due as string,
       ...(isDayKey(m.doneAt) ? { doneAt: m.doneAt as string } : {}),
       dependsOn: ids(m.dependsOn),
-      // A level's milestone always follows its level: a copy of the app from before levels drops the link.
-      ...(cleanMilestoneLink(m.link) ?? courseStageLink(m.id as string) ? { link: (cleanMilestoneLink(m.link) ?? courseStageLink(m.id as string))! } : {}),
+      // A plan milestone or a level's always follows its own count: a copy of the app from before them drops the link.
+      ...linkOf(m.id as string, m.link),
       createdAt: str(m.createdAt),
     }));
   const events = (Array.isArray(v.events) ? v.events : [])
