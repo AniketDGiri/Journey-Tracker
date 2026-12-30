@@ -14,9 +14,9 @@ import { useWantedQuestion } from '../lib/workspaceTab';
 import { lectureOfQuestion, questionCount } from '../engine/lectureQuestions';
 import { myLines } from '../engine/lessonGoals';
 import { moveGoal } from '../engine/actions';
-import { courseTimeline } from '../engine/courseTimeline';
+import { courseTimeline, sessionsToday } from '../engine/courseTimeline';
 import { designDayWork } from '../engine/designDay';
-import { isDesignDay, lectureDay } from '../domain/retention';
+import { isDesignDay, lectureDay, SESSIONS_A_DAY } from '../domain/retention';
 import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, PLAN_LINES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
 import { coursePlanOf, coursePlanView, lessonDays, lessonGoals, lessonProgress, removeLecture, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
 
@@ -100,7 +100,7 @@ function RevisionTicks({ id, title, view }: { id: string; title: string; view: C
 function CurrentProgress({ line }: { line: PlanLine }) {
   const { state, today } = useStore();
   const p = lessonProgress(state, line, today);
-  const todayDone = p.today.watch > 0 && p.today.notes > 0;
+  const todayDone = sessionsToday(state, today) >= SESSIONS_A_DAY;
   return (
     <div className="mt-4 flex max-w-2xl flex-col gap-3 rounded-lg border border-line bg-void/30 p-3 sm:p-4">
       <p className="text-sm text-ink-muted">
@@ -296,7 +296,7 @@ function DesignDay({ view }: { view: CoursePlanView }) {
           </div>
         );
       })}
-      {view.current && <p className="mt-4 text-xs text-ink-muted">No lecture today. {view.current.title} continues on Monday.</p>}
+      {view.current && <p className="mt-4 text-xs text-ink-muted">No lecture today. {view.current.title} continues on {formatDay(lectureDay(today))}.</p>}
     </Panel>
   );
 }
@@ -406,7 +406,7 @@ export function CoursePlan() {
 
       {weekend && (
         <p className="flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-ink-soft">
-          <Coffee size={16} className="shrink-0 text-jade" aria-hidden="true" /> It’s the weekend, so nothing is planned. This continues on Monday.
+          <Coffee size={16} className="shrink-0 text-jade" aria-hidden="true" /> It’s the weekend, so nothing is planned. Lectures continue on {formatDay(lectureDay(today))}.
         </p>
       )}
 
@@ -465,7 +465,7 @@ export function CoursePlan() {
           </Button>
         }
       >
-        <p className="mb-2 text-xs text-ink-muted">Each box is one session: the left half is {WATCH_MIN} min watched or read, the right half {NOTES_MIN} min of notes. Green means both are done. Dates assume one session a day, Monday to Thursday, and move as you go.</p>
+        <p className="mb-2 text-xs text-ink-muted">Each box is one session: the left half is {WATCH_MIN} min watched or read, the right half {NOTES_MIN} min of notes. Green means both are done. Dates assume two sessions on Tuesday and two on Thursday, and move as you go.</p>
         <div className="flex flex-col divide-y divide-line">
           {mine.length > 0 && (
             <section>

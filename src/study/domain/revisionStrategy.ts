@@ -153,18 +153,17 @@ export const REVISION_RULES = [
 
 /** The week. Nothing here is enforced; your Week Plan stays in charge. */
 export const WEEKLY_CYCLE: [string, string][] = [
-  ['Mon', 'Revise, then a new DSA concept with an easy problem, and the lecture'],
-  ['Tue–Wed', 'Revise, then one new DSA problem, and the lecture'],
-  ['Thu', 'Solve the day’s DSA revisions again in full, and the lecture'],
-  ['Fri', 'DSA revisions with a timer, and one System Design interview question from a blank page. No lecture'],
+  ['Mon', 'Revise System Design, then a new DSA concept with an easy problem'],
+  ['Tue', 'Revise DSA, then two lecture sessions'],
+  ['Wed', 'Revise System Design, then one harder DSA problem'],
+  ['Thu', 'Revise DSA, then two lecture sessions'],
+  ['Fri', 'DSA revisions with a timer, one System Design interview question from a blank page, then an hour for what is unfinished. No lecture'],
   ['Weekend', 'Free'],
 ];
 
-/** A day: 90 minutes for each subject, revision first. */
+/** A day of three hours, revision first. */
 export const DAY_SPLIT: [string, number, string][] = [
-  ['DSA revision', 30, 'One or two problems, 15 minutes each.'],
-  ['New DSA problem', 60, 'On Thursday and Friday, solve older ones again instead.'],
-  ['System Design revision', 20, 'One lecture with its questions.'],
-  ['Lecture and notes', 50, '20 minutes watching, 30 minutes of notes, adding questions as you go. On Friday, design a system instead: 40 minutes on a blank page, 10 to score it.'],
-  ['Dig deeper', 20, 'Answer those questions, or revise one you missed. On Friday, compare your design with a good answer and list your gaps.'],
+  ['Revise the other subject', 35, '30 minutes of System Design, or 40 of DSA. Write new concepts down and carry on.'],
+  ['Learn one subject', 110, 'Stop DSA at 2 hours. Two lecture sessions take 1 hour 40 minutes.'],
+  ['Time left', 35, 'For DSA that ran over. On a System Design day, for its revisions and up to 2 small concepts.'],
 ];

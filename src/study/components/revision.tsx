@@ -106,7 +106,7 @@ export function ParkForm({ domain, topicId, from, className }: { domain?: Domain
   );
 }
 
-/** Parked questions still to explore: Saturday's deep-dive list. */
+/** Parked questions still to explore. */
 export function ParkingLotPanel({ domain }: { domain?: Domain }) {
   const { state } = useStore();
   const openQuestions = useOpenQuestions();
@@ -117,7 +117,7 @@ export function ParkingLotPanel({ domain }: { domain?: Domain }) {
     <Panel title={`Parking lot · ${list.length}`} className="md:col-span-2">
       <p className="mb-3 text-xs text-ink-muted">
         Revising and found something interesting? If you need it to understand the topic, look it up for at most 5 minutes. Otherwise park it here. It goes to
-        {domain === 'hld' ? ' its lecture on the Course page' : domain ? ` the ${DOMAIN_META[domain].short} Questions tab` : ' that section’s questions'}, ready for a deep-dive session (Saturdays work well).
+        {domain === 'hld' ? ' its lecture on the Course page' : domain ? ` the ${DOMAIN_META[domain].short} Questions tab` : ' that section’s questions'}.{domain !== 'dsa' && domain !== 'lld' && ' On Friday, the Today list lets you pick up to 3 System Design ones for next week.'}
       </p>
       <ParkForm domain={domain} />
       {list.length > 0 && (
@@ -440,9 +440,9 @@ export function RevisionGuide() {
             ))}
           </dl>
           <div className="mt-3 flex h-2 overflow-hidden rounded-full" aria-hidden="true">
-            <span className="bg-violet" style={{ width: '50%' }} />
-            <span className="bg-arc-soft" style={{ width: '20%' }} />
-            <span className="bg-jade" style={{ width: '30%' }} />
+            <span className="bg-violet" style={{ width: '20%' }} />
+            <span className="bg-arc-soft" style={{ width: '60%' }} />
+            <span className="bg-jade" style={{ width: '20%' }} />
           </div>
           <ul className="mt-2 flex flex-col gap-0.5 text-[11px] text-ink-muted">
             {DAY_SPLIT.map(([what, min, hint]) => (

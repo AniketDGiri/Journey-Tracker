@@ -175,7 +175,7 @@ function OpenRow({ entry: e }: { entry: BacklogEntry }) {
   const { today, act } = useStore();
   const { open, navigate } = useUI();
   const left = remaining(e);
-  const moveTo: DayKey | undefined = e.category === 'revision' ? nextStudyDay(today) : undefined;
+  const moveTo: DayKey | undefined = e.category === 'revision' ? nextStudyDay(today, e.domain) : undefined;
 
   const detail =
     e.category === 'quest'

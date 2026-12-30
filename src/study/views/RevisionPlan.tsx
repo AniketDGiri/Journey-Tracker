@@ -135,7 +135,7 @@ export function RevisionPlan() {
             <SystemTag>REVISION PLAN</SystemTag>
             <h2 className="mt-2 text-lg font-semibold">Revise on weekdays, a little at a time</h2>
             <p className="mt-1 text-sm text-ink-soft">
-              Revisions are dated for you: up to {caps.dsa} DSA and {caps.hld} System Design a day, and anything more moves to the next weekday with room. DSA and System Design without a date are in Keep fresh, so they come back in your Today list. You can still pick a day yourself.
+              Revisions are dated for you: DSA mostly on Tuesday, Thursday and Friday, System Design mostly on Monday and Wednesday, up to {caps.dsa} DSA and {caps.hld} System Design a day. Anything more moves to the next day with room. DSA and System Design without a date are in Keep fresh, so they come back in your Today list. You can still pick a day yourself.
             </p>
           </div>
           <dl className="flex gap-6">

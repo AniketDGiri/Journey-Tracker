@@ -5,7 +5,7 @@ import { uid } from '../lib/id';
 import { ActionError, moveGoal, planRevisions, removeGoal, type Ctx } from './actions';
 import { planQuestionRevisions } from './questions';
 import { NOTES_MIN, WATCH_MIN } from '../domain/coursePlan';
-import { lessonGoals, lessonProgress, roundMinutes } from './coursePlan';
+import { lessonDays, lessonGoals, lessonProgress, roundMinutes } from './coursePlan';
 import { isLessonGoal, lineOf } from './lessonGoals';
 import { isDesignDay, lectureDay } from '../domain/retention';
 import { evaluateGoals } from './plan';
@@ -249,11 +249,14 @@ function isLectureTask(state: AppState, id: string): boolean {
   return !!goal && isLessonGoal(goal);
 }
 
-/** Where a task lands when a whole day moves to `to`: a lecture passes over Friday to Monday. */
-const landsOn = (state: AppState, id: string, to: DayKey): DayKey => (isDesignDay(to) && isLectureTask(state, id) ? lectureDay(to) : to);
+/** Where a task lands when a whole day moves to `to`: a lecture goes to the next System Design day with room for it. */
+function landsOn(state: AppState, id: string, to: DayKey): DayKey {
+  const goal = state.goals.find((g) => g.id === taskMeta(state, id).goal);
+  return goal && isLessonGoal(goal) ? lessonDays(state, goal.itemId, lectureDay(to), 1)[0] : to;
+}
 
-/** Lectures among tasks moving to `to` that go to Monday instead. */
-export const passFriday = (state: AppState, tasks: PlanTask[], to: DayKey): number => tasks.filter((t) => landsOn(state, t.id, to) !== to).length;
+/** Lectures among tasks moving to `to` that go to the next System Design day instead. */
+export const lecturesPassing = (state: AppState, tasks: PlanTask[], to: DayKey): number => tasks.filter((t) => landsOn(state, t.id, to) !== to).length;
 
 /** Re-plans the study goal or revision a task stands for onto `to` (kept where it was if it can't be). */
 function moveLinkedPlan(state: AppState, m: TaskMeta, to: DayKey, ctx: Ctx): AppState {

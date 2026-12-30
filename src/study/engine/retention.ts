@@ -1,8 +1,8 @@
 import type { AppState, DayKey, Domain, PracticeItem, RecallQuality, ReviewState } from '../domain/types';
-import { CATCH_UP_OVER, FRESH_DAYS, isDesignDay } from '../domain/retention';
+import { CATCH_UP_OVER, FRESH_DAYS, revisesOn, revisionRoom } from '../domain/retention';
 import { isPlanCard } from '../domain/coursePlan';
 import { hiddenTopicIds } from '../domain/tracks';
-import { diffDays, studyWeekday } from '../lib/date';
+import { diffDays } from '../lib/date';
 import { askedWithLecture } from './ladders';
 import { lectureOfQuestion } from './lectureQuestions';
 import { answeredQuestions } from './questions';
@@ -47,20 +47,32 @@ function learnedItems(state: AppState, domain?: Domain): PracticeItem[] {
   return state.items.filter((i) => isLearned(i) && !hidden.has(i.topicId) && (!domain || i.domain === domain));
 }
 
+/** Everything due in a section, oldest first, whatever the day has room for. */
+function dueEntries(state: AppState, today: DayKey, domain: StudySubject) {
+  const items = learnedItems(state, domain).filter((i) => i.review.nextReviewAt && i.review.nextReviewAt <= today);
+  const ids = new Set(items.map((i) => i.id));
+  // A question whose lecture is due is asked with it.
+  const questions = answeredQuestions(state, domain).filter(({ q, review }) => review.nextReviewAt && review.nextReviewAt <= today && !ids.has(lectureOfQuestion(state, q.id) ?? ''));
+  return { items, questions };
+}
+
+/** So much is due that today is for catching up: revisions only, in both sections, up to the full limits. */
+export const mustCatchUp = (state: AppState, today: DayKey): boolean =>
+  (['dsa', 'hld'] as const).reduce((n, d) => {
+    const { items, questions } = dueEntries(state, today, d);
+    return n + items.length + questions.length;
+  }, 0) > CATCH_UP_OVER;
+
 export function revisionToday(state: AppState, today: DayKey, domain: StudySubject): SubjectToday {
   const items = learnedItems(state, domain);
   const questions = answeredQuestions(state, domain);
   const topics = new Map(state.topics.map((t) => [t.id, t.name]));
   const ofItem = (i: PracticeItem, fresh = false): TodayRevision => ({ id: i.id, question: false, domain, title: i.title, topic: isPlanCard(i.id) ? 'Lecture' : topics.get(i.topicId), last: touched(i.review) || undefined, due: fresh ? undefined : i.review.nextReviewAt, fresh });
 
-  const dueItems = items.filter((i) => i.review.nextReviewAt && i.review.nextReviewAt <= today);
-  const dueIds = new Set(dueItems.map((i) => i.id));
+  const all = dueEntries(state, today, domain);
   const due = [
-    ...dueItems.map((i) => ({ e: ofItem(i), stage: i.review.stage })),
-    ...questions
-      // A question whose lecture is due is asked with it.
-      .filter(({ q, review }) => review.nextReviewAt && review.nextReviewAt <= today && !dueIds.has(lectureOfQuestion(state, q.id) ?? ''))
-      .map(({ q, review }) => ({ e: { id: q.id, question: true, domain, title: q.text, topic: 'Question', last: review.lastReviewedAt ?? q.answeredAt, due: review.nextReviewAt, fresh: false }, stage: review.stage })),
+    ...all.items.map((i) => ({ e: ofItem(i), stage: i.review.stage })),
+    ...all.questions.map(({ q, review }) => ({ e: { id: q.id, question: true, domain, title: q.text, topic: 'Question', last: review.lastReviewedAt ?? q.answeredAt, due: review.nextReviewAt, fresh: false }, stage: review.stage })),
   ]
     .sort((a, b) => a.e.due!.localeCompare(b.e.due!) || a.stage - b.stage || a.e.title.localeCompare(b.e.title))
     .map((x) => x.e);
@@ -71,20 +83,21 @@ export function revisionToday(state: AppState, today: DayKey, domain: StudySubje
   ];
 
   const cap = revisionCaps(state)[domain] ?? Infinity;
-  let room = Math.max(0, cap - done.length);
+  const dayRoom = mustCatchUp(state, today) ? cap : revisionRoom(domain, today, cap);
+  // One you picked for today counts against the full limit, not the smaller one of a day for learning.
+  const picked = new Set([...items.filter((i) => i.review.planned && i.review.nextReviewAt === today).map((i) => i.id), ...questions.filter(({ review }) => review.planned && review.nextReviewAt === today).map(({ q }) => q.id)]);
   let lectures = domain === 'hld' ? Math.max(0, LECTURES_A_DAY - done.filter((d) => !d.question).length) : Infinity;
   const todo: TodayRevision[] = [];
   const waiting: TodayRevision[] = [];
   for (const e of due) {
-    if (room > 0 && (e.question || lectures > 0)) {
+    if (done.length + todo.length < (picked.has(e.id) ? cap : dayRoom) && (e.question || lectures > 0)) {
       todo.push(e);
-      room -= 1;
       if (!e.question) lectures -= 1;
     } else waiting.push(e);
   }
 
-  // Room left: DSA fills the day, System Design only when nothing else came up, and not on Friday: that time is for a design.
-  const want = studyWeekday(today) !== today || waiting.length ? 0 : domain === 'dsa' ? room : due.length + done.length || isDesignDay(today) ? 0 : 1;
+  // Room left, on a day that revises this subject: DSA fills it, System Design only when nothing else came up.
+  const want = !revisesOn(domain, today) || waiting.length ? 0 : domain === 'dsa' ? dayRoom - done.length - todo.length : due.length + done.length ? 0 : 1;
   if (want > 0) todo.push(...keepFresh(items, today).slice(0, want).map((i) => ofItem(i, true)));
   return { todo, waiting, done };
 }
@@ -107,9 +120,6 @@ function keepFresh(items: PracticeItem[], today: DayKey): PracticeItem[] {
     .sort((a, b) => a.last.localeCompare(b.last) || a.pick!.id.localeCompare(b.pick!.id))
     .map((t) => t.pick!);
 }
-
-/** So much is due that today is for catching up. */
-export const mustCatchUp = (days: SubjectToday[]): boolean => days.reduce((n, d) => n + d.waiting.length + d.todo.filter((e) => !e.fresh).length, 0) > CATCH_UP_OVER;
 
 // ── Topic freshness ──────────────────────────────────────────────────────
 

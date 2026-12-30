@@ -28,7 +28,7 @@ import {
   type StudyLog,
 } from '../domain/coursePlan';
 import { readingMinutes, sessionsFor } from '../domain/primer';
-import { lectureDay } from '../domain/retention';
+import { isLectureDay, SESSIONS_A_DAY } from '../domain/retention';
 import { addDays } from '../lib/date';
 import { uid } from '../lib/id';
 import { ActionError, activity, addGoal, logProgress, reviewItem, type Ctx } from './actions';
@@ -315,24 +315,27 @@ export function sessionsOf(p: LessonProgress): { watched: boolean; noted: boolea
   }));
 }
 
-/** Days of 20 + 30 minutes a lesson still needs. */
+/** Sessions of 20 + 30 minutes a lesson still needs. */
 export const roundsLeft = (p: LessonProgress): number => Math.max(Math.ceil((p.watchTotal - p.watched) / WATCH_MIN), Math.ceil((p.notesTotal - p.noted) / NOTES_MIN));
 
 /** What one planned round of a lesson takes: 50 minutes, or less when little is left. */
 export const roundMinutes = (p: LessonProgress): number => Math.min(WATCH_MIN, p.watchTotal - p.watched) + Math.min(NOTES_MIN, p.notesTotal - p.noted);
 
 /**
- * The days a lesson lands on when planned from `day` for `count` days. The first is the day you
- * picked; the rest skip Fridays and weekends. Days that already have this lesson are skipped.
+ * The days a lesson lands on when planned from `day` for `count` sessions: two on each System Design day,
+ * so a day can be listed twice. Any other day is used only when you picked it, for one. Sessions already planned count.
  */
 export function lessonDays(state: AppState, id: string, day: DayKey, count: number): DayKey[] {
-  const taken = new Set(state.goals.filter((g) => g.itemId === id && g.period === 'day' && isLessonGoal(g)).map((g) => g.start));
+  const planned = state.goals.filter((g) => g.itemId === id && g.period === 'day' && isLessonGoal(g)).map((g) => g.start);
   const out: DayKey[] = [];
-  for (let d = day, i = 0; out.length < count && i < 400; d = addDays(d, 1), i++) if (!taken.has(d) && (d === day || lectureDay(d) === d)) out.push(d);
+  for (let d = day, i = 0; out.length < count && i < 400; d = addDays(d, 1), i++) {
+    const room = (isLectureDay(d) ? SESSIONS_A_DAY : d === day ? 1 : 0) - planned.filter((x) => x === d).length;
+    for (let k = 0; k < room && out.length < count; k++) out.push(d);
+  }
   return out;
 }
 
-/** Plans a lesson: one round on each of `count` days from `day`, or one any day of a week. */
+/** Plans a lesson: `count` rounds from `day` on (`lessonDays`), or one any day of a week. */
 export function planLesson(state: AppState, input: { id: string; period: 'day' | 'week' | 'month'; day: DayKey; count?: number }, ctx: Ctx): AppState {
   const line = lineOf(state, input.id);
   if (!line) throw new ActionError('That lesson isn’t in the plan.');

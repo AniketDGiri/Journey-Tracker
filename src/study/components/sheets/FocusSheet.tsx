@@ -192,7 +192,7 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
   const planNext = (date: DayKey) => {
     if (act((s, ctx) => (item ? planRevisions(s, [id], date, ctx) : planQuestionRevisions(s, [id], date, ctx)), { success: `Next revision: ${formatDay(date, today)}` })) onDone(graded!.quality);
   };
-  const postponeTo = nextStudyDay(today);
+  const postponeTo = nextStudyDay(today, domain);
   const postpone = () => {
     if (act((s, ctx) => (item ? rescheduleItem(s, id, postponeTo, ctx) : planQuestionRevisions(s, [id], postponeTo, ctx)), { silent: true })) onDone('skipped');
   };
@@ -373,7 +373,7 @@ function RevisionCard({ id, planned: plannedMode, onXp, onDone, today, act }: { 
               <ParkingMeter size={13} className="text-arc-soft" aria-hidden="true" />
               <span className="font-medium text-ink">Parking lot.</span>
               <span>
-                Found something interesting? If you need it for this topic, spend 5 minutes at most. Otherwise park it in {questionsPlace(domain)}.
+                Met a new concept? If you can’t finish this revision without it, spend 5 minutes at most. Otherwise park it in {questionsPlace(domain)} and carry on.{domain === 'hld' && ' On Friday you pick up to 3 for next week.'}
               </span>
             </p>
             <ParkForm domain={domain} topicId={item?.topicId ?? question?.topicId} from={title} />

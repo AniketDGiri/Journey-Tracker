@@ -7,15 +7,15 @@ import { lineOf, myLecturesOf, myLines } from '../engine/lessonGoals';
 import { moveGoal, onDay } from '../engine/actions';
 import type { GoalView } from '../engine/plan';
 import { fmtMin } from '../engine/studytime';
-import { isDesignDay, lectureDay } from '../domain/retention';
+import { isDesignDay, isLectureDay, lectureDay, SESSIONS_A_DAY } from '../domain/retention';
 import { addDays, formatDay, monthLabel, shortWeekday, startOfWeek } from '../lib/date';
 import { cn } from '../lib/cn';
 import { useStore } from '../store/AppStore';
 import { useUI } from '../store/ui';
 import { Button, Field, Modal } from './ui';
 
-/** Lectures are Monday to Thursday. */
-const LECTURE_DAYS = 4;
+/** Two sessions on Tuesday and two on Thursday. */
+const SESSIONS_A_WEEK = 4;
 
 /**
  * System Design lectures wherever work is planned: Quests, Week Plan, the Planner and To-do.
@@ -25,10 +25,10 @@ const LECTURE_DAYS = 4;
 /** "8 sessions = 6h 40m, about 2 weeks · video 1h 20m, Primer 22 min". */
 export function LessonTime({ p }: { p: LessonProgress }) {
   const n = sessionsOf(p).length;
-  const weeks = Math.ceil(n / LECTURE_DAYS);
+  const weeks = Math.ceil(n / SESSIONS_A_WEEK);
   return (
     <>
-      {n} session{n === 1 ? '' : 's'} = <span className="font-medium text-ink-soft">{fmtMin(p.watchTotal + p.notesTotal)}</span>, {n < LECTURE_DAYS ? `${n} day${n === 1 ? '' : 's'}` : `about ${weeks} week${weeks === 1 ? '' : 's'}`} · video {p.estimated && 'about '}
+      {n} session{n === 1 ? '' : 's'} = <span className="font-medium text-ink-soft">{fmtMin(p.watchTotal + p.notesTotal)}</span>, {n < SESSIONS_A_WEEK ? `${Math.ceil(n / SESSIONS_A_DAY)} day${n <= SESSIONS_A_DAY ? '' : 's'}` : `about ${weeks} week${weeks === 1 ? '' : 's'}`} · video {p.estimated && 'about '}
       {fmtMin(p.video)}
       {p.reading > 0 && `, Primer ${p.reading} min`}
     </>
@@ -291,19 +291,20 @@ export function MyLectureSheet({ id }: { id?: string }) {
   );
 }
 
-/** Plan a lecture for any day (or several study days in a row), or any day of a week; or move a planned one. */
+/** Plan a lecture for any day (or several sessions from it on), or any day of a week; or move a planned one. */
 export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonId?: string; day?: DayKey; week?: boolean; goalId?: string }) {
   const { state, act, today } = useStore();
   const { close } = useUI();
   const [picked, setPicked] = useState(lessonId);
   const [period, setPeriod] = useState<'day' | 'week'>(week ? 'week' : 'day');
   const [day, setDay] = useState<DayKey>(initial && initial >= today && !isDesignDay(initial) ? initial : lectureDay(initial && initial >= today ? initial : today));
-  const [count, setCount] = useState(1);
+  const [count, setCount] = useState(SESSIONS_A_DAY);
   const line = picked ? lineOf(state, picked) : undefined;
   const moving = goalId ? state.goals.find((g) => g.id === goalId) : undefined;
   const p: LessonProgress | undefined = line && lessonProgress(state, line, today);
   const max = p ? Math.max(1, roundsLeft(p)) : 1;
   const n = Math.min(count, max);
+  const offDay = period === 'day' && !!day && !isDesignDay(day) && !isLectureDay(day);
   const finished = !!p && p.left <= 0;
   const friday = period === 'day' && !!day && isDesignDay(day);
   const valid = !!day && !friday && (period === 'week' ? startOfWeek(day) >= startOfWeek(today) : day >= today);
@@ -311,7 +312,7 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
   const planned = line ? lessonGoals(state, today).filter((v) => v.goal.itemId === line.id && v.goal.id !== goalId && v.status !== 'done' && v.windowEnd >= today) : [];
   const next = lectureDay(addDays(today, 1));
   const chips: { label: string; period: 'day' | 'week'; day: DayKey }[] = [
-    ...(isDesignDay(today) ? [] : [{ label: 'Today', period: 'day' as const, day: today }]),
+    ...(isLectureDay(today) ? [{ label: 'Today', period: 'day' as const, day: today }] : []),
     { label: dayName(next, today), period: 'day', day: next },
     ...(isDesignDay(today) ? [] : [{ label: 'Any day this week', period: 'week' as const, day: today }]),
     { label: 'Any day next week', period: 'week', day: addDays(startOfWeek(today), 7) },
@@ -320,14 +321,14 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
 
   const save = () => {
     if (!line) return;
-    const when = period === 'week' ? (startOfWeek(day) === startOfWeek(today) ? 'this week' : `the week of ${formatDay(startOfWeek(day))}`) : n > 1 && !moving ? `${n} days` : dayName(day, today).toLowerCase();
+    const when = period === 'week' ? (startOfWeek(day) === startOfWeek(today) ? 'this week' : `the week of ${formatDay(startOfWeek(day))}`) : n > 1 && !moving ? `${n} sessions` : dayName(day, today).toLowerCase();
     const ok = act((s, ctx) => (moving ? moveGoal(s, moving.id, period, day, ctx) : planLesson(s, { id: line.id, period, day, count: n }, ctx)), { success: `${moving ? 'Moved to' : 'Planned for'} ${when}: ${line.title}` });
     if (!ok) return;
     if (moving || lessonId) close();
     else {
       // Opened without a lecture: stay, so more can be planned.
       setPicked(undefined);
-      setCount(1);
+      setCount(SESSIONS_A_DAY);
     }
   };
 
@@ -342,7 +343,7 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
             {lessonId ? 'Cancel' : 'Close'}
           </Button>
           <Button variant="primary" onClick={save} disabled={!line || !valid || (finished && !moving)}>
-            {moving ? 'Move' : n > 1 && period === 'day' ? `Plan ${n} days` : 'Add to plan'}
+            {moving ? 'Move' : n > 1 && period === 'day' ? `Plan ${n} sessions` : 'Add to plan'}
           </Button>
         </>
       }
@@ -400,6 +401,7 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
                 }}
               />
             </Field>
+            {offDay && <p className="mt-2 text-xs text-ink-soft">Lectures belong on Tuesday and Thursday. You can still plan one here.</p>}
             {friday && (
               <p role="alert" className="mt-2 text-xs text-ember-soft">
                 Fridays are for designing, not lectures. Pick another day.
@@ -410,27 +412,27 @@ export function LectureSheet({ lessonId, day: initial, week, goalId }: { lessonI
 
         {line && !moving && period === 'day' && max > 1 && (
           <div>
-            <p className="mb-2 text-xs font-medium text-ink-soft">For how many days?</p>
+            <p className="mb-2 text-xs font-medium text-ink-soft">How many sessions?</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" aria-label="One day less" disabled={n <= 1} onClick={() => setCount(n - 1)}>
+              <Button size="sm" aria-label="One session less" disabled={n <= 1} onClick={() => setCount(n - 1)}>
                 −
               </Button>
               <span className="num w-8 text-center text-sm" aria-live="polite">
                 {n}
               </span>
-              <Button size="sm" aria-label="One day more" disabled={n >= max} onClick={() => setCount(n + 1)}>
+              <Button size="sm" aria-label="One session more" disabled={n >= max} onClick={() => setCount(n + 1)}>
                 +
               </Button>
               <Button size="sm" variant="ghost" disabled={n === max} onClick={() => setCount(max)}>
-                Until it’s finished ({max} days)
+                Until it’s finished ({max} sessions)
               </Button>
             </div>
-            {n > 1 && <p className="mt-2 text-xs text-ink-muted">{days.map((d) => dayName(d, today)).join(' · ')}</p>}
+            {n > 1 && <p className="mt-2 text-xs text-ink-muted">{[...new Set(days)].map((d) => `${dayName(d, today)}${days.filter((x) => x === d).length > 1 ? ' (2)' : ''}`).join(' · ')}</p>}
           </div>
         )}
 
         <p className="text-xs text-ink-muted">
-          {p && p.left > 0 ? `${roundMinutes(p) < WATCH_MIN + NOTES_MIN ? 'The last part takes' : 'Each day takes'} ${roundMinutes(p)} min` : `Each day takes ${WATCH_MIN + NOTES_MIN} min`}: watching, then notes. It shows in your quests, Week Plan, Planner and To-do.
+          {p && p.left > 0 ? `${roundMinutes(p) < WATCH_MIN + NOTES_MIN ? 'The last part takes' : 'Each session takes'} ${roundMinutes(p)} min` : `Each session takes ${WATCH_MIN + NOTES_MIN} min`}: watching, then notes. It shows in your quests, Week Plan, Planner and To-do.
         </p>
 
         {planned.length > 0 && <p className="text-xs text-ink-soft">Already planned: {planned.map((v) => (v.goal.period === 'day' ? dayName(v.goal.start, today) : `week of ${formatDay(v.goal.start)}`)).join(' · ')}</p>}
