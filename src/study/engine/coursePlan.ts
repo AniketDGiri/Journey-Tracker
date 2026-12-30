@@ -1,4 +1,4 @@
-import type { AppState, DayKey, PracticeItem, ReviewEntry } from '../domain/types';
+import type { AppState, DayKey, PracticeItem } from '../domain/types';
 import { makeItem } from '../domain/catalog';
 import { ladderProgress } from '../domain/revisionStrategy';
 import {
@@ -8,7 +8,6 @@ import {
   PLAN_CARD_TITLES,
   PLAN_CYCLES,
   PLAN_FRIDAYS,
-  PLAN_INTERVALS,
   PLAN_LINES,
   PLAN_REVISION_DAYS,
   PLAN_TOPIC_ID,
@@ -35,10 +34,9 @@ import { ActionError, activity, addGoal, logProgress, reviewItem, type Ctx } fro
 import { allLines, courseLogOf, isLessonGoal, lineOf, myLecturesOf } from './lessonGoals';
 import { evaluateGoals, type GoalView } from './plan';
 import { isLearned } from './revision';
-import { lectureQuestions, renameLectureQuestions } from './lectureQuestions';
-import { unaskWithLecture } from './questions';
+import { renameLectureQuestions } from './lectureQuestions';
 import { renameTask } from './todos';
-import { reconcileClaims, reverseXp, withoutEvents } from './undo';
+import { reconcileClaims, withoutEvents } from './undo';
 
 /**
  * The course on the System Design page. A tick is an ordinary completed card, so XP, streaks,
@@ -197,38 +195,64 @@ export function lessonProgress(state: AppState, line: PlanLine, today: DayKey): 
   };
 }
 
-/** Adds a day's worth of watching (20 min) or notes (30 min), or what is left when that is less. */
-export function logLesson(state: AppState, id: string, kind: StudyLog['kind'], ctx: Ctx): AppState {
+/**
+ * Adds a day's worth of watching (20 min) or notes (30 min), or what is left when that is less.
+ * `goal` is the planned session it was logged from. With nothing left (the lecture was finished
+ * since), a session still counts in full for the past day you say you did it on.
+ */
+export function logLesson(state: AppState, id: string, kind: StudyLog['kind'], ctx: Ctx, goal?: string): AppState {
   const line = lineOf(state, id);
   if (!line) throw new ActionError('That lesson isn’t in the plan.');
   const p = lessonProgress(state, line, ctx.today);
-  const min = kind === 'watch' ? Math.min(WATCH_MIN, p.watchTotal - p.watched) : Math.min(NOTES_MIN, p.notesTotal - p.noted);
+  const size = kind === 'watch' ? WATCH_MIN : NOTES_MIN;
+  const left = kind === 'watch' ? p.watchTotal - p.watched : p.notesTotal - p.noted;
+  const min = left > 0 ? Math.min(size, left) : goal ? size : 0;
   if (min <= 0) return state;
   const next = activity(state, ctx, { type: 'progress', domain: 'hld', label: `${kind === 'watch' ? 'Watched' : 'Notes'}: ${line.title} · ${min} min` });
-  const entry: StudyLog = { date: ctx.today, kind, min, event: next.activity[next.activity.length - 1].id };
+  const entry: StudyLog = { date: ctx.today, kind, min, event: next.activity[next.activity.length - 1].id, ...(goal && { goal }) };
   return putProgress(next, id, [...(courseLogOf(state).progress[id] ?? []), entry], ctx);
 }
 
 /** Saves a lecture's logged time: your own lectures keep theirs beside them. */
 function putProgress(state: AppState, id: string, entries: StudyLog[], ctx: Ctx): AppState {
+  // Logged for a past day, `ctx` is on that day: the log must not look older than the copy already saved.
+  const at = (was?: string) => (was && was > ctx.now ? was : ctx.now);
   const change = (all: Record<string, StudyLog[]>) => (entries.length ? { ...all, [id]: entries } : without(all, id));
   if (isMyLecture(id)) {
     const mine = myLecturesOf(state);
-    return { ...state, myLectures: { ...mine, progress: change(mine.progress), at: ctx.now } };
+    return { ...state, myLectures: { ...mine, progress: change(mine.progress), at: at(mine.at) } };
   }
   const log = state.courseLog ?? emptyCourseLog();
-  return { ...state, courseLog: { ...log, progress: change(log.progress), at: ctx.now } };
+  return { ...state, courseLog: { ...log, progress: change(log.progress), at: at(log.at) } };
 }
 
-/** Takes back the last time logged on a lesson (or the last of one kind on one day), with its activity. */
-export function undoLesson(state: AppState, id: string, ctx: Ctx, only?: { kind: StudyLog['kind']; date: DayKey }): AppState {
+/** Where a planned session's half is in the log: logged from that session, else from none, else the last one of that day. */
+function halfAt(entries: StudyLog[], only: { kind: StudyLog['kind']; date: DayKey; goal?: string }): number {
+  const last = (ok: (e: StudyLog) => boolean) => entries.map((e) => e.kind === only.kind && e.date === only.date && ok(e)).lastIndexOf(true);
+  for (const ok of [(e: StudyLog) => !!only.goal && e.goal === only.goal, (e: StudyLog) => !e.goal, () => true]) if (last(ok) >= 0) return last(ok);
+  return -1;
+}
+
+/** Takes back the last time logged on a lesson (or one kind on one day), with its activity. */
+export function undoLesson(state: AppState, id: string, ctx: Ctx, only?: { kind: StudyLog['kind']; date: DayKey; goal?: string }): AppState {
   const entries = courseLogOf(state).progress[id] ?? [];
-  const at = only ? entries.map((e) => e.kind === only.kind && e.date === only.date).lastIndexOf(true) : entries.length - 1;
+  const at = only ? halfAt(entries, only) : entries.length - 1;
   const last = entries[at];
   if (!last) return state;
   const rest = entries.filter((_, i) => i !== at);
   const next = putProgress(state, id, rest, ctx);
   return last.event ? reconcileClaims(withoutEvents(next, [last.event]), [last.date], ctx) : next;
+}
+
+/** Moves a logged half to the earlier day it was really done on. */
+function moveLesson(state: AppState, id: string, only: { kind: StudyLog['kind']; date: DayKey; goal: string }, on: Ctx): AppState {
+  const entries = courseLogOf(state).progress[id] ?? [];
+  const at = halfAt(entries, only);
+  const entry = entries[at];
+  if (!entry) return state;
+  const next = putProgress(state, id, entries.map((e, i) => (i === at ? { ...e, date: on.today, goal: only.goal } : e)), on);
+  const activity = next.activity.map((a) => (a.id === entry.event ? { ...a, date: on.today, at: on.now } : a));
+  return reconcileClaims({ ...next, activity }, [entry.date], on);
 }
 
 /** Sets a lesson's real length, for one the course doesn't show. */
@@ -355,23 +379,30 @@ export const lessonGoals = (state: AppState, today: DayKey): GoalView[] =>
     .filter((v) => v.lesson)
     .sort((a, b) => a.windowStart.localeCompare(b.windowStart) || a.goal.createdAt.localeCompare(b.goal.createdAt));
 
-/** Logs (or takes back) one half of a planned round, on `on`. */
+/** Whether a half of a planned round (or, without `kind`, the whole round) was done by the end of `day`. */
+export function roundDoneBy(view: GoalView, day: DayKey, kind?: StudyLog['kind']): boolean {
+  const by = kind === 'watch' ? view.lesson?.watchBy : kind === 'notes' ? view.lesson?.notesBy : undefined;
+  return (!!by && by <= day) || (!!view.completedOn && view.completedOn <= day);
+}
+
+/**
+ * Logs (or takes back) one half of a planned round. `ctx` can be on a past day (`onDay`): what was logged
+ * later than that and went to this round moves to that day, so the day's quest counts it.
+ */
 export function setRoundHalf(state: AppState, view: GoalView, kind: StudyLog['kind'], done: boolean, ctx: Ctx): AppState {
   const on = kind === 'watch' ? view.lesson?.watchOn : view.lesson?.notesOn;
-  if (done) return on ? state : logLesson(state, view.goal.itemId, kind, ctx);
-  return on ? undoLesson(state, view.goal.itemId, ctx, { kind, date: on }) : state;
+  const { id: goal, itemId, period, start } = view.goal;
+  if (!done) return on ? undoLesson(state, itemId, ctx, { kind, date: on, goal }) : state;
+  if (roundDoneBy(view, ctx.today, kind)) return state;
+  if (on) return moveLesson(state, itemId, { kind, date: on, goal }, ctx);
+  return logLesson(state, itemId, kind, ctx, period === 'day' && start === ctx.today ? goal : undefined);
 }
 
 /** Ticks a whole planned round: whatever half is missing is logged. Unticking takes both back. */
 export function setRound(state: AppState, view: GoalView, done: boolean, ctx: Ctx, on: Ctx = ctx): AppState {
   const l = view.lesson;
   if (!l) return state;
-  if (done) {
-    let next = state;
-    if (!l.watchBy) next = setRoundHalf(next, view, 'watch', true, on);
-    if (!l.notesBy) next = setRoundHalf(next, view, 'notes', true, on);
-    return next;
-  }
+  if (done) return setRoundHalf(setRoundHalf(state, view, 'watch', true, on), view, 'notes', true, on);
   if (!l.watchOn && !l.notesOn) throw new ActionError('It’s done because the whole lecture is finished.');
   return setRoundHalf(setRoundHalf(state, view, 'watch', false, ctx), view, 'notes', false, ctx);
 }
@@ -411,33 +442,6 @@ export function revisionBoxes(card: PracticeItem | undefined, today: DayKey): Re
 
 /** Remembered, or mostly forgotten (the same revision comes back in 3 days). */
 export const revise = (state: AppState, id: string, remembered: boolean, ctx: Ctx): AppState => reviewItem(state, id, remembered ? 'success' : 'fail', ctx);
-
-/** Takes back a plan card's last revision: its record, its XP, a quest it completed, and its next date. */
-export function undoRevision(state: AppState, id: string, ctx: Ctx): AppState {
-  const card = cardOf(state, id);
-  const last = card?.review.history[card.review.history.length - 1];
-  if (!card || !isPlanCard(id) || !last) return state;
-  if (last.date < addDays(ctx.today, -UNDO_DAYS)) throw new ActionError('Only a revision from today or yesterday can be taken back.');
-  const history: ReviewEntry[] = card.review.history.slice(0, -1);
-  const { level } = ladderProgress(history, true);
-  const review = {
-    ...card.review,
-    history,
-    stage: Math.min(level, PLAN_INTERVALS.length - 1),
-    nextReviewAt: last.dueAt ?? ctx.today,
-    lastReviewedAt: history[history.length - 1]?.date,
-    successCount: Math.max(0, card.review.successCount - (last.quality === 'success' ? 1 : 0)),
-    lapseCount: Math.max(0, card.review.lapseCount - (last.quality === 'fail' ? 1 : 0)),
-  };
-  // Its questions were asked in the same revision.
-  const asked = lectureQuestions(state, id).reduce((s, q) => unaskWithLecture(s, q.id, last.date), state);
-  let next: AppState = { ...asked, items: state.items.map((i) => (i.id === id ? { ...card, review, updatedAt: ctx.now } : i)) };
-  const event = [...state.activity].reverse().find((a) => a.type === 'review' && a.itemId === id && a.date === last.date);
-  if (event) next = withoutEvents(next, [event.id]);
-  // One reward a day: it goes only when no other revision of the card is left on that day.
-  if (!history.some((h) => h.date === last.date)) next = reverseXp(next, 'review', `${id}:${last.date}`, `Undone · ${card.title}`, ctx);
-  return reconcileClaims(next, [last.date], ctx);
-}
 
 // ── What the page shows ──────────────────────────────────────────────────
 

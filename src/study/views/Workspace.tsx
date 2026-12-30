@@ -17,7 +17,7 @@ import { Legend, SkillTree } from '../components/progress';
 import { PlanButton } from '../components/planner';
 import { DoneDate, DoneOnButton } from '../components/DoneOn';
 import { QuestionsTab } from '../components/questions';
-import { ParkingLotPanel, RevisionGuide, RevisionTracker } from '../components/revision';
+import { ParkingLotPanel, RevisedOn, RevisionGuide, RevisionTracker } from '../components/revision';
 import { answeredQuestions, questionQueues, questionsOf } from '../engine/questions';
 import { useOpenQuestions, useWorkspaceTab, type WorkspaceTab } from '../lib/workspaceTab';
 import { hiddenTopicIds } from '../domain/tracks';
@@ -559,6 +559,7 @@ export function RevisionList({ domain }: { domain?: Domain }) {
   const topicName = new Map(state.topics.map((t) => [t.id, t.name]));
   return (
     <div className="grid gap-4 md:grid-cols-2">
+      <RevisedOn domain={domain} />
       <RevisionGuide />
       <QuestionRevisions domain={domain} />
       {groups.map(([label, list, tone]) => (

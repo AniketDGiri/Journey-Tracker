@@ -10,6 +10,7 @@ import { formatDay, startOfWeek } from '../lib/date';
 import { useOpenQuestions } from '../lib/workspaceTab';
 import { cn } from '../lib/cn';
 import { DomainTag } from './bits';
+import { roundDoneBy } from '../engine/coursePlan';
 import { LectureMeta, RoundButtons } from './lectures';
 import { Grip, useRowDrag } from './todos';
 
@@ -110,7 +111,8 @@ function StudyRow({ view, day }: { view: GoalView; day: DayKey }) {
   const { open } = useUI();
   const openQuestions = useOpenQuestions();
   const { goal, item, subItem, question, status } = view;
-  const done = status === 'done';
+  // A past day's lecture counts there only if it was done by then.
+  const done = view.lesson && day < today ? roundDoneBy(view, day) : status === 'done';
   const drag = { kind: 'study' as const, day, id: goal.id, title: view.title, goal: goal.id };
   const rowDrag = useRowDrag(done ? null : drag);
   const box = (on: boolean) =>

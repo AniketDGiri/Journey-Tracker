@@ -713,7 +713,7 @@ function cleanProgress(v: unknown, known: Set<string>): Record<string, StudyLog[
   for (const [id, list] of Object.entries(v)) {
     if (!known.has(id) || !Array.isArray(list)) continue;
     const good = list.flatMap((e): StudyLog[] =>
-      isObj(e) && isDayKey(e.date) && (e.kind === 'watch' || e.kind === 'notes') && lessonMin(e.min) ? [{ date: e.date, kind: e.kind, min: e.min, ...(typeof e.event === 'string' ? { event: e.event } : {}) }] : [],
+      isObj(e) && isDayKey(e.date) && (e.kind === 'watch' || e.kind === 'notes') && lessonMin(e.min) ? [{ date: e.date, kind: e.kind, min: e.min, ...(typeof e.event === 'string' ? { event: e.event } : {}), ...(typeof e.goal === 'string' ? { goal: e.goal } : {}) }] : [],
     );
     if (good.length) out[id] = good;
   }

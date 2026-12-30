@@ -79,10 +79,10 @@ export function lessonRounds(state: AppState): Map<string, LessonRound> {
     const full = watchFull && notesFull ? later(watchFull, notesFull) : undefined;
     const finished = ticked && full ? (ticked < full ? ticked : full) : (ticked ?? full);
 
-    const pool = { watch: entries.filter((e) => e.kind === 'watch').map((e) => e.date), notes: entries.filter((e) => e.kind === 'notes').map((e) => e.date) };
+    const pool = { watch: entries.filter((e) => e.kind === 'watch'), notes: entries.filter((e) => e.kind === 'notes') };
     const take = (kind: StudyLog['kind'], from: DayKey, to: DayKey): DayKey | undefined => {
-      const i = pool[kind].findIndex((d) => d >= from && d <= to);
-      return i < 0 ? undefined : pool[kind].splice(i, 1)[0];
+      const i = pool[kind].findIndex((e) => e.date >= from && e.date <= to);
+      return i < 0 ? undefined : pool[kind].splice(i, 1)[0].date;
     };
     const sorted = [...goals].sort((a, b) => a.start.localeCompare(b.start) || a.createdAt.localeCompare(b.createdAt));
     const ends = (g: Goal) => (g.period === 'day' ? g.start : g.period === 'week' ? addDays(g.start, 6) : endOfMonth(g.start));
@@ -92,6 +92,12 @@ export function lessonRounds(state: AppState): Map<string, LessonRound> {
       r.watchOn ??= take('watch', g.start, to);
       r.notesOn ??= take('notes', g.start, to);
     };
+    // Two rounds on one day: each keeps what was logged from it.
+    for (const kind of ['watch', 'notes'] as const)
+      for (const g of sorted) {
+        const i = g.period === 'day' ? pool[kind].findIndex((e) => e.goal === g.id && e.date === g.start) : -1;
+        if (i >= 0) round.get(g.id)![kind === 'watch' ? 'watchOn' : 'notesOn'] = pool[kind].splice(i, 1)[0].date;
+      }
     for (const g of sorted) if (g.period === 'day') fill(g, g.start);
     for (const p of ['week', 'month'] as const) for (const g of sorted) if (g.period === p) fill(g, ends(g));
     for (const g of sorted) fill(g, '9999-12-31');

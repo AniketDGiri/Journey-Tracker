@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, SquareParking, Search } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Compass, SquareParking, Search, Undo2 } from 'lucide-react';
 import type { DayKey, Domain, RecallQuality, ReviewEntry } from '../domain/types';
 import { DOMAIN_META } from '../domain/catalog';
 import { hiddenTopicIds } from '../domain/tracks';
@@ -24,6 +24,8 @@ import { ALONE_LADDER, HELPED_LADDER, LECTURE_LADDER } from '../domain/retention
 import { ladderOf } from '../engine/ladders';
 import { addDays, addMonths, endOfMonth, formatDay, monthYear, shortWeekday, startOfMonth, startOfWeek } from '../lib/date';
 import { useFollowToday } from '../lib/followToday';
+import { levelRevisions } from '../engine/revisionCaps';
+import { nextRevisionOf, undoReview, type ReviewRef } from '../engine/undoReview';
 import { autoRevisionSince, revisionsBetween, type RevisionEvent, type RevisionStatus } from '../engine/revisionCalendar';
 import { cn } from '../lib/cn';
 import { useOpenQuestions } from '../lib/workspaceTab';
@@ -474,6 +476,79 @@ function statusLabel(e: RevisionEvent): string {
   return 'Due';
 }
 
+/** Takes back a revision recorded by mistake, after a second press: it changes when the topic comes back. */
+export function UndoRevision({ id, question, date, quality, title }: ReviewRef & { title: string }) {
+  const { act, today, state, toast } = useStore();
+  const [asking, setAsking] = useState(false);
+  if (!asking)
+    return (
+      <Button size="xs" variant="ghost" className="shrink-0" aria-label={`Undo the revision of ${title}`} onClick={() => setAsking(true)}>
+        <Undo2 size={12} aria-hidden="true" /> Undo
+      </Button>
+    );
+  const undo = () => {
+    let next: DayKey | undefined;
+    const fb = act(
+      (s, ctx) => {
+        const out = undoReview(s, { id, question, date, quality }, ctx);
+        // Its old day may have filled up since; then it takes the next free one.
+        next = nextRevisionOf(levelRevisions(out, ctx), { id, question });
+        return out;
+      },
+      { silent: true },
+    );
+    setAsking(false);
+    if (fb) toast({ tone: 'info', title: `Revision undone · ${title}`, detail: next ? `Next revision: ${formatDay(next, today)}` : 'It has no revision date' });
+  };
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-xs">
+      <span className="text-ink-muted">Undo{state.settings.gamification ? ' and take its XP back' : ''}?</span>
+      <Button size="xs" variant="primary" autoFocus onClick={undo}>
+        Yes, undo
+      </Button>
+      <Button size="xs" variant="ghost" onClick={() => setAsking(false)}>
+        Keep
+      </Button>
+    </span>
+  );
+}
+
+/** What you revised on one day, to look back at or undo. Opens on the last day with any. */
+export function RevisedOn({ domain }: { domain?: Domain }) {
+  const { state, today } = useStore();
+  const done = useMemo(() => revisionsBetween(state, addDays(today, -365), today, today, domain).filter((e) => e.status === 'done'), [state, today, domain]);
+  const [picked, setPicked] = useState<DayKey>();
+  const day = picked ?? done[done.length - 1]?.date ?? today;
+  const list = done.filter((e) => e.date === day);
+  if (!done.length) return null;
+  // The arrows go from one day with revisions to the next.
+  const before = [...done].reverse().find((e) => e.date < day)?.date;
+  const after = done.find((e) => e.date > day)?.date;
+  return (
+    <Panel title={`Revised · ${formatDay(day, today)}`} className="md:col-span-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="ghost" disabled={!before} onClick={() => setPicked(before)} aria-label="Earlier day with revisions">
+          <ChevronLeft size={14} />
+        </Button>
+        <Button size="sm" variant="ghost" disabled={!after} onClick={() => setPicked(after)} aria-label="Later day with revisions">
+          <ChevronRight size={14} />
+        </Button>
+        <input type="date" max={today} value={day} onChange={(e) => e.target.value && setPicked(e.target.value)} aria-label="Day to look at" className="st-input num h-8 w-40 py-1 text-xs" />
+        <span className="text-xs text-ink-muted">Recorded one by mistake? Undo puts its old date back.</span>
+      </div>
+      {list.length ? (
+        <ul className="flex flex-col divide-y divide-line/60">
+          {list.map((e) => (
+            <EventLine key={e.key} e={e} />
+          ))}
+        </ul>
+      ) : (
+        <p className="py-3 text-xs text-ink-muted">Nothing revised on this day.</p>
+      )}
+    </Panel>
+  );
+}
+
 function EventLine({ e }: { e: RevisionEvent }) {
   const { open } = useUI();
   const openQuestions = useOpenQuestions();
@@ -488,6 +563,7 @@ function EventLine({ e }: { e: RevisionEvent }) {
       <span className="shrink-0 text-[11px] text-ink-muted">
         Revision {e.n} · {e.step}
       </span>
+      {e.status === 'done' && <UndoRevision id={e.id} question={e.question} date={e.date} quality={e.quality} title={e.title} />}
     </li>
   );
 }

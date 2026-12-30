@@ -18,7 +18,8 @@ import { courseTimeline, sessionsToday } from '../engine/courseTimeline';
 import { designDayWork } from '../engine/designDay';
 import { isDesignDay, lectureDay, SESSIONS_A_DAY } from '../domain/retention';
 import { EXTRA_GROUPS, FINAL_MOCKS, NOTES_MIN, PLAN_CYCLES, PLAN_LINES, WATCH_MIN, type FridayDesign, type PlanCycle, type PlanLine } from '../domain/coursePlan';
-import { coursePlanOf, coursePlanView, lessonDays, lessonGoals, lessonProgress, removeLecture, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, undoRevision, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
+import { undoReview } from '../engine/undoReview';
+import { coursePlanOf, coursePlanView, lessonDays, lessonGoals, lessonProgress, removeLecture, revise, revisionBoxes, scoreFriday, scoreMock, setCatchup, setLater, tickLine, untickLine, type CoursePlanView, type RevisionBox } from '../engine/coursePlan';
 
 /**
  * System Design → Course: the AlgoCamp plan and the lectures you add, in any order. It shows the lecture you are
@@ -87,7 +88,7 @@ function RevisionTicks({ id, title, view }: { id: string; title: string; view: C
             checked={!!b.done}
             disabled={!b.canTick && !b.canUndo}
             label={hint(b)}
-            onClick={() => act((s, ctx) => (b.done ? undoRevision(s, id, ctx) : revise(s, id, true, ctx)), { success: b.done ? 'Revision taken back' : 'Revision done' })}
+            onClick={() => act((s, ctx) => (b.done ? undoReview(s, { id, date: b.done }, ctx) : revise(s, id, true, ctx)), { success: b.done ? 'Revision taken back' : 'Revision done' })}
           />
           <span className="num h-3.5 whitespace-nowrap text-[10px] text-ink-muted">{b.due ? formatDay(b.due).replace(/^\w+, /, '') : ''}</span>
         </div>

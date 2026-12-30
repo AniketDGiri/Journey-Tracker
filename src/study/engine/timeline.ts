@@ -7,7 +7,7 @@ import { GROWTH_DAY, OFFICE_DAY, type DayTemplate } from '../domain/templates';
 import { taskMeta, taskStart } from './todos';
 import { onDay, toggleSubItem } from './actions';
 import { answerQuestionOn, setAnswered } from './questions';
-import { setRound } from './coursePlan';
+import { roundDoneBy, setRound } from './coursePlan';
 import { evaluateGoals } from './plan';
 
 /**
@@ -314,8 +314,10 @@ function tickStudy(state: AppState, taskId: string, done: boolean, day: DayKey, 
 export function tickGoal(state: AppState, goalId: string, done: boolean, day: DayKey, ctx: Ctx): AppState {
   const v = evaluateGoals(state, ctx.today).find((x) => x.goal.id === goalId);
   if (!v) return state;
-  if ((v.status === 'done') === done) return state;
   const when = day < ctx.today ? day : ctx.today;
+  // A lecture done later than the day it is ticked on still has to be put on that day.
+  if (v.lesson && done && !roundDoneBy(v, when)) return setRound(state, v, true, ctx, onDay(when, ctx));
+  if ((v.status === 'done') === done) return state;
   if (v.goal.questionId) return done ? answerQuestionOn(state, v.goal.questionId, when, ctx) : setAnswered(state, v.goal.questionId, false, ctx);
   if (v.goal.subItemId && v.subItem) return toggleSubItem(state, v.goal.itemId, v.goal.subItemId, done ? onDay(when, ctx) : ctx);
   if (v.lesson) return setRound(state, v, done, ctx, onDay(when, ctx));

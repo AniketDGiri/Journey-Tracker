@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CalendarPlus, Check, NotebookPen, Play, Plus, Search, Undo2 } from 'lucide-react';
 import type { DayKey } from '../domain/types';
 import { EXTRA_GROUPS, NOTES_MIN, PLAN_CYCLES, WATCH_MIN, type PlanLine } from '../domain/coursePlan';
-import { addLecture, coursePlanView, editLecture, lessonDays, lessonGoals, lessonProgress, logLesson, planLesson, roundMinutes, roundsLeft, sessionsOf, setLessonLength, setRoundHalf, undoLesson, type LessonProgress } from '../engine/coursePlan';
+import { addLecture, coursePlanView, editLecture, lessonDays, lessonGoals, lessonProgress, logLesson, planLesson, roundDoneBy, roundMinutes, roundsLeft, sessionsOf, setLessonLength, setRoundHalf, undoLesson, type LessonProgress } from '../engine/coursePlan';
 import { lineOf, myLecturesOf, myLines } from '../engine/lessonGoals';
 import { moveGoal, onDay } from '../engine/actions';
 import type { GoalView } from '../engine/plan';
@@ -118,11 +118,13 @@ export function RoundButtons({ view, day }: { view: GoalView; day?: DayKey }) {
   const l = view.lesson;
   if (!line || !l) return null;
   const p = lessonProgress(state, line, today);
+  const onPast = day && day < today ? day : undefined;
   const half = (kind: 'watch' | 'notes') => {
     const on = kind === 'watch' ? l.watchOn : l.notesOn;
-    const by = kind === 'watch' ? l.watchBy : l.notesBy;
     const min = kind === 'watch' ? Math.min(WATCH_MIN, p.watchTotal - p.watched) : Math.min(NOTES_MIN, p.notesTotal - p.noted);
-    const done = !!by || view.status === 'done';
+    // On a past day, only what was done by then counts; done later, pressing puts it on that day.
+    const done = roundDoneBy(view, onPast ?? today, kind) || (!onPast && view.status === 'done');
+    const undoable = done && !!on;
     const what = kind === 'watch' ? 'Watch' : 'Notes';
     const size = kind === 'watch' ? WATCH_MIN : NOTES_MIN;
     const Icon = done ? Check : kind === 'watch' ? Play : NotebookPen;
@@ -131,11 +133,11 @@ export function RoundButtons({ view, day }: { view: GoalView; day?: DayKey }) {
         size="sm"
         variant="secondary"
         aria-pressed={done}
-        disabled={done && !on}
-        aria-label={done ? `${what} for ${line.title}: done${on ? ', press to undo' : ''}` : `${what} ${min} min of ${line.title}: mark done`}
-        title={done ? (on ? 'Done. Press to undo' : 'Nothing left of this') : 'Mark done'}
+        disabled={done && !undoable}
+        aria-label={done ? `${what} for ${line.title}: done${on ? ', press to undo' : ''}` : `${what} ${min || size} min of ${line.title}: mark done`}
+        title={done ? (on ? 'Done. Press to undo' : 'Nothing left of this') : onPast ? `Mark done on ${formatDay(onPast, today)}` : 'Mark done'}
         className={cn('whitespace-nowrap', done && 'border-jade/50 text-jade')}
-        onClick={() => act((s, ctx) => setRoundHalf(s, view, kind, !on, day && day < today ? onDay(day, ctx) : ctx), { success: on ? 'Taken back' : `${kind === 'watch' ? 'Watched' : 'Notes'} ${min} min · ${line.title}` })}
+        onClick={() => act((s, ctx) => setRoundHalf(s, view, kind, !done, onPast && !done ? onDay(onPast, ctx) : ctx), { success: done ? 'Taken back' : `${kind === 'watch' ? 'Watched' : 'Notes'} ${min || size} min · ${line.title}` })}
       >
         <Icon size={13} className={done ? '' : kind === 'watch' ? 'text-violet-soft' : 'text-arc-soft'} aria-hidden="true" /> {what} {done ? '' : `${min || size} min`}
       </Button>

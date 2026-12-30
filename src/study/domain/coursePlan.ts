@@ -290,6 +290,8 @@ export interface StudyLog {
   min: number;
   /** The activity record it wrote, taken back with it. */
   event?: string;
+  /** The planned session it was logged from, for a day with two sessions of the same lecture. */
+  goal?: string;
 }
 
 /**

@@ -5,12 +5,14 @@ import { KIND_LABELS } from '../../domain/catalog';
 import { hiddenTopicIds } from '../../domain/tracks';
 import { useStore } from '../../store/AppStore';
 import { useUI } from '../../store/ui';
+import { RECALL_LABEL } from '../../domain/revisionStrategy';
+import { UndoRevision } from '../revision';
 import { completedOn, completeOn, deleteItem, deriveStatus, editItem, logProgress, onDay, rescheduleItem, reviewItem, setSubItems } from '../../engine/actions';
 import { itemMastery } from '../../engine/mastery';
 import { isLearned, nextInterval } from '../../engine/revision';
 import { itemLadder } from '../../domain/retention';
 import { grantedFor } from '../../engine/progression';
-import { formatDay, addDays } from '../../lib/date';
+import { formatDay, formatDayInline, addDays } from '../../lib/date';
 import { Bar, Button, Confidence, Field, Modal, Segmented } from '../ui';
 import { RubricEditor, StatusPicker, DomainTag, SubItemsEditor } from '../bits';
 import { PlanTargets } from '../planner';
@@ -90,6 +92,7 @@ export function ItemSheet({ itemId }: { itemId: string }) {
     if (fb) close();
   };
 
+  const last = item.review.history[item.review.history.length - 1];
   const recall = (q: RecallQuality) => {
     const fb = act((s, ctx) => reviewItem(s, item.id, q, ctx), { success: `Revision logged · ${item.title}` });
     if (fb) close();
@@ -253,6 +256,12 @@ export function ItemSheet({ itemId }: { itemId: string }) {
                 Next week
               </Button>
             </div>
+          )}
+          {last && (
+            <p className="mt-4 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+              Revised {formatDayInline(last.date, today)}: {RECALL_LABEL[last.quality]}
+              <UndoRevision key={item.review.history.length} id={item.id} date={last.date} quality={last.quality} title={item.title} />
+            </p>
           )}
           {item.review.history.length > 0 && (
             <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Recall history">
