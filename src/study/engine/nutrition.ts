@@ -76,6 +76,19 @@ export function addExtra(state: AppState, date: DayKey, input: { name: string; c
   return setDay(state, date, { ...d, extras: [...d.extras, { id: uid('food'), name, cal: Math.round(input.cal), protein: Math.round(input.protein) }] });
 }
 
+export function updateExtra(state: AppState, date: DayKey, id: string, patch: { name?: string; cal?: number; protein?: number }): AppState {
+  const d = getDay(state, date);
+  const cur = d.extras.find((e) => e.id === id);
+  if (!cur) throw new ActionError('That entry is gone.');
+  const next = { ...cur, ...patch };
+  next.name = next.name.trim();
+  if (!next.name) throw new ActionError('Name the food.');
+  checkNums(next.cal, next.protein);
+  next.cal = Math.round(next.cal);
+  next.protein = Math.round(next.protein);
+  return setDay(state, date, { ...d, extras: d.extras.map((e) => (e.id === id ? next : e)) });
+}
+
 export function removeExtra(state: AppState, date: DayKey, id: string): AppState {
   const d = getDay(state, date);
   return setDay(state, date, { ...d, extras: d.extras.filter((e) => e.id !== id) });
